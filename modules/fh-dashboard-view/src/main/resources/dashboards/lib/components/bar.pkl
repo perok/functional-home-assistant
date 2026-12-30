@@ -10,7 +10,7 @@ import "base/bar.pkl" as barMod
 import "../providers/history.pkl" as historyProv
 
 /// A bar filled to `e`'s state, read as a percentage.
-function percent(e: hass.Entity): barMod.ProgressBar = barMod.percent(stateOf(e))
+function percent(e: hass.Entity): barMod.ProgressBar = barMod.percent(e.state)
 
 /// A bar filling as `left` counts down from `total`, each scaled by its own
 /// unit. Refused when either unit has no fixed length, rather than a bar that
@@ -19,7 +19,7 @@ function remaining(left: hass.SensorEntity, total: hass.SensorEntity): barMod.Pr
   if (!canCount(left, total))
     throw("c.bar.remaining: \(left.entity_id) and \(total.entity_id) need a duration unit with a fixed length")
   else
-    (barMod.partOf(stateOf(left), stateOf(total))) {
+    (barMod.partOf(left.state, total.state)) {
       scale = left.durationSeconds!! / total.durationSeconds!!
       down = true
     }
@@ -31,7 +31,7 @@ function remaining(left: hass.SensorEntity, total: hass.SensorEntity): barMod.Pr
 /// changes. Not elapsed time since a start: a pause counts as elapsed, and
 /// telling paused from running takes each integration's own words.
 function remainingOfPeak(left: hass.SensorEntity): barMod.ProgressBar =
-  (barMod.partOf(stateOf(left), peakOf(left))) { down = true }
+  (barMod.partOf(left.state, peakOf(left))) { down = true }
 
 /// `[epochMillis, value]` points in, the highest value after the last 0 out.
 const local peakSinceZero: String =
@@ -41,8 +41,7 @@ const local peakSinceZero: String =
       math.greatest(past.map(p, p[0] > since, p[1]) + [num(value)])))
   """.trim()
 
-local function peakOf(left: hass.SensorEntity): slotMod.Reading = new {
-  entityId = left.entity_id
+local function peakOf(left: hass.SensorEntity): slotMod.Reading = (left.state) {
   steps {
     (simpleMod.cel(peakSinceZero)) {
       inputs = new Mapping { ["past"] = historyProv.of(left, historyProv.raw(24.h)) }
@@ -53,6 +52,3 @@ local function peakOf(left: hass.SensorEntity): slotMod.Reading = new {
 /// Whether [[remaining]] takes these two.
 function canCount(left: hass.SensorEntity, total: hass.SensorEntity): Boolean =
   left.durationSeconds != null && total.durationSeconds != null
-
-local function stateOf(e: hass.Entity): slotMod.Reading =
-  new { entityId = e.entity_id }

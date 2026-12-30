@@ -153,7 +153,7 @@ class StatePickSuite extends ServerHarness {
       """card = (c.column) {
         |  children {
         |    groupMod.group("div", "", nodeMod.match(
-        |      (simpleMod.state()) { entityId = "input_select.m" },
+        |      simpleMod.state().of("input_select.m"),
         |      new Mapping { ["heat"] = t.state("sensor.a"); ["cool"] = t.state("sensor.b") }
         |    ))
         |  }

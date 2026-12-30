@@ -353,7 +353,7 @@ open class Slider extends nodeMod.Node {
     slotMod.subject.of(subject)
     nodeMod.disabledSlot(disabled)
     // `onRender`: an `aria-label`, on a node that is never patched for it.
-    labelSlot.of(if (label is slotMod.Reading) (label as slotMod.Reading) { reads = "onRender" } else label)
+    labelSlot.of(if (label is slotMod.Reading) (label as slotMod.Reading).atRender() else label)
     tapMod.busyVisual.setIf(busyVisual)
     // Placed only because every signal slot must place its bind: `data-bind`
     // makes `data-attr:value` inert from the first pass
@@ -364,7 +364,6 @@ open class Slider extends nodeMod.Node {
     if (fillColor != null)
       slotMod.signalled(fillColorSlot, (fillColor!!) {
           default = fillDefault
-          reads = "live"
         }, slotMod.asStyle("--fh-fill-colour"))
     else fillColorSlot.of(fillDefault)
     // Section flags, because one `cardDef` serves every slider on the page.

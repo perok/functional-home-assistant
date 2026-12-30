@@ -37,51 +37,27 @@ open class Expr {
 /// is handed to puts it in a [[Slot]], which says where it lands. Build one
 /// with [[simpleMod]]'s constructors, a [[Cel]] step, or [[expr]].
 open class Reading extends Expr {
-  /// The entity read when not the card's own (its subject).
-  hidden entityId: String? = null
-  /// Which part of it; null is the state.
-  hidden part: simpleMod.Part? = null
-  /// A text slot over an unavailable or unknown entity shows that word in
-  /// place of its reading, and no step runs. Only a text slot's own read of
-  /// the state or the whole entity may set it; the build refuses it anywhere
-  /// else, where a read reads as is.
-  hidden bypassUnavailable: Boolean = false
-  /// When this value is read, and whether a change is a reason to re-render:
-  ///
-  ///   - `live` — read every render, and a change to the entity is a render.
-  ///   - `onRender` — read every render, never a reason for one (a friendly
-  ///     name, a unit). The only mode structure may use on an entity.
-  ///   - `once` — resolved once per (entity, steps), for a function of WHICH
-  ///     entity this is (a service from `domain`). A rename would not show
-  ///     until the dashboard rebuilds.
-  ///
-  /// A fetch slot is `onRender`: a provider's answer is never pushed.
-  hidden reads: "live"|"onRender"|"once" = if (fetch == null) "live" else "onRender"
-  /// Makes this a fetch slot, read from a provider rather than live state
-  /// (`providers/history.pkl`'s `HistoryFetch`).
-  hidden fetch: Fetch? = null
-  /// What the value is read from: by default an entity, as the four fields
-  /// above say, or a fetch. A bare literal, a list, a set's ids or a
-  /// [[CelRead]] are set here.
-  source =
-    let (r = this)
-      if (r.fetch != null) new FetchRead { fetch = r.fetch!! }
-      else new EntityRead {
-        of = r.entityId
-        part = r.part
-        reads = if (r.reads == "live") null else r.reads
-        bypassUnavailable = if (r.bypassUnavailable) true else null
-      }
+  /// What is read: by default the state of the card's own entity (its subject).
+  /// An [[EntityRead]] says which entity, which part of it and when, and is
+  /// amended in place: `(r) { source { reads = "once" } }`. A provider's answer
+  /// is a [[FetchRead]]; a literal, a list, a set's ids or a [[CelRead]] stand
+  /// here too.
+  source = new EntityRead {}
+  /// Whether a change of what it reads is a reason to render: not for a fetch,
+  /// whose answer is never pushed, nor for an entity read `onRender` or `once`.
+  hidden fixed live: Boolean =
+    let (s = source) if (s is EntityRead) s.reads == null else !(s is FetchRead)
   /// What an empty result shows instead, of the slot's type.
   default: (String|Boolean)? = null
   /// Entities whose change re-reads this though it reads none of them: its
   /// fetch's [[Fetch.dependsOn]].
   dependsOn: List<String>? =
-    let (d = fetch?.dependsOn ?? List()) if (d.isEmpty) null else d
+    let (s = source) let (d = if (s is FetchRead) s.fetch.dependsOn else List())
+      if (d.isEmpty) null else d
   /// When this slot has a value at all; otherwise it is `""`, its steps do not
   /// run and its fetches are not read:
   ///
-  ///   valueWhile = q.entity(left).gt(q.prop("state"), 0)
+  ///   valueWhile = left.state.gt(0)
   ///
   /// A constant, or a value expression of a bool (a condition, a reading, CEL),
   /// over the card's subject when it names none; none may read a fetch. It may
@@ -91,6 +67,17 @@ open class Reading extends Expr {
   valueWhileSlot: Reading? =
     if (predMod.settled(valueWhile) == true) null
     else nodeMod.booleanReading(predMod.conditionOf(valueWhile))
+
+  /// This, read of the entity `id`: for a reading that names none. A named
+  /// entity has its own, `door.state` and `phone.attrs.battery_level`.
+  function of(id: String): this =
+    let (r = this) let (e = id)
+      if (r.source is EntityRead) (r) { source { of = e } }
+      else throw("This reading is not of an entity's state or attribute, so it cannot be read of \(id).")
+
+  /// This, read at each render and never a reason for one, where it reads an entity.
+  function atRender(): this =
+    let (r = this) if (r.source is EntityRead) (r) { source { reads = "onRender" } } else r
 
   /// With its unit after it, `21.6 °C`, wherever Home Assistant keeps the unit of
   /// that attribute (`hass/attributes.pkl`); `brightness` and `volume_level` as
@@ -114,18 +101,28 @@ open class Reading extends Expr {
   /// Whether this value is one of these, `door.state.isIn(List("open", "opening"))`;
   /// no value is none of them.
   function isIn(texts: List<String>): Reading =
-    let (r = this) (r) {
-      bypassUnavailable = false
+    let (r = this) let (s = asRead()) (r) {
+      source = s
       default = null
       steps { new simpleMod.Match { cases = new Mapping { for (t in texts) { [t] = true } }; otherwise = false } }
     }
 
   local function compared(by: simpleMod.CompareOp, v: String|Number|Boolean): Expr =
-    let (r = this) (r) {
-      bypassUnavailable = false
-      default = null
-      steps { new simpleMod.CompareStep { op = by; to = v } }
-    }
+    let (r = this) let (s = asRead())
+      if (s is EntityRead && s.reads == null && !(s.part is simpleMod.Whole)
+        && r.steps.isEmpty && r.valueWhile == true && r.dependsOn == null)
+        // The query language's own condition, so an and or an or drops a repeat
+        // however each was written.
+        new predMod.Cmp { entity = s.of; part = s.part as simpleMod.Attr?; op = by; value = v }
+      else (r) {
+        source = s
+        default = null
+        steps { new simpleMod.CompareStep { op = by; to = v } }
+      }
+
+  // What is read, with no word shown in its place.
+  local function asRead(): Value|String|Number|Boolean =
+    let (s = source) if (s is EntityRead && s.bypassUnavailable != null) (s) { bypassUnavailable = null } else s
 }
 
 /// A step's operand: a literal, or a part of an entity.
@@ -145,9 +142,19 @@ class EntityRead extends Value {
   of: String? = null
   /// Null is the state.
   part: simpleMod.Part? = null
-  /// Null is `live` ([[Reading.reads]]).
+  /// When it is read, and whether a change is a reason to render:
+  ///
+  ///   - null, live: read every render, and a change to the entity is a render.
+  ///   - `onRender`: read every render, never a reason for one (a friendly
+  ///     name, a unit). The only mode structure may use on an entity.
+  ///   - `once`: resolved once per (entity, steps), for a function of WHICH
+  ///     entity this is (a service from `domain`). A rename would not show
+  ///     until the dashboard rebuilds.
   reads: ("onRender"|"once")? = null
-  /// Null reads as is; `true` is [[Reading.bypassUnavailable]].
+  /// `true` shows an unavailable or unknown entity's word in place of the
+  /// reading, and no step runs. Only a text slot's own read of the state or the
+  /// whole entity may set it ([[textReading]]); the build refuses it anywhere
+  /// else, where a read reads as is.
   bypassUnavailable: Boolean? = null
 }
 
@@ -498,9 +505,7 @@ const function activeAs(e: hass.Entity, yes: String|Boolean, no: String|Boolean)
         List("unavailable", "unknown")
           + (if (e.domain == "alert") activeTables.alertOffIn else List("off"))
           + (activeTables.offIn.getOrNull(e.domain) ?? List()))
-        simpleMod.matchOf(new Mapping { for (st in offStates) { [st] = no } }, yes)) {
-      entityId = e.entity_id
-    }
+        simpleMod.matchOf(new Mapping { for (st in offStates) { [st] = no } }, yes)).of(e.entity_id)
 
 /// The state and its unit, an unavailable entity's word in its place.
 const stateWithUnit: Reading = textReading(simpleMod.state().withUnit())
@@ -512,11 +517,11 @@ function expr(s: String): Reading = celReading(s)
 
 /// [[expr]] over another entity than the card's.
 function exprOf(eo: hass.Entity, s: String): Reading =
-  (celReading(s)) { entityId = eo.entity_id }
+  celReading(s).of(eo.entity_id)
 
 /// A CEL over the card's whole entity.
 const function celReading(expression: String): Reading =
-  new Reading { part = new simpleMod.Whole {}; steps { simpleMod.cel(expression) } }
+  new Reading { source { part = new simpleMod.Whole {} }; steps { simpleMod.cel(expression) } }
 
 /// `r` as a text hole shows it: a read of a state or a whole entity shows an
 /// unavailable entity's word in place of its reading, the one place the bypass
@@ -524,7 +529,7 @@ const function celReading(expression: String): Reading =
 const function textReading(r: Reading): Reading =
   let (src = r.source)
     if (src is EntityRead && !r.steps.isEmpty && (src.part == null || src.part is simpleMod.Whole))
-      (r) { bypassUnavailable = true }
+      (r) { source { bypassUnavailable = true } }
     else r
 
 // null bakes the friendly name.
@@ -540,7 +545,7 @@ typealias Secondary = String|Reading
 /// `at` holding a second line. A live reading becomes a text signal, so a card
 /// places it with `textMod.liveRun` under [[Slot.ifSet]].
 const function secondary(at: Slot, s: Secondary?): Slot =
-  if (s is Reading && s.fetch == null && s.reads == "live")
+  if (s is Reading && s.live)
     (at) { value = (textReading(s)) { default = s.default ?? "" }; signal = asText }
   else at.of(s)
 

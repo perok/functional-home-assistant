@@ -104,16 +104,15 @@ abstract class Entity {
 
   /// Its state, read live: `door.state.isIn(List("open"))`, `heater.state.eq("heat")`,
   /// or shown, `door.state`.
-  hidden state: Live = let (self = this) (simpleMod.state()) { entityId = self.entity_id }
+  hidden state: Live = let (self = this) simpleMod.state().of(self.entity_id)
 
   /// What it shows when a card is told nothing, as on Home Assistant's own card:
   /// `heat · 21.6 °C`, a door's `closed`, a sensor's state with its unit. Anywhere a
   /// card takes text: `c.entityCard(lock).secondary(door.reading)`.
-  hidden reading: Live = let (self = this) (hassReadings.of(self)) { entityId = self.entity_id }
+  hidden reading: Live = let (self = this) hassReadings.of(self).of(self.entity_id)
 
   /// This entity's attribute `attrName`, read live, documented or not.
-  function live(attrName: String): Live =
-    (simpleMod.attr(attrName)) { entityId = entity_id }
+  function live(attrName: String): Live = simpleMod.attr(attrName).of(entity_id)
 }
 
 /// An attribute an entity reports whose value moves: shown (`c.entityCard(e).secondary(e.min)`),
@@ -191,6 +190,8 @@ open class Axis {
   sentWith: Int? = null
   /// When the entity is on this axis now. Null is always.
   inUseWhen: AttrIn? = null
+  /// Where it is now, as the entity reports it.
+  hidden current: Live = if (attr == null) owner.state else owner.live(attr!!)
 }
 
 /// What the entity itself sets, for the domains where that says everything. A
@@ -290,6 +291,8 @@ open class Options {
   attr: String? = null
   service: String
   key: String
+  /// The one in use.
+  hidden current: Live = if (attr == null) owner.state else owner.live(attr!!)
 }
 
 class Effects extends Options {

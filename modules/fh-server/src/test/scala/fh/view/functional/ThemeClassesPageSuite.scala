@@ -28,8 +28,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |import "@fh-home/dump.pkl" as dump
        |
        |local kitchenOn = (simpleMod.stateIn(new Listing { "on" })) {
-       |  entityId = dump.entities.${kitchen.dumpKey}.entity_id
-       |  bypassUnavailable = false
+       |  source { of = dump.entities.${kitchen.dumpKey}.entity_id }
        |}
        |
        |card = (c.grid) {
@@ -138,7 +137,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |    c.button("Sized", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey})).size("small")
        |    new Probe {
        |      word = new slotMod.Reading {
-       |        entityId = dump.entities.${kitchen.dumpKey}.entity_id
+       |        source { of = dump.entities.${kitchen.dumpKey}.entity_id }
        |        steps { simpleMod.cel("value == 'on' ? 'fh-lit' : 'fh-dark'") }
        |      }
        |    }

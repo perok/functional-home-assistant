@@ -14,11 +14,11 @@ function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gauge
   else
     let (e = of as hass.Entity) new {
       subject = e.entity_id
-      position = new { entityId = e.entity_id }
+      position = e.state
       rangeMin = from
       rangeMax = to
       middle {
-        textMod.label((slotMod.stateWithUnit) { entityId = e.entity_id }).cellClass(gaugeBase.LARGE)
+        textMod.label(slotMod.stateWithUnit.of(e.entity_id)).cellClass(gaugeBase.LARGE)
         textMod.label(slotMod.labelSlot(e, null) as String)
       }
     }

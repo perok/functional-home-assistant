@@ -16,7 +16,7 @@ class StateCard extends nodeMod.Node {
   hidden el: String = "span"
   cardDef = let (e = el) new nodeMod.CardDef { template = "<\(e)>\(stateSlot)</\(e)>" }
   hidden entityId: String
-  slots { stateSlot.of(let (e = entityId) new slotMod.Reading { entityId = e }) }
+  slots { stateSlot.of(let (e = entityId) new slotMod.Reading { source { of = e } }) }
 }
 
 /// `<b>{{state}}</b>` over `entityId`'s state.
@@ -24,7 +24,7 @@ class DotCard extends nodeMod.Node {
   card = "dot"
   cardDef = new nodeMod.CardDef { template = "<b>\(stateSlot)</b>" }
   hidden entityId: String
-  slots { stateSlot.of(let (e = entityId) new slotMod.Reading { entityId = e }) }
+  slots { stateSlot.of(let (e = entityId) new slotMod.Reading { source { of = e } }) }
 }
 
 /// `<span>{{label}}</span>`, a fixed text.

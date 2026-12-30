@@ -23,7 +23,6 @@ import "../core/choice.pkl" as choiceMod
 import "../core/group.pkl" as groupMod
 import "../core/icon.pkl" as icons
 import "../core/node.pkl" as nodeMod
-import "../core/predicate.pkl" as predMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
@@ -62,14 +61,6 @@ const local function targetName(t: Over): String =
 /// What the target itself offers: an entity's own list, none for a variable.
 const local function offered(t: Over): List<String> =
   if (t is hass.Options) t.list.toList() else List()
-
-/// The part of the entity holding it: null is the state.
-const local function currentPart(o: hass.Options): simpleMod.Attr? =
-  if (o.attr != null) new simpleMod.Attr { name = o.attr!! } else null
-
-/// Whether `v` is the entity's current value.
-const local function entityChosen(o: hass.Options, v: String): slotMod.Expr =
-  new predMod.Cmp { part = currentPart(o); op = "eq"; value = v; entity = o.owner.entity_id }
 
 const local function entityCall(o: hass.Options, v: String): tapMod.Call =
   tapMod.call(o.service, o.owner).with(o.key, v)
@@ -129,13 +120,13 @@ class Select extends nodeMod.Node {
         else tabsMod.tabButton(t, ch.value, ch.label)
       else if (cyc)
         buttonMod.pill((entityCall(t, pick.value)) { icon = ch.icon; label = ch.label })
-          .cellClassWhen("fh-chosen", entityChosen(t, ch.value))
+          .cellClassWhen("fh-chosen", t.current.eq(ch.value))
       else
         new EntityOption {
           label = ch.label
           icon = ch.icon
           tapAction = entityCall(t, pick.value)
-        }.cellClassWhen("fh-chosen", entityChosen(t, ch.value))
+        }.cellClassWhen("fh-chosen", t.current.eq(ch.value))
 
   /// Each option's node, in order.
   hidden optionNodes: List<nodeMod.LayoutNode> =
@@ -148,14 +139,12 @@ class Select extends nodeMod.Node {
   // itself, and none at all (a player with no source) as a dash.
   hidden chosen: slotMod.Reading =
     let (o = target as hass.Options) let (cs = choices)
-      new slotMod.Reading {
-        entityId = o.owner.entity_id
-        part = currentPart(o)
+      (o.current) {
         default = "–"
         steps {
           new simpleMod.Match {
             cases { for (ch in cs) { [ch.value] = ch.label } }
-            otherwise = new slotMod.EntityRead { part = currentPart(o) }
+            otherwise = new slotMod.EntityRead { part = (o.current.source as slotMod.EntityRead).part }
           }
         }
       }

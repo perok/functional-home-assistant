@@ -189,18 +189,18 @@ import "@fh-dashboard/core/slot.pkl" as slotMod
 hidden entity: hass.Entity
 
 slots {
-  message.of(new slotMod.Reading { entityId = entity.entity_id })
+  message.of(entity.state)
 }
 ```
 
 A reading shows the entity's state, after running its `steps` on it in order.
-Leave `entityId` out and it reads the card's own entity. `core/simple.pkl` has
+`new slotMod.Reading {}` names no entity, and reads the card's own. `core/simple.pkl` has
 readings that need no expression engine — `simpleMod.attr("battery")`,
 `simpleMod.attr("temperature").withUnit()` (the attribute with its unit),
 `simpleMod.duration(60)` — and, for a yes/no slot, a condition such as
 `door.state.eq("on")` fills one directly. Either may read another
-entity than the card's: a condition names its own, and a reading takes
-`entityId`, as in `(simpleMod.attr("battery")) { entityId = phone.entity_id }`.
+entity than the card's: start from that one, `phone.state` or
+`phone.live("battery")`, or name it, `simpleMod.duration(60).of(timer.entity_id)`.
 
 For anything more, a step is a small expression (CEL) over `value`, what the
 step before it gave: the state, on a plain reading. To read more of the entity,
@@ -226,16 +226,17 @@ the card wakes on any change to the entity.
 
 ### How often should it be read?
 
-Every reading has a `reads` setting. It matters, so it is worth understanding.
+A reading of an entity says when it is read, in its `source`:
+`(entity.state) { source { reads = "once" } }`.
 
 | `reads` | What it means | Use it for |
 |---|---|---|
-| `live` (default) | Read every time, and a change to the entity redraws the card | A temperature, a state readout |
+| not set (default) | Read every time, and a change to the entity redraws the card | A temperature, a state readout |
 | `onRender` | Read every time, but changes do not redraw anything | A friendly name, a unit |
 | `once` | Read one time and reused forever | Something that depends on *which* entity this is, not on its state |
 
-The rule of thumb: if the value can change and you want to see it change, use
-`live`. If it can change but nobody needs to watch it, use `onRender` — it costs
+The rule of thumb: if the value can change and you want to see it change,
+leave `reads` out. If it can change but nobody needs to watch it, use `onRender` — it costs
 nothing. Use `once` only for things that genuinely cannot move, like a service
 name worked out from the entity's domain. A renamed entity will not update a
 `once` value until the whole dashboard rebuilds.
@@ -247,7 +248,7 @@ the slot as a **signal** instead, and only that one value is sent:
 
 ```pkl
 (temperature) {
-  value = new slotMod.Reading { entityId = entity.entity_id }
+  value = entity.state
   signal = slotMod.asText
 }
 ```
@@ -280,8 +281,7 @@ by a name you give it:
 ```pkl
 import "@fh-dashboard/providers.pkl" as p
 
-peak.of(new slotMod.Reading {
-  entityId = entity.entity_id
+peak.of((entity.state) {
   steps {
     new simpleMod.Cel {
       src = "str(math.greatest(past.map(p, p[1])))"
@@ -353,9 +353,8 @@ it follows a press at once, before the server has answered.
 is `""`, the expression does not run, and its history is not read:
 
 ```pkl
-peak.of(new slotMod.Reading {
-  entityId = entity.entity_id
-  valueWhile = q.entity(entity).gt(q.prop("state"), 0)
+peak.of((entity.state) {
+  valueWhile = entity.state.gt(0)
   steps {
     new simpleMod.Cel {
       src = "…"
@@ -602,7 +601,7 @@ or over an entity's state, the same for every viewer (a text reading that names
 its entity, keys are the states):
 
 ```pkl
-panel.of(nodeMod.match((simpleMod.state()) { entityId = thermostat.entity_id }, new Mapping { ["heat"] = h; ["cool"] = k }).otherwise(off))
+panel.of(nodeMod.match(thermostat.state, new Mapping { ["heat"] = h; ["cool"] = k }).otherwise(off))
 ```
 
 Only the branch showing is rendered and kept live. A choice is patched into

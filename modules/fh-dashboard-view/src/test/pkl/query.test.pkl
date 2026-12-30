@@ -829,10 +829,18 @@ facts {
     lit.source == leads.source && lit.steps == leads.steps
   }
 
+  ["a comparison is one condition however it is written"] {
+    local a: hass.LightEntity = new { entity_id = "light.a" }
+    a.state.eq("on") == q.entity(a).eq(q.stateProp, "on")
+    a.state.gt(0) == q.entity(a).gt(q.stateProp, 0)
+    a.live("brightness").lt(20) == q.entity(a).lt(q.prop("brightness"), 20)
+    a.state.eq("on").and(q.entity(a).eq(q.stateProp, "on")) == a.state.eq("on")
+  }
+
   ["a condition refuses a slot's fields rather than ignoring them"] {
-    // A condition is a Expr, not a Reading: `entityId` would name no read.
-    module.catch(() -> new pred.Cmp { op = "eq"; value = "on"; entityId = "light.x" })
-      .contains("entityId")
+    // A condition is a Expr, not a Reading: `valueWhile` would gate nothing.
+    module.catch(() -> new pred.Cmp { op = "eq"; value = "on"; valueWhile = false })
+      .contains("valueWhile")
     module.catch(() -> (pred.alwaysHolds) { default = "x" }).contains("default")
   }
 }

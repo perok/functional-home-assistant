@@ -14,7 +14,6 @@ import "../core/predicate.pkl" as pred
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
-import "../query.pkl" as q
 import "base/iff.pkl" as iffMod
 import "bar.pkl" as barMod
 import "defaults.pkl" as defaultsMod
@@ -70,7 +69,7 @@ class ProgressCard extends entityMod.EntityCard {
     else if (entity.isDuration) null
     else throw("c.progress(\(entity.entity_id)) takes a countdown (a duration sensor) or a percentage (a % sensor)")
   secondary =
-    if (status != null) new slotMod.Reading { entityId = status!!.entity_id }
+    if (status != null) status!!.state
     else null
   // A bar that is gone reads no history, and its empty cell collapses.
   bottom =
@@ -99,12 +98,12 @@ const local function runningOf(
   idleStates: Listing<String>
 ): slotMod.Expr? =
   let (byNumbers: slotMod.Expr? =
-    if (left != null) q.entity(left).gt(q.prop("state"), 0)
+    if (left != null) left.state.gt(0)
     else if (percent != null && percent.device_class != "battery")
-      q.entity(percent).gt(q.prop("state"), 0).and(q.entity(percent).lt(q.prop("state"), 100))
+      percent.state.gt(0).and(percent.state.lt(100))
     else null)
     if (byNumbers == null || status == null) byNumbers
-    else idleStates.toList().fold(byNumbers!!, (acc: slotMod.Expr, w: String) -> acc.and(q.entity(status).stateIsNot(w)))
+    else idleStates.toList().fold(byNumbers!!, (acc: slotMod.Expr, w: String) -> acc.and(status.state.ne(w)))
 
 ///     c.progress(dump.entities.sensor_washer_time_to_end)
 ///     c.progress(dump.entities.sensor_car_charging_time_left)
