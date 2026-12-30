@@ -56,8 +56,8 @@ private[runtime] final class DraftRoutes(
   ): IO[Response[IO]] =
     drafts.get.map(_.get(id)).flatMap(_.fold(NotFound())(f))
 
-  /** The draft's own server under a base of its own, as behind ingress: a page's
-    * links are relative to it.
+  /** The draft's own server under a base of its own, as behind ingress: a
+    * page's links are relative to it.
     */
   private def served(
       draft: Draft,

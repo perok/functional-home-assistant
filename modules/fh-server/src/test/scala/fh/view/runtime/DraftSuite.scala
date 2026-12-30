@@ -128,7 +128,8 @@ class DraftSuite extends CatsEffectSuite {
           said
             .get[String]("id")
             .fold(
-              _ => told.set(said.downField("problem").focus.filterNot(_.isNull)),
+              _ =>
+                told.set(said.downField("problem").focus.filterNot(_.isNull)),
               id.complete(_).void
             )
         }
@@ -150,7 +151,8 @@ class DraftSuite extends CatsEffectSuite {
     editing { (ws, ts, mine) =>
       editor(ts).use { theirs =>
         val evaluated = SiteEvalCache.dir(PklBuild.workspaceCacheDir(ws))
-        def kept = IO.blocking(os.list(evaluated).map(p => (p.last, os.mtime(p))))
+        def kept =
+          IO.blocking(os.list(evaluated).map(p => (p.last, os.mtime(p))))
         for {
           _ <- mine.shows("home", "at home")
           before <- kept
@@ -161,7 +163,10 @@ class DraftSuite extends CatsEffectSuite {
           _ = assert(!other.contains("rewritten"), clue = other)
           live <- served(ts, "home")
           _ = assert(!live.contains("rewritten"), clue = live)
-          _ <- assertIO(ts.site.paths.map(_.map(_.text)), List("away", "here", "home"))
+          _ <- assertIO(
+            ts.site.paths.map(_.map(_.text)),
+            List("away", "here", "home")
+          )
           _ <- assertIO(kept, before)
           _ <- assertIO(mine.problem, None)
           // Undone.
@@ -178,7 +183,9 @@ class DraftSuite extends CatsEffectSuite {
         _ <- mine.write("helper.pkl" -> "word = \"otherwise\"\n")
         _ <- mine.shows("home", "otherwise")
         _ <- mine.shows("away", "otherwise")
-        _ <- mine.write(Site.EntryFile -> site("over all").replace("written here", "and here"))
+        _ <- mine.write(
+          Site.EntryFile -> site("over all").replace("written here", "and here")
+        )
         _ <- mine.shows("home", "over all")
         _ <- mine.shows("here", "and here")
         // A file nothing read before.
@@ -232,7 +239,9 @@ class DraftSuite extends CatsEffectSuite {
     }
   }
 
-  test("saving what is shown, or writing what changes nothing, repaints nothing") {
+  test(
+    "saving what is shown, or writing what changes nothing, repaints nothing"
+  ) {
     booted.use { (ws, ts) =>
       Resource
         .eval(
@@ -268,7 +277,9 @@ class DraftSuite extends CatsEffectSuite {
             _ <- draft.show(home)
             first <- renderer
             _ <- eventually(line)(_.contains(5), "the served text's line")
-            _ <- draft.write(Map("home.pkl" -> ("// new\n" + island("at home"))))
+            _ <- draft.write(
+              Map("home.pkl" -> ("// new\n" + island("at home")))
+            )
             _ <- eventually(line)(_.contains(6), "the unsaved text's line")
             _ <- renderer.map(r => assert(r eq first))
 
