@@ -2260,7 +2260,6 @@ class PklBuildSuite extends munit.FunSuite {
       rowOf(plain).valueSlots.keySet -- Set("entity_id", "label", "state"),
       Set(
         "value",
-        "fill",
         "fillColor",
         "tapDisabled",
         "min",
@@ -2606,15 +2605,7 @@ class PklBuildSuite extends munit.FunSuite {
     // The hue is `hs_color[0]`; a light that is off reports none.
     def hue(slot: String) = row.bound(slot).expr
     assertEquals(hue("value").steps, List(Step.Element(0), Step.Round))
-    assertEquals(hue("value").default, Some(Lit.Text("0")))
-    assertEquals(
-      hue("fill").steps,
-      List(
-        Step.Element(0),
-        Step.Fill(Value.Literal(Lit.Whole(0)), Value.Literal(Lit.Whole(360)))
-      )
-    )
-    assertEquals(hue("fill").default, Some(Lit.Text("100%")))
+    assertEquals(hue("value").default, Some(Lit.Text("-1")))
   }
 
   test("a brightness axis carries no list rest") {
@@ -2683,8 +2674,7 @@ class PklBuildSuite extends munit.FunSuite {
       Map("effect" -> Some("Color loop"))
     )
     // Exact bytes: the transform string ships and hashes as written, so its
-    // shape is a contract. The colour-temperature span is the light's own range
-    // baked (4535.0), not a constant.
+    // shape is a contract.
     assertEquals(
       rowOf(kids(0)).bound("fillColor").expr.cels.headOption.map(_._1),
       Some("""value.attr[?'rgb_color'].optMap(rgb,
@@ -2692,19 +2682,8 @@ class PklBuildSuite extends munit.FunSuite {
         |    ? 'rgb(' + str(rgb[0]) + ',' + str(rgb[1]) + ',' + str(rgb[2]) + ')'
         |    : '').orValue('')""".stripMargin)
     )
-    assertEquals(
-      rowOf(kids(1)).bound("fillColor").expr.cels.headOption.map(_._1),
-      Some(
-        """value.attr[?'color_temp_kelvin'].optMap(k,
-        |  cel.bind(t,
-        |    (double(k) - 2000.0) < 0.0 ? 0.0 :
-        |    ((double(k) - 2000.0) > 4535.0
-        |      ? 1.0 : (double(k) - 2000.0) / 4535.0),
-        |    'rgb(' + str(math.round(255.0 - 54.0 * t))
-        |    + ',' + str(math.round(166.0 + 60.0 * t))
-        |    + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')""".stripMargin
-      )
-    )
+    // Its track's colours are the stylesheet's.
+    assert(!rowOf(kids(1)).valueSlots.contains("fillColor"))
   }
 
   test("a switch-only light gets a tappable card and NO sliders") {

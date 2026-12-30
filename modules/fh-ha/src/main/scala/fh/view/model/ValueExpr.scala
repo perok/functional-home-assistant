@@ -618,7 +618,7 @@ object ValueType:
       )
     step match
       case _: Step.Prefix | _: Step.Suffix | _: Step.WithUnit |
-          _: Step.Percent | _: Step.Fill | _: Step.Duration =>
+          _: Step.Percent | _: Step.Duration =>
         takes(numberLike(in), "a number or text", Text)
       case m: Step.Match =>
         Right(if (Step.allBoolean(m)) Bool else Text)
@@ -1003,11 +1003,6 @@ object Step:
   final case class Percent(min: Value.Operand, max: Value.Operand)
       extends Simple
 
-  /** CEL: `str(100.0 - ((double(value) - min) * 100.0 / (max - min))) + '%'`,
-    * for a right-anchored track. Unparseable is no value.
-    */
-  final case class Fill(min: Value.Operand, max: Value.Operand) extends Simple
-
   /** Seconds per unit of the value, coarsened: `0s`, `45s`, `12m`, `1h 5m`.
     * Unparseable is no value: a dishwasher between programmes reports
     * `unknown`, and `0s` would claim it just finished.
@@ -1066,7 +1061,6 @@ object Step:
       case Suffix(t)      => Suffix(v(t))
       case WithUnit(u)    => WithUnit(v(u))
       case Percent(a, b)  => Percent(v(a), v(b))
-      case Fill(a, b)     => Fill(v(a), v(b))
       case Match(cs, o)   => Match(cs, v(o))
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
@@ -1089,7 +1083,6 @@ object Step:
     case _: Suffix    => "suffix"
     case _: WithUnit  => "unit"
     case _: Percent   => "percent"
-    case _: Fill      => "fill"
     case _: Duration  => "duration"
     case _: Match     => "match"
     case Count        => "count"
@@ -1117,7 +1110,6 @@ object Step:
       case Suffix(t)      => List(Operand(t))
       case WithUnit(u)    => List(Operand(u))
       case Percent(a, b)  => List(Operand(a), Operand(b))
-      case Fill(a, b)     => List(Operand(a), Operand(b))
       case Match(_, o)    => List(Operand(o))
       case Compare(_, t)  => List(Operand(t))
       case Cel(_, inputs) => inputs.values.toList.map(Input(_))
@@ -1141,7 +1133,6 @@ object Step:
       case Suffix(t)       => s"suffix(${Value.key(t)})"
       case WithUnit(u)     => s"unit(${Value.key(u)})"
       case Percent(a, b)   => s"percent(${Value.key(a)},${Value.key(b)})"
-      case Fill(a, b)      => s"fill(${Value.key(a)},${Value.key(b)})"
       case Duration(scale) => s"duration:$scale"
       case Match(cases, o) =>
         val body = cases.toSeq

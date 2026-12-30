@@ -317,7 +317,6 @@ class WireShapeSuite extends munit.FunSuite {
     check("Round", Step.Round)
     check("Element", Step.Element(0))
     check("Percent", Step.Percent(lit, lit))
-    check("Fill", Step.Fill(lit, lit))
     check("Duration", Step.Duration(1.0))
     check("Match", Step.Match(Map.empty, lit))
     check("ChartStage", Step.Chart())
@@ -377,7 +376,6 @@ class WireShapeSuite extends munit.FunSuite {
         "Round",
         "Element",
         "Percent",
-        "Fill",
         "Duration",
         "Match",
         "ChartStage",

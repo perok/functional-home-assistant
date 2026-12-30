@@ -69,10 +69,10 @@ hold while designing:
   assume.
 - Keep the document form of a node self-sufficient (ADR 0017).
 - Draw what a page opens with from its HTML and CSS: the server writes the number, the stylesheet
-  does the arithmetic, and a script only moves it after that. The gauge is the pattern
-  (`components/base/gauge.pkl`). With JavaScript off the cards of the test dashboards look as they do
-  with it, but for a chart, whose box is empty (ADR 0032), and a progress bar, whose width a script
-  works out.
+  does the arithmetic, and a script only moves it after that: the gauge, the slider's fill, the
+  progress bar. `GallerySuite` holds the test dashboards to it, each card looking the same with
+  JavaScript off, but for a chart, whose box is empty (ADR 0032), and the example card whose point is
+  to work its numbers out in the browser.
 
 Its next instalment is ADR 0025: a pending signal the client writes and a committed one only the
 server writes, so the URL never disagrees with the screen.

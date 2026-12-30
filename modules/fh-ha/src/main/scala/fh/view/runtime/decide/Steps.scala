@@ -69,14 +69,6 @@ object Steps {
             if (share.isFinite) Cel.numToString(roundAway(share)) + " %"
             else null
           case _ => null
-      case Step.Fill(_, _) =>
-        number(value) match
-          case Some(v) if isNum(a) && isNum(b) =>
-            val min = dbl(a)
-            val max = dbl(b)
-            val rest = 100.0 - (v - min) * 100.0 / (max - min)
-            if (rest.isFinite) Cel.numToString(rest) + "%" else null
-          case _ => null
       case Step.Duration(scale) =>
         number(value) match
           case Some(v) if (v * scale).isFinite =>

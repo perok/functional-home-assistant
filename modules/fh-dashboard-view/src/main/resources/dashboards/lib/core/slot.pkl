@@ -329,7 +329,7 @@ open class Slot extends AnySlot {
   fixed signalName: String = "{{" + name + ".signal}}"
 
   /// `$<signal> = js`: a write to this slot's signal from the card's own
-  /// handler (a drag painting the fill). Only inside [[ifSignal]], as
+  /// handler (a drag moving the readout). Only inside [[ifSignal]], as
   /// [[signalName]].
   function assign(js: String): String = "$" + signalName + " = " + js
 

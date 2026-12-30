@@ -72,47 +72,68 @@ object VisualSnapshot {
       maxDiffRatio: Double = MaxDiffRatio
   ): Unit = {
     val file = snapshotDir / os.SubPath(s"$name.png")
-    def failed(which: String): os.Path =
-      failureDir / os.SubPath(s"$name.$which.png")
     if (updating) {
       os.makeDir.all(file / os.up)
       os.write.over(file, actual)
     } else if (!os.exists(file)) {
       // A new baseline has no before/after pair, so the only portable way to
       // mint one is to let CI take the shot and commit what it uploaded.
-      os.makeDir.all(failed("actual") / os.up)
-      os.write.over(failed("actual"), actual)
+      os.makeDir.all(failed(name, "actual") / os.up)
+      os.write.over(failed(name, "actual"), actual)
       throw new AssertionError(
         s"missing visual snapshot $file — $name.actual.png written to " +
           s"$failureDir. Commit THAT file as the baseline (CI's copy is the " +
           "portable one), or regenerate locally with " +
           "`sbt dashboardVisualSnapshotsUpdate` if this machine is the reference."
       )
-    } else {
-      val expectedImg = decode(os.read.bytes(file))
-      val actualImg = decode(actual)
+    } else
+      compare(
+        name,
+        os.read.bytes(file),
+        actual,
+        "If intended, regenerate with `sbt dashboardVisualSnapshotsUpdate`.",
+        maxDiffRatio
+      )
+  }
 
-      def fail(reason: String): Nothing = {
-        // The diff is sub-pixel; only the eye can judge it.
-        os.makeDir.all(failed("actual") / os.up)
-        os.copy.over(file, failed("expected"))
-        os.write.over(failed("actual"), actual)
-        throw new AssertionError(
-          s"visual snapshot for $name.png changed ($reason). before/after written to " +
-            s"$failureDir ($name.expected.png / $name.actual.png) for review. If " +
-            "intended, regenerate with `sbt dashboardVisualSnapshotsUpdate`."
-        )
-      }
+  /** Two pictures that must be the same, by [[check]]'s measure. Both are
+    * written out when they are not, since only the eye can judge the diff.
+    */
+  def compare(
+      name: String,
+      expected: Array[Byte],
+      actual: Array[Byte],
+      hint: String = "",
+      maxDiffRatio: Double = MaxDiffRatio
+  ): Unit =
+    difference(expected, actual, maxDiffRatio).foreach { reason =>
+      os.makeDir.all(failed(name, "actual") / os.up)
+      os.write.over(failed(name, "expected"), expected)
+      os.write.over(failed(name, "actual"), actual)
+      throw new AssertionError(
+        s"the picture $name.png differs ($reason). Both are in $failureDir " +
+          s"($name.expected.png / $name.actual.png). $hint"
+      )
+    }
 
-      val dw = math.abs(expectedImg.getWidth - actualImg.getWidth)
-      val dh = math.abs(expectedImg.getHeight - actualImg.getHeight)
-      if (dw > MaxDimDelta || dh > MaxDimDelta) {
-        fail(
-          s"dimensions ${expectedImg.getWidth}x${expectedImg.getHeight} -> " +
-            s"${actualImg.getWidth}x${actualImg.getHeight}"
-        )
-      }
+  private def failed(name: String, which: String): os.Path =
+    failureDir / os.SubPath(s"$name.$which.png")
 
+  private def difference(
+      expected: Array[Byte],
+      actual: Array[Byte],
+      maxDiffRatio: Double
+  ): Option[String] = {
+    val expectedImg = decode(expected)
+    val actualImg = decode(actual)
+    val dw = math.abs(expectedImg.getWidth - actualImg.getWidth)
+    val dh = math.abs(expectedImg.getHeight - actualImg.getHeight)
+    if (dw > MaxDimDelta || dh > MaxDimDelta)
+      Some(
+        s"dimensions ${expectedImg.getWidth}x${expectedImg.getHeight} -> " +
+          s"${actualImg.getWidth}x${actualImg.getHeight}"
+      )
+    else {
       val w = math.min(expectedImg.getWidth, actualImg.getWidth)
       val h = math.min(expectedImg.getHeight, actualImg.getHeight)
       val expectedCrop = expectedImg.getSubimage(0, 0, w, h)
@@ -125,12 +146,10 @@ object VisualSnapshot {
         SkipAntiAliased
       )
       val budget = math.floor(total * maxDiffRatio).toInt
-      if (diff > budget) {
-        fail(
-          f"$diff differing pixels of $total (${diff.toDouble / total * 100}%.3f%%), " +
-            f"over the ${maxDiffRatio * 100}%.1f%% budget"
-        )
-      }
+      Option.when(diff > budget)(
+        f"$diff differing pixels of $total (${diff.toDouble / total * 100}%.3f%%), " +
+          f"over the ${maxDiffRatio * 100}%.1f%% budget"
+      )
     }
   }
 }

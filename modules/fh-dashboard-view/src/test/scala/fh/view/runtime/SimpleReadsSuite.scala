@@ -319,7 +319,7 @@ class SimpleReadsSuite extends munit.FunSuite {
       """{"kind": "Suffix", "text": %s}""",
       """{"kind": "WithUnit", "unit": %s}""",
       """{"kind": "Percent", "min": %s, "max": 1}""",
-      """{"kind": "Fill", "min": 0, "max": %s}""",
+      """{"kind": "Percent", "min": 0, "max": %s}""",
       """{"kind": "Match", "cases": {}, "otherwise": %s}"""
     )
     def step(shape: String, operand: String) =

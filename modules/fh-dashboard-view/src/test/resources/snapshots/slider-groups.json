@@ -66,7 +66,7 @@
         "actions",
         "text"
       ],
-      "template" : "<div class=\"fh-cell fh-slider-body{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-slider-head {{#greyed.has}}fh-slider-greyed{{/greyed.has}}\">\n  {{#icon.has}}<span class=\"fh-badge fh-icon-shape fh-slider-icon{{#onoff.has}} fh-onoff{{/onoff.has}}\"{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy_change\" data-class:fh-error=\"$_{{id}}__error\" data-fh-slow=\"_{{id}}__busy_change\" data-class:fh-busy-spin=\"$_{{id}}__busy_change_slow\" data-attr:aria-busy=\"$_{{id}}__busy_change_slow && 'true'\"{{/busyVisual.has}}><i class=\"{{icon}}\" {{{icon.bind}}}></i></span>{{/icon.has}}\n  {{{text}}}{{#state.has}}<span class=\"fh-reading fh-text\"><span class=\"fh-text-run\" {{{state.bind}}}>{{state}}</span></span>{{/state.has}}\n  <div class=\"fh-slider-actions\">{{{actions}}}</div>\n</div>\n<div class=\"fh-slider {{#hueTrack.has}}fh-track-hue{{/hueTrack.has}} {{#kelvinTrack.has}}fh-track-kelvin{{/kelvinTrack.has}}\" data-on-signal-patch-filter=\"{include:/^_{{id}}__error$/}\" data-on-signal-patch=\"$_{{id}}__error && ($_{{id}}__slide = {{{value.jsValue}}}{{#fill.signal}}, ${{fill.signal}} = (100 - (({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}}))) + '%'{{/fill.signal}}{{#dragPercent.has}}{{#state.signal}}, ${{state.signal}} = Math.round((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}, ${{state.signal}} = ({{{value.jsValue}}}) + el.querySelector('input').dataset.unit{{/state.signal}}{{/dragLevel.has}}{{#hueTrack.has}}{{#fillColor.signal}}, ${{fillColor.signal}} = 'hsl(' + Math.round({{{value.jsValue}}}) + ',100%,50%)'{{/fillColor.signal}}{{/hueTrack.has}}{{#kelvinTrack.has}}{{#fillColor.signal}}, ${{fillColor.signal}} = ({{{value.jsValue}}} >= {{min}} ? 'rgb(' + Math.round(255 - 54 * ((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ',' + Math.round(166 + 60 * ((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ',' + Math.round(87 + 168 * ((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ')' : 'transparent'){{/fillColor.signal}}{{/kelvinTrack.has}})\"{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy_change\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>\n  {{^toggle.has}}<input type=\"range\" aria-label=\"{{label}}\" min=\"{{min}}\" max=\"{{max}}\"{{#step.has}} step=\"{{step}}\"{{/step.has}}{{#dragLevel.has}} data-unit=\"{{unit}}\"{{/dragLevel.has}} value=\"{{value}}\"\n      {{{value.bind}}}\n      data-init=\"$_{{id}}__slide = {{{value.jsValue}}}\"\n      data-bind=\"_{{id}}__slide\" data-preserve-attr=\"value checked\"\n      {{#value.signal}}data-on-signal-patch-filter=\"{include:/^{{value.signal}}$/}\" data-on-signal-patch=\"$_{{id}}__slide = {{{value.jsValue}}}\"{{/value.signal}}\n      data-fh-tap=\"{{id}} change\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\"\n      data-on:input=\"{{#fill.signal}}${{fill.signal}} = (100 - ((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}}))) + '%'{{/fill.signal}}{{#dragPercent.has}}{{#state.signal}}; ${{state.signal}} = Math.round(((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}; ${{state.signal}} = (evt.target.value) + evt.target.dataset.unit{{/state.signal}}{{/dragLevel.has}}{{#hueTrack.has}}{{#fillColor.signal}}; ${{fillColor.signal}} = 'hsl(' + Math.round(evt.target.value) + ',100%,50%)'{{/fillColor.signal}}{{/hueTrack.has}}{{#kelvinTrack.has}}{{#fillColor.signal}}; ${{fillColor.signal}} = (evt.target.value >= {{min}} ? 'rgb(' + Math.round(255 - 54 * (((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ',' + Math.round(166 + 60 * (((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ',' + Math.round(87 + 168 * (((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}})) / 100)) + ')' : 'transparent'){{/fillColor.signal}}{{/kelvinTrack.has}}\"\n      data-on:change=\"{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}$_{{id}}__busy_change ? '' : {{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': {{#valueRest.has}}[{{/valueRest.has}}$_{{id}}__slide{{#valueRest.has}}, {{valueRest}}]{{/valueRest.has}}}, seen: {{{tap.seen}}} } })\" />{{/toggle.has}}\n  <span class=\"fh-slider-fill\" style=\"--fh-fill: {{fill}};--fh-fill-colour: {{fillColor}}\" {{{fill.bind}}} {{{fillColor.bind}}}></span>\n  {{#toggle.has}}<button type=\"button\" class=\"fh-slider-toggle\" aria-label=\"{{label}}\"\n      {{{value.bind}}}\n      data-on:click=\"$_{{id}}__busy_change ? '' : {{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"\n      data-fh-tap=\"{{id}} change\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\"></button>{{/toggle.has}}\n</div></div>"
+      "template" : "<div class=\"fh-cell fh-slider-body{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-slider-head {{#greyed.has}}fh-slider-greyed{{/greyed.has}}\">\n  {{#icon.has}}<span class=\"fh-badge fh-icon-shape fh-slider-icon{{#onoff.has}} fh-onoff{{/onoff.has}}\"{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy_change\" data-class:fh-error=\"$_{{id}}__error\" data-fh-slow=\"_{{id}}__busy_change\" data-class:fh-busy-spin=\"$_{{id}}__busy_change_slow\" data-attr:aria-busy=\"$_{{id}}__busy_change_slow && 'true'\"{{/busyVisual.has}}><i class=\"{{icon}}\" {{{icon.bind}}}></i></span>{{/icon.has}}\n  {{{text}}}{{#state.has}}<span class=\"fh-reading fh-text\"><span class=\"fh-text-run\" {{{state.bind}}}>{{state}}</span></span>{{/state.has}}\n  <div class=\"fh-slider-actions\">{{{actions}}}</div>\n</div>\n<div class=\"fh-slider {{#hueTrack.has}}fh-track-hue{{/hueTrack.has}} {{#kelvinTrack.has}}fh-track-kelvin{{/kelvinTrack.has}}\" data-on-signal-patch-filter=\"{include:/^_{{id}}__error$/}\" data-on-signal-patch=\"$_{{id}}__error && ($_{{id}}__slide = {{{value.jsValue}}}{{#dragPercent.has}}{{#state.signal}}, ${{state.signal}} = Math.round((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}, ${{state.signal}} = ({{{value.jsValue}}}) + el.querySelector('input').dataset.unit{{/state.signal}}{{/dragLevel.has}})\"{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy_change\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>\n  {{^toggle.has}}<input type=\"range\" aria-label=\"{{label}}\" min=\"{{min}}\" max=\"{{max}}\"{{#step.has}} step=\"{{step}}\"{{/step.has}}{{#dragLevel.has}} data-unit=\"{{unit}}\"{{/dragLevel.has}} value=\"{{value}}\"\n      {{{value.bind}}}\n      data-init=\"$_{{id}}__slide = {{{value.jsValue}}}\"\n      data-bind=\"_{{id}}__slide\" data-preserve-attr=\"value checked\"\n      {{#value.signal}}data-on-signal-patch-filter=\"{include:/^{{value.signal}}$/}\" data-on-signal-patch=\"$_{{id}}__slide = {{{value.jsValue}}}\"{{/value.signal}}\n      data-fh-tap=\"{{id}} change\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\"\n      {{#dragPercent.has}}data-on:input=\"{{#dragPercent.has}}{{#state.signal}}${{state.signal}} = Math.round(((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}${{state.signal}} = (evt.target.value) + evt.target.dataset.unit{{/state.signal}}{{/dragLevel.has}}\"{{/dragPercent.has}}{{#dragLevel.has}}data-on:input=\"{{#dragPercent.has}}{{#state.signal}}${{state.signal}} = Math.round(((evt.target.value - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}${{state.signal}} = (evt.target.value) + evt.target.dataset.unit{{/state.signal}}{{/dragLevel.has}}\"{{/dragLevel.has}}\n      data-on:change=\"{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}$_{{id}}__busy_change ? '' : {{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': {{#valueRest.has}}[{{/valueRest.has}}$_{{id}}__slide{{#valueRest.has}}, {{valueRest}}]{{/valueRest.has}}}, seen: {{{tap.seen}}} } })\" />{{/toggle.has}}\n  <span class=\"fh-slider-fill\" style=\"--fh-value:{{value}};--fh-min:{{min}};--fh-max:{{max}}{{#fillColor.has}};--fh-fill-colour:{{fillColor}}{{/fillColor.has}}\" data-style:--fh-value=\"{{#toggle.has}}{{{value.jsValue}}}{{/toggle.has}}{{^toggle.has}}$_{{id}}__slide{{/toggle.has}}\"{{#fillColor.has}} {{{fillColor.bind}}}{{/fillColor.has}}></span>\n  {{#toggle.has}}<button type=\"button\" class=\"fh-slider-toggle\" aria-label=\"{{label}}\"\n      {{{value.bind}}}\n      data-on:click=\"$_{{id}}__busy_change ? '' : {{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"\n      data-fh-tap=\"{{id}} change\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"$_{{id}}__busy_change{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\"></button>{{/toggle.has}}\n</div></div>"
     },
     "sliderPill" : {
       "layoutCell" : false,
@@ -248,28 +248,6 @@
                                                                         "entity_id" : {
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
-                                                                        },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
                                                                         },
                                                                         "fillColor" : {
                                                                           "default" : "var(--fh-default-color)",
@@ -479,48 +457,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "color_temp_kelvin"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 6500,
-                                                                              "min" : 2000
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "transparent",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Whole"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Cel",
-                                                                              "src" : "value.attr[?'color_temp_kelvin'].optMap(k,\n  cel.bind(t,\n    (double(k) - 2000.0) < 0.0 ? 0.0 :\n    ((double(k) - 2000.0) > 4500.0\n      ? 1.0 : (double(k) - 2000.0) / 4500.0),\n    'rgb(' + str(math.round(255.0 - 54.0 * t))\n    + ',' + str(math.round(166.0 + 60.0 * t))\n    + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "kelvinTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -610,7 +546,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "2000",
+                                                                          "default" : "1999",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -722,64 +658,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 360,
-                                                                              "min" : 0
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "#fff",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Round"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Prefix",
-                                                                              "text" : "hsl("
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Suffix",
-                                                                              "text" : ",100%,50%)"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "hueTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -873,7 +751,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "0",
+                                                                          "default" : "-1",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -1049,28 +927,6 @@
                                                                         "entity_id" : {
                                                                           "kind" : "Value",
                                                                           "source" : "light.dimmer"
-                                                                        },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
                                                                         },
                                                                         "fillColor" : {
                                                                           "kind" : "Value",
@@ -1268,28 +1124,6 @@
                                                                         "entity_id" : {
                                                                           "kind" : "Value",
                                                                           "source" : "light.dimmer"
-                                                                        },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
                                                                         },
                                                                         "fillColor" : {
                                                                           "kind" : "Value",
@@ -1492,28 +1326,6 @@
                                                                         "entity_id" : {
                                                                           "kind" : "Value",
                                                                           "source" : "light.dimmer"
-                                                                        },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
                                                                         },
                                                                         "fillColor" : {
                                                                           "kind" : "Value",
@@ -2109,28 +1921,6 @@
                                                                 "kind" : "Value",
                                                                 "source" : "light.lamp"
                                                               },
-                                                              "fill" : {
-                                                                "default" : "100%",
-                                                                "kind" : "Value",
-                                                                "signal" : {
-                                                                  "kind" : "Style",
-                                                                  "property" : "--fh-fill"
-                                                                },
-                                                                "source" : {
-                                                                  "kind" : "Entity",
-                                                                  "part" : {
-                                                                    "kind" : "Attr",
-                                                                    "name" : "brightness"
-                                                                  }
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "kind" : "Fill",
-                                                                    "max" : 255,
-                                                                    "min" : 1
-                                                                  }
-                                                                ]
-                                                              },
                                                               "fillColor" : {
                                                                 "default" : "var(--fh-default-color)",
                                                                 "kind" : "Value",
@@ -2336,48 +2126,6 @@
                                                                 "kind" : "Value",
                                                                 "source" : "light.lamp"
                                                               },
-                                                              "fill" : {
-                                                                "default" : "100%",
-                                                                "kind" : "Value",
-                                                                "signal" : {
-                                                                  "kind" : "Style",
-                                                                  "property" : "--fh-fill"
-                                                                },
-                                                                "source" : {
-                                                                  "kind" : "Entity",
-                                                                  "part" : {
-                                                                    "kind" : "Attr",
-                                                                    "name" : "color_temp_kelvin"
-                                                                  }
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "kind" : "Fill",
-                                                                    "max" : 6500,
-                                                                    "min" : 2000
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "fillColor" : {
-                                                                "default" : "transparent",
-                                                                "kind" : "Value",
-                                                                "signal" : {
-                                                                  "kind" : "Style",
-                                                                  "property" : "--fh-fill-colour"
-                                                                },
-                                                                "source" : {
-                                                                  "kind" : "Entity",
-                                                                  "part" : {
-                                                                    "kind" : "Whole"
-                                                                  }
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'color_temp_kelvin'].optMap(k,\n  cel.bind(t,\n    (double(k) - 2000.0) < 0.0 ? 0.0 :\n    ((double(k) - 2000.0) > 4500.0\n      ? 1.0 : (double(k) - 2000.0) / 4500.0),\n    'rgb(' + str(math.round(255.0 - 54.0 * t))\n    + ',' + str(math.round(166.0 + 60.0 * t))\n    + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')"
-                                                                  }
-                                                                ]
-                                                              },
                                                               "icon" : {
                                                                 "kind" : "Value",
                                                                 "signal" : {
@@ -2468,7 +2216,7 @@
                                                                 "kind" : "Nodes"
                                                               },
                                                               "value" : {
-                                                                "default" : "2000",
+                                                                "default" : "1999",
                                                                 "kind" : "Value",
                                                                 "signal" : {
                                                                   "kind" : "Attr",
@@ -2576,64 +2324,6 @@
                                                                 "kind" : "Value",
                                                                 "source" : "light.lamp"
                                                               },
-                                                              "fill" : {
-                                                                "default" : "100%",
-                                                                "kind" : "Value",
-                                                                "signal" : {
-                                                                  "kind" : "Style",
-                                                                  "property" : "--fh-fill"
-                                                                },
-                                                                "source" : {
-                                                                  "kind" : "Entity",
-                                                                  "part" : {
-                                                                    "kind" : "Attr",
-                                                                    "name" : "hs_color"
-                                                                  }
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "at" : 0,
-                                                                    "kind" : "Element"
-                                                                  },
-                                                                  {
-                                                                    "kind" : "Fill",
-                                                                    "max" : 360,
-                                                                    "min" : 0
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "fillColor" : {
-                                                                "default" : "#fff",
-                                                                "kind" : "Value",
-                                                                "signal" : {
-                                                                  "kind" : "Style",
-                                                                  "property" : "--fh-fill-colour"
-                                                                },
-                                                                "source" : {
-                                                                  "kind" : "Entity",
-                                                                  "part" : {
-                                                                    "kind" : "Attr",
-                                                                    "name" : "hs_color"
-                                                                  }
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "at" : 0,
-                                                                    "kind" : "Element"
-                                                                  },
-                                                                  {
-                                                                    "kind" : "Round"
-                                                                  },
-                                                                  {
-                                                                    "kind" : "Prefix",
-                                                                    "text" : "hsl("
-                                                                  },
-                                                                  {
-                                                                    "kind" : "Suffix",
-                                                                    "text" : ",100%,50%)"
-                                                                  }
-                                                                ]
-                                                              },
                                                               "hueTrack" : {
                                                                 "kind" : "Value",
                                                                 "source" : true,
@@ -2724,7 +2414,7 @@
                                                                 "kind" : "Nodes"
                                                               },
                                                               "value" : {
-                                                                "default" : "0",
+                                                                "default" : "-1",
                                                                 "kind" : "Value",
                                                                 "signal" : {
                                                                   "kind" : "Attr",
@@ -3152,28 +2842,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "fillColor" : {
                                                                           "default" : "var(--fh-default-color)",
                                                                           "kind" : "Value",
@@ -3382,48 +3050,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "color_temp_kelvin"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 6500,
-                                                                              "min" : 2000
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "transparent",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Whole"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Cel",
-                                                                              "src" : "value.attr[?'color_temp_kelvin'].optMap(k,\n  cel.bind(t,\n    (double(k) - 2000.0) < 0.0 ? 0.0 :\n    ((double(k) - 2000.0) > 4500.0\n      ? 1.0 : (double(k) - 2000.0) / 4500.0),\n    'rgb(' + str(math.round(255.0 - 54.0 * t))\n    + ',' + str(math.round(166.0 + 60.0 * t))\n    + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "kelvinTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -3513,7 +3139,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "2000",
+                                                                          "default" : "1999",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -3625,64 +3251,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 360,
-                                                                              "min" : 0
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "#fff",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Round"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Prefix",
-                                                                              "text" : "hsl("
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Suffix",
-                                                                              "text" : ",100%,50%)"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "hueTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -3776,7 +3344,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "0",
+                                                                          "default" : "-1",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -4195,28 +3763,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "brightness"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 255,
-                                                                              "min" : 1
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "fillColor" : {
                                                                           "default" : "var(--fh-default-color)",
                                                                           "kind" : "Value",
@@ -4425,48 +3971,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "color_temp_kelvin"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 6500,
-                                                                              "min" : 2000
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "transparent",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Whole"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "kind" : "Cel",
-                                                                              "src" : "value.attr[?'color_temp_kelvin'].optMap(k,\n  cel.bind(t,\n    (double(k) - 2000.0) < 0.0 ? 0.0 :\n    ((double(k) - 2000.0) > 4500.0\n      ? 1.0 : (double(k) - 2000.0) / 4500.0),\n    'rgb(' + str(math.round(255.0 - 54.0 * t))\n    + ',' + str(math.round(166.0 + 60.0 * t))\n    + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "kelvinTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -4556,7 +4060,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "2000",
+                                                                          "default" : "1999",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -4668,64 +4172,6 @@
                                                                           "kind" : "Value",
                                                                           "source" : "light.lamp2"
                                                                         },
-                                                                        "fill" : {
-                                                                          "default" : "100%",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Fill",
-                                                                              "max" : 360,
-                                                                              "min" : 0
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "fillColor" : {
-                                                                          "default" : "#fff",
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Style",
-                                                                            "property" : "--fh-fill-colour"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "part" : {
-                                                                              "kind" : "Attr",
-                                                                              "name" : "hs_color"
-                                                                            }
-                                                                          },
-                                                                          "steps" : [
-                                                                            {
-                                                                              "at" : 0,
-                                                                              "kind" : "Element"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Round"
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Prefix",
-                                                                              "text" : "hsl("
-                                                                            },
-                                                                            {
-                                                                              "kind" : "Suffix",
-                                                                              "text" : ",100%,50%)"
-                                                                            }
-                                                                          ]
-                                                                        },
                                                                         "hueTrack" : {
                                                                           "kind" : "Value",
                                                                           "source" : true,
@@ -4819,7 +4265,7 @@
                                                                           "kind" : "Nodes"
                                                                         },
                                                                         "value" : {
-                                                                          "default" : "0",
+                                                                          "default" : "-1",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Attr",
@@ -5073,28 +4519,6 @@
                                     "entity_id" : {
                                       "kind" : "Value",
                                       "source" : "light.dimmer"
-                                    },
-                                    "fill" : {
-                                      "default" : "100%",
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Style",
-                                        "property" : "--fh-fill"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity",
-                                        "part" : {
-                                          "kind" : "Attr",
-                                          "name" : "brightness"
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Fill",
-                                          "max" : 255,
-                                          "min" : 1
-                                        }
-                                      ]
                                     },
                                     "fillColor" : {
                                       "kind" : "Value",
@@ -5442,28 +4866,6 @@
                                     "entity_id" : {
                                       "kind" : "Value",
                                       "source" : "light.kitchen"
-                                    },
-                                    "fill" : {
-                                      "default" : "100%",
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Style",
-                                        "property" : "--fh-fill"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity",
-                                        "part" : {
-                                          "kind" : "Attr",
-                                          "name" : "brightness"
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Fill",
-                                          "max" : 255,
-                                          "min" : 1
-                                        }
-                                      ]
                                     },
                                     "fillColor" : {
                                       "kind" : "Value",

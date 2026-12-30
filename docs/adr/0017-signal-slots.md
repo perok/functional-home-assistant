@@ -142,11 +142,13 @@ surface designed against no client is what #133 exists to avoid.
 |---|---|---|
 | `state` | `text` | the readout |
 | `value` | `attr:value` | the server's position, read by the adopt and rollback handlers; the input binds the client-owned `_<id>__slide` (ADR 0025) |
-| `fill` | `style:--fh-fill` | the track fill, on the track's `.fh-slider-fill` |
-| `fillColor` | `style:--fh-fill-colour` | a light's colour, beside it |
+| `fillColor` | `style:--fh-fill-colour` | a light's colour, on the track's `.fh-slider-fill` |
 
-Both styles bind the fill itself (`.fh-slider-fill`). The drag paints the fill itself from
-`data-on:input`, optimistically; the server's next value overwrites it.
+**The fill is no slot.** The document writes the position on `.fh-slider-fill` as `--fh-value`, beside
+the range, and the stylesheet works out how far it reaches, and a hue or a kelvin marker's colour. The
+page then follows `_<id>__slide`, which is the server's position at rest and the finger in a drag, so
+neither a drag nor a refusal paints anything of its own but the readout. A position below the range is
+no marker: a lamp that is off, or in another colour mode.
 
 ### Signal values are sent, never compared
 

@@ -1,7 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.{Locator, Page}
+import com.microsoft.playwright.{Browser, Locator, Page}
 import com.microsoft.playwright.options.{AriaRole, ColorScheme}
 import fh.view.build.PklBuild
 import fh.view.model.Dashboard
@@ -13,7 +13,8 @@ import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
 
 /** A picture of every card on the test dashboards ([[FixtureEntries]]), so a
   * new example is pictured by being written, and the last test holds the
-  * library to it: a card no picture shows fails by name.
+  * library to it: a card no picture shows fails by name. Each looks the same
+  * with JavaScript off.
   *
   * `ComponentVisualSuite` keeps what only a press reaches (an open popup, an
   * open list, another main control).
@@ -32,18 +33,31 @@ class GallerySuite extends SmokeSuite {
       withPage(scene(entry), viewport) { (page, _) =>
         IO.blocking {
           ready(page)
-          val names = page
-            .evaluate(MarkTopCards)
-            .asJsStrings
+          val shots = topCards(page)
+          val names = shots.map(_._1)
           assert(names.nonEmpty, clue = page.content())
-          val wrong = names.flatMap { name =>
-            val box = page.locator(s"[data-shot='$name']")
+          val wrong = shots.flatMap { (name, box, png) =>
             seen ++= visibleCards(box)
-            differs(s"${entry.slug}/$name", box.screenshot(steady))
+            failure(VisualSnapshot.check(s"${entry.slug}/$name", png))
           }
           shot += 1
+          // The first HTML is the page (ADR 0024), but for what `Scripted` draws.
+          val unlike = unscripted(page.url()) { plain =>
+            val bare = topCards(plain)
+            assertEquals(bare.map(_._1), names)
+            shots.zip(bare).flatMap {
+              case ((name, box, png), (_, _, plainPng)) =>
+                if (visibleCards(box).exists(Scripted)) None
+                else
+                  failure(
+                    VisualSnapshot
+                      .compare(s"unscripted/${entry.slug}/$name", png, plainPng)
+                  )
+            }
+          }
           val stale = VisualSnapshot.names(entry.slug).diff(names)
           assert(wrong.isEmpty, clue = wrong.mkString("\n"))
+          assert(unlike.isEmpty, clue = unlike.mkString("\n"))
           assertEquals(stale, Nil, "pictures of no card: delete them")
         }
       }
@@ -154,8 +168,28 @@ class GallerySuite extends SmokeSuite {
       new Page.ScreenshotOptions().setFullPage(true).setStyle(HideClock)
     )
 
-  private def differs(name: String, png: Array[Byte]): Option[String] =
-    try { VisualSnapshot.check(name, png); None }
+  /** The page at `url` with JavaScript off. */
+  private def unscripted[A](url: String)(f: Page => A): A = {
+    val options = new Browser.NewContextOptions().setJavaScriptEnabled(false)
+    viewport.foreach((w, h) => options.setViewportSize(w, h))
+    val context = browser.newContext(options)
+    try {
+      val page = context.newPage()
+      page.navigate(url)
+      fontsLoaded(page)
+      f(page)
+    } finally context.close()
+  }
+
+  /** The page's own cards by name, each with its picture. */
+  private def topCards(page: Page): List[(String, Locator, Array[Byte])] =
+    page.evaluate(MarkTopCards).asJsStrings.map { name =>
+      val box = page.locator(s"[data-shot='$name']")
+      (name, box, box.screenshot(steady))
+    }
+
+  private def failure(check: => Unit): Option[String] =
+    try { check; None }
     catch { case e: AssertionError => Some(e.getMessage) }
 
   private def visibleCards(box: Locator): List[String] =
@@ -177,6 +211,11 @@ object GallerySuite {
         FixtureEntries.theme
       )
     )
+
+  /** Drawn by the script: a chart, and the example of the browser working a
+    * card's numbers out.
+    */
+  private val Scripted = Set("historyChart", "historyReadings")
 
   /** What a clock moves: a chart's hours, and the lines beside them. */
   private val HideClock =

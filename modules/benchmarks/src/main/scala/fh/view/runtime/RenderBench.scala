@@ -472,7 +472,7 @@ class RenderBench {
     // The shapes the library ACTUALLY emits, weighted as it emits them: the
     // state lookup is by far the most-used (icons, taps, inert guards, the
     // toggle), then the raw state, then the secondary line's guarded attr read,
-    // then the slider's range pair. An earlier set led with `AttrOrId`, which
+    // then the slider's readout. An earlier set led with `AttrOrId`, which
     // no component has ever called — so the number this produced was for a
     // shape that does not ship.
     simpleProbes = List(
@@ -480,7 +480,6 @@ class RenderBench {
       Probe(Part.State),
       Probe(Part.Attr("brightness")),
       Probe(Part.State, Step.WithUnit(Value.Entity(None, unit))),
-      Probe(Part.Attr("brightness"), Step.Fill(real(1.0), real(255.0))),
       Probe(Part.Attr("brightness"), Step.Percent(real(1.0), real(255.0)))
     )
     engineShapes =
@@ -2546,15 +2545,9 @@ object RenderBench {
           ),
           "fill" -> TemplateSlot(
             ValueExpr(
-              Value.Entity(subject, part = Part.Attr("brightness")),
-              List(
-                Step.Fill(
-                  Value.Literal(Lit.Real(1.0)),
-                  Value.Literal(Lit.Real(255.0))
-                )
-              )
+              Value.Entity(subject, part = Part.Attr("brightness"))
             ),
-            signal = Option.when(signals)(SignalBind.Style("--_end"))
+            signal = Option.when(signals)(SignalBind.Style("--fh-value"))
           ),
           "fillColor" -> TemplateSlot(
             ValueExpr(

@@ -291,18 +291,19 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   seed, and a boxed `Boolean` in `paint`, because a card places such a slot as a Mustache SECTION
   and the string `"false"` is TRUTHY there. ADR 0017 has the two rejected designs (`flag:`, and a
   nullable value) and why each failed.
-  Customers: `tile`'s `value` (text), a live `secondary` on any card (text), and all four of
+  Customers: `tile`'s `value` (text), a live `secondary` on any card (text), and all three of
   the slider's moving slots — `state`
-  (text), `value` (`attr:value`), `fill` (`style:--fh-fill`, on the track's `.fh-slider-fill`) and
-  `fillColor` (`style:--fh-fill-colour`), a tint of it under text and a line of it at the
+  (text), `value` (`attr:value`) and
+  `fillColor` (`style:--fh-fill-colour`, on the track's `.fh-slider-fill`), a tint of it under text and a line of it at the
   fill's end, or the whole colour under rimmed text (`theme { sliderFill = "solid" }`). The slider's `value` is SERVER-ONLY (ADR 0025): the input is
   `data-bind`-ed to a separate client-owned `_<id>__slide`, because `data-on-signal-patch` fires on
   local writes too, so one signal cannot tell the server's write from the drag's — and while the
   drag wrote the server's slot, a FAILED commit left the thumb where the finger was, with
   no correcting frame. Two handlers reconcile: adopt on a server write, and the
-  same restore on a refusal; a dead stream only shows the banner. A DRAG paints the fill (and a percent readout) itself, from
-  `data-on:input`: the span's `--fh-fill` is the server's signal alone, so without that the whole
-  gesture showed nothing until release (ADR 0017). The contract is a NEGATIVE one — a broken
+  same restore on a refusal; a dead stream only shows the banner. The FILL is no slot: the document writes
+  the position on that span as `--fh-value`, `_<id>__slide` moves it (a drag included), and the stylesheet
+  works out the length and a hue or kelvin marker's colour (ADR 0017). A drag writes only a readout that
+  follows it, from `data-on:input`. The contract is a NEGATIVE one — a broken
   implementation still updates the card, because the morph the frame was meant to replace is still
   being sent — so `SignalSlotSuite` asserts what is *not* on the wire.
 - **Every node is a cell (ADR 0008)**: every card's root is an id'd `.fh-cell` the LIBRARY writes
