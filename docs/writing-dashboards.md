@@ -724,6 +724,20 @@ c.entitySlider(dump.entities.media_player_stue)   // the volume
 c.entitySlider(dump.entities.cover_markise)       // how far open; a fan's speed too
 ```
 
+`.min(…)` and `.max(…)` narrow the range. For another number of the same entity,
+say which in `axis`: the attribute it is read from, the service that sets it and
+that service's field.
+
+```pkl
+(c.entitySlider(dump.entities.cover_markise)) {
+  axis {
+    attr = "current_tilt_position"
+    service = "cover/set_cover_tilt_position"
+    key = "tilt_position"
+  }
+}
+```
+
 A thermostat's steps are never finer than half a degree. One that can only be
 given a range to stay within has no single temperature to set, so a slider on
 it is an error when the dashboard builds.

@@ -50,6 +50,7 @@ case at once.
 | the components at the start of a line in a container | completion | `card = c.column(new { c.‸ })` | **gap** | nothing right after a dot that ends an element, a builder's too, in `children { … }` as well; it completes from the first letter |
 | the components in a container, a letter in | completion | `card = c.column(new { c.e‸ })` | works |  |
 | a card's places | completion | `card = (c.entityCard(light)) { ‸ }` | works |  |
+| what a slider's axis can be amended to | completion | `card = (c.entitySlider(light)) { axis { ‸ } }` | works |  |
 | an entity's fields inside a CEL string | completion | `card = c.entityCard(light).secondary(c.expr("value.‸"))` | **gap** | CEL is a string to Pkl: nothing inside it completes |
 | a CEL typo, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(c.expr("value.stat‸"))` | **gap** | CEL compiles in the build's validate, which the editor does not run |
 | the home's services | completion | `card = c.button("On", c.tap.call(dump.services.light.‸))` | works |  |
