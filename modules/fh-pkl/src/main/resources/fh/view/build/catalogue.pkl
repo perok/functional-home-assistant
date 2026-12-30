@@ -1,0 +1,115 @@
+/// What `/edit` can add: the functions that return a card, by reflection, and
+/// what of the home their arguments can be (ADR 0037). `CardCatalogue`
+/// evaluates it beside the workspace's own modules, so `@` is the workspace's.
+module fhCatalogue
+
+import "pkl:reflect"
+import "@fh-dashboard/components.pkl" as c
+import "@fh-dashboard/hass.pkl" as hass
+import "@fh-dashboard/core/node.pkl" as nodeMod
+import "@fh-home/dump.pkl" as dump
+
+class Input {
+  /// `"cards"` is a container's own: made empty, and filled in the preview.
+  kind: "entity"|"area"|"floor"|"text"|"icon"|"number"|"choice"|"tap"|"cards"
+  /// The classes an entity has to be of one of.
+  of: List<String>?
+  choices: List<String>?
+}
+
+class Parameter {
+  name: String
+  input: Input?
+}
+
+class Card {
+  from: String
+  name: String
+  doc: String
+  /// It returns a list of cards.
+  several: Boolean
+  takes: List<Parameter>
+}
+
+local node = reflect.Class(nodeMod.LayoutNode)
+local entity = reflect.Class(hass.Entity)
+
+local function classOf(t: reflect.Type): reflect.Class? =
+  if (t is reflect.DeclaredType)
+    let (r = t.referent)
+      if (r is reflect.Class) r else classOf((r as reflect.TypeAlias).referent)
+  else null
+
+local function isCard(t: reflect.Type): Boolean = classOf(t)?.isSubclassOf(node) ?? false
+
+local function isCards(t: reflect.Type): Boolean =
+  List("List", "Listing").contains(classOf(t)?.name)
+    && t is reflect.DeclaredType
+    && !t.typeArguments.isEmpty
+    && isCard(t.typeArguments.first)
+
+/// `null` where the editor has no way to ask for it, and the function is not
+/// offered. Of a union, what the first of its types that can be asked for takes.
+local function inputOf(t: reflect.Type): Input? =
+  if (t is reflect.NullableType) inputOf(t.member)
+  else if (t is reflect.UnionType)
+    if (t.members.every((m) -> m is reflect.StringLiteralType))
+      new { kind = "choice"; choices = t.members.map((m) -> (m as reflect.StringLiteralType).value) }
+    else
+      let (all = t.members.map((m) -> inputOf(m)).filterNonNull())
+        if (all.firstOrNull?.kind == "entity")
+          new { kind = "entity"; of = all.flatMap((i) -> i.of ?? List()).distinct }
+        else all.firstOrNull
+  else if (isCards(t)) new { kind = "cards" }
+  else if (t is reflect.DeclaredType)
+    let (r = t.referent)
+      if (r is reflect.TypeAlias)
+        if (r.name == "Icon") new { kind = "icon" } else inputOf(r.referent)
+      else if (r is reflect.Class) ofClass(r)
+      else null
+  else null
+
+local function ofClass(cls: reflect.Class): Input? =
+  if (cls.isSubclassOf(entity)) new { kind = "entity"; of = List(cls.name) }
+  else if (cls.name == "Area") new { kind = "area" }
+  else if (cls.name == "Floor") new { kind = "floor" }
+  else if (cls.name == "String") new { kind = "text" }
+  else if (List("Number", "Int", "Float").contains(cls.name)) new { kind = "number" }
+  else if (cls.name == "TapAction") new { kind = "tap" }
+  else null
+
+/// The functions of `m`, which a file has as `from`, that make a card, or
+/// several.
+function cardsOf(from: String, m: Module): List<Card> =
+  let (file = from)
+    reflect.Module(m).moduleClass.methods.toMap().values.toList()
+      .filter((f) -> !f.modifiers.contains("local") && (isCard(f.returnType) || isCards(f.returnType)))
+      .map((f) -> new Card {
+        from = file
+        name = f.name
+        doc = f.docComment ?? ""
+        several = isCards(f.returnType)
+        takes = f.parameters.toMap().values.toList()
+          .map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
+      })
+      .filter((f) -> f.takes.every((p) -> p.input != null))
+
+local function classesOf(cls: reflect.Class): List<String> =
+  if (cls.superclass == null) List() else List(cls.name) + classesOf(cls.superclass)
+
+/// The members of one of the dump's namespaces, by the names a file has them by.
+local function membersOf(namespace: Typed): Map<String, Any> =
+  reflect.Class(namespace.getClass()).properties.keys.toList()
+    .filter((k) -> !List("all", "allWithHidden").contains(k))
+    .toMap((k) -> k, (k) -> namespace.getProperty(k))
+
+cards: List<Card> = cardsOf("@fh-dashboard/components.pkl", c)
+
+entities = membersOf(dump.entities).entries.map((e) -> new Dynamic {
+  key = e.key
+  id = (e.value as hass.Entity).entity_id
+  name = (e.value as hass.Entity).friendly_name ?? id
+  classes = classesOf(reflect.Class((e.value as hass.Entity).getClass()))
+})
+areas = membersOf(dump.areas).entries.map((e) -> new Dynamic { key = e.key; name = (e.value as hass.Area).area_name })
+floors = membersOf(dump.floors).entries.map((e) -> new Dynamic { key = e.key; name = (e.value as hass.Floor).floor_name })

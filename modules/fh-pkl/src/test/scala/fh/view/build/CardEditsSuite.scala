@@ -376,4 +376,109 @@ class CardEditsSuite extends munit.FunSuite {
     }
     assert(gone.sizeIs > 100, clue = gone.size)
   }
+
+  /** `†` the card it is put by. */
+  private def added(
+      before: String,
+      card: NewCard,
+      where: CardEdits.Where = CardEdits.Where.After,
+      ownComponents: Boolean = false,
+      file: String = "a.pkl"
+  ): String = {
+    val (text, to) = marked(before.replace("†", "‸").nn)
+    val edit = CardEdits
+      .add(text, to.copy(file = file), where, card, ownComponents)
+      .fold(fail(_), identity)
+    val after = made(text, edit)
+    assert(
+      edit.item.map(_.copy(file = "a.pkl")).forall(itemsOf(after).contains),
+      clue = (edit.item, after)
+    )
+    assertEquals(edit.item.isEmpty, card.several)
+    after
+  }
+
+  private val Library = "@fh-dashboard/components.pkl"
+
+  import NewCard.Arg
+
+  test("a new card is written with the names the file has") {
+    assertEquals(
+      added(
+        """amends "@fh-dashboard/entry.pkl"
+          |import "components.pkl" as mine
+          |import "@fh-home/dump.pkl"
+          |card = mine.row(new {
+          |  †mine.title("a")
+          |})
+          |""".stripMargin,
+        NewCard(
+          Library,
+          "button",
+          List(Arg.Text("Say \"hi\" \\(x)"), Arg.Toggle("light_kitchen")),
+          several = false
+        )
+      ),
+      """amends "@fh-dashboard/entry.pkl"
+        |import "components.pkl" as mine
+        |import "@fh-home/dump.pkl"
+        |card = mine.row(new {
+        |  mine.title("a")
+        |  mine.button("Say \"hi\" \\(x)", mine.tap.toggle(dump.entities.light_kitchen))
+        |})
+        |""".stripMargin
+    )
+  }
+
+  test("a new card brings the imports the file does not have") {
+    val gauge = NewCard(
+      Library,
+      "gauge",
+      List(Arg.Entity("sensor_co2"), Arg.Number(400), Arg.Number(1.5)),
+      several = false
+    )
+    assertEquals(
+      added("import \"x.pkl\" // x\n\nc = 1\na = new { †b() }", gauge),
+      """import "x.pkl" // x
+        |import "@fh-dashboard/components.pkl" as c2
+        |import "@fh-home/dump.pkl" as dump
+        |
+        |c = 1
+        |a = new { b(); c2.gauge(dump.entities.sensor_co2, 400, 1.5) }""".stripMargin
+    )
+    assertEquals(
+      added(
+        "module m\n\na = new { †b() }",
+        NewCard(Library, "row", List(Arg.Cards), several = false),
+        ownComponents = true
+      ),
+      "module m\n\nimport \"components.pkl\" as c\n\na = new { b(); c.row(new {}) }"
+    )
+    assertEquals(
+      added(
+        "a = new { †b(new {}) }",
+        NewCard(
+          "floor-lights.pkl",
+          "sections",
+          List(Arg.Floor("1st")),
+          several = true
+        ),
+        CardEdits.Where.Inside,
+        file = "lib/a.pkl"
+      ),
+      """import "@fh-home/dump.pkl" as dump
+        |import "../floor-lights.pkl" as floorLights
+        |
+        |a = new { b(new {
+        |  ...floorLights.sections(dump.floors.`1st`)
+        |}) }""".stripMargin
+    )
+    assertEquals(
+      added(
+        "function f() = 1\na = new { †b() }",
+        NewCard("a.pkl", "f", Nil, several = false)
+      ),
+      "function f() = 1\na = new { b(); f() }"
+    )
+  }
 }

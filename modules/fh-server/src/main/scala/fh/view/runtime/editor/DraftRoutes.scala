@@ -54,6 +54,9 @@ private[runtime] final class DraftRoutes(
         )
       )
 
+    case GET -> Root / "edit" / "draft" / id / "catalogue" =>
+      drafted(id)(_.draft.catalogue.flatMap(Ok(_)))
+
     case req @ _ -> "edit" /: "draft" /: id /: rest =>
       drafted(id)(served(_, req, rest))
   }

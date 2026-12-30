@@ -124,6 +124,37 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
+  test("a card is added with the names the workspace has") {
+    workspace { ws =>
+      os.write.over(
+        ws / "components.pkl",
+        "amends \"@fh-dashboard/components.pkl\"\n"
+      )
+      val added = routes(ws).orNotFound
+        .run(
+          Request[IO](Method.POST, uri"/edit/card/add").withEntity(
+            """{ "text": "a = new { b() }", "where": "after",
+              |  "to": { "file": "a.pkl", "line": 1, "column": 11 },
+              |  "card": { "from": "@fh-dashboard/components.pkl", "name": "title",
+              |            "several": false,
+              |            "takes": [{ "kind": "text", "value": "x" }] } }""".stripMargin
+          )
+        )
+        .flatMap(_.as[String])
+        .map(parse(_).toOption.get)
+        .unsafeRunSync()
+      assertEquals(
+        added.hcursor
+          .downField("edit")
+          .get[List[Json]]("changes")
+          .toOption
+          .get
+          .flatMap(_.hcursor.get[String]("insert").toOption),
+        List("import \"components.pkl\" as c\n\n", "; c.title(\"x\")")
+      )
+    }
+  }
+
   test("a card is moved by another, or why not is said") {
     workspace { ws =>
       def moved(where: String): Json =

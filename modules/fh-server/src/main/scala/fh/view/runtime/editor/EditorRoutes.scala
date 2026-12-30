@@ -2,7 +2,14 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{BuildError, CardEdits, CardPlaces, PklBuild, Site}
+import fh.view.build.{
+  BuildError,
+  CardEdits,
+  CardPlaces,
+  NewCard,
+  PklBuild,
+  Site
+}
 import fh.view.model.{Access, PagePath}
 import fh.view.runtime.http.{FrontendAssets, Server}
 import fs2.Stream
@@ -104,11 +111,22 @@ final class EditorRoutes(
             Ok(
               CardEdits
                 .move(m.text, m.item, m.to, m.where)
-                .fold(
-                  why => Json.obj("why" -> why.asJson),
-                  edit => Json.obj("edit" -> edit.asJson)
-                )
+                .fold(EditorRoutes.refused, EditorRoutes.edited)
             )
+          )
+
+      case req @ POST -> Root / "edit" / "card" / "add" =>
+        req
+          .asJsonDecode[EditorRoutes.Added]
+          .flatMap(a =>
+            IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
+              .flatMap(own =>
+                Ok(
+                  CardEdits
+                    .add(a.text, a.to, a.where, a.card, ownComponents = own)
+                    .fold(EditorRoutes.refused, EditorRoutes.edited)
+                )
+              )
           )
 
       case GET -> Root / "lsp" / "pkl" =>
@@ -259,6 +277,17 @@ object EditorRoutes {
   /** A card, by where it stands in a text. */
   private final case class Written(text: String, item: CardPlaces.Item)
       derives Decoder
+
+  private final case class Added(
+      text: String,
+      to: CardPlaces.Item,
+      where: CardEdits.Where,
+      card: NewCard
+  ) derives Decoder
+
+  private def refused(why: String): Json = Json.obj("why" -> why.asJson)
+  private def edited(edit: CardEdits.Edit): Json =
+    Json.obj("edit" -> edit.asJson)
 
   private final case class Moved(
       text: String,
