@@ -337,6 +337,34 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test(
+    "a card tapped before the preview has the text is not taken for another"
+  ) {
+    editing() { page =>
+      val one = page.frameLocator("#fh-preview-frame").getByText("one").first
+      val why = page.locator("#fh-card-why")
+      def tap(): Unit = one.click(new Locator.ClickOptions().setForce(true))
+      card(page, "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n})")
+      page.locator("#fh-pick").click()
+      tap()
+      assertThat(page.locator("#fh-card-text")).hasText("c.title(\"one\")")
+
+      page.locator(".cm-content").click()
+      page.keyboard().press("Control+End")
+      (1 to 4).foreach(_ => page.keyboard().press("ArrowUp"))
+      page.keyboard().press("End")
+      page.keyboard().insertText("\n  c.title(\"zero\")")
+      tap()
+      assertThat(why).containsText("Tap the card again")
+      assertThat(page.locator("#fh-card-remove")).isDisabled()
+      assertThat(
+        page.frameLocator("#fh-preview-frame").getByText("zero").first
+      ).isVisible()
+      tap()
+      assertThat(page.locator("#fh-card-text")).hasText("c.title(\"one\")")
+    }
+  }
+
   test("a picked card is moved by another, and into one") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")
@@ -371,6 +399,12 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText("c.title(\"two\")    c.title(\"one\")  })")
       assertThat(written).hasText("c.title(\"one\")")
       assertThat(page.locator("#fh-card-remove")).isEnabled()
+      // Drawn as it is now: "one" is beside "two".
+      page.waitForCondition { () =>
+        val tops = List("one", "two")
+          .map(t => Option(preview.getByText(t).first.boundingBox()))
+        tops.forall(_.isDefined) && tops.flatten.map(_.y).distinct.sizeIs == 1
+      }
 
       moveTo("three", "two")
       page.locator("#fh-card-around").click()

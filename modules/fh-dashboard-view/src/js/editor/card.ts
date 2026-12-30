@@ -86,6 +86,11 @@ export function cardPanel(editor: Editor) {
     panel.hidden = true
   }
 
+  async function written(slug: string, id: string): Promise<Written | null> {
+    const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
+    return res.ok ? res.json() : null
+  }
+
   async function pick(slug: string, id: string) {
     const mine = ++turn
     item = can = null
@@ -93,10 +98,16 @@ export function cardPanel(editor: Editor) {
     shown = id
     part("fh-card-text").textContent = ""
     say("Looking it up…")
+    // An id is by place, so one tapped before the preview has what is unsaved
+    // can be another card's once it has.
+    const tapped = await written(slug, id)
     const builds = await editor.drafted()
-    const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
-    const place: Written | null = res.ok ? await res.json() : null
+    const place = await written(slug, id)
     if (mine !== turn) return
+    if (tapped && tapped.text !== place?.text) {
+      show(null)
+      return say("The preview was behind the text. Tap the card again.")
+    }
     part("fh-card-text").textContent = place?.text ?? ""
     if (!place) return say("No line of these files makes it.")
     show(place.card)
