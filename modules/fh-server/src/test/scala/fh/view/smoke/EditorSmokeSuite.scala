@@ -337,6 +337,54 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a picked card is moved by another, and into one") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val written = page.locator("#fh-card-text")
+      def tap(text: String): Unit =
+        preview
+          .getByText(text)
+          .first
+          .click(new Locator.ClickOptions().setForce(true))
+      def moveTo(from: String, to: String): Unit = {
+        tap(from)
+        page.locator("#fh-card-move").click()
+        assertThat(page.locator("#fh-card-remove")).isHidden()
+        tap(to)
+        assertThat(page.locator("#fh-card-why")).containsText("Put c.title")
+      }
+      card(
+        page,
+        """c.column(new {
+          |  c.title("one")
+          |  c.row(new {
+          |    c.title("two")
+          |  })
+          |  c.title("three")
+          |})""".stripMargin
+      )
+      page.locator("#fh-pick").click()
+      moveTo("one", "two")
+      assertThat(page.locator("#fh-card-inside")).isDisabled()
+      page.locator("#fh-card-after").click()
+      assertThat(text).containsText("c.title(\"two\")    c.title(\"one\")  })")
+      assertThat(written).hasText("c.title(\"one\")")
+      assertThat(page.locator("#fh-card-remove")).isEnabled()
+
+      moveTo("three", "two")
+      page.locator("#fh-card-around").click()
+      assertThat(written).containsText("c.row(new {")
+      page.locator("#fh-card-inside").click()
+      assertThat(text).containsText("c.title(\"one\")    c.title(\"three\")")
+      page.waitForCondition { () =>
+        val tops = List("one", "two", "three")
+          .map(preview.getByText(_).first.boundingBox().y)
+        tops.distinct.sizeIs == 1
+      }
+    }
+  }
+
   test("a picked card is moved in its list, and stays the one picked") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

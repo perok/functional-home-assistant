@@ -118,8 +118,36 @@ class EditorSuite extends munit.FunSuite {
             |  "changes": [{ "from": 10, "to": 18, "insert": "d(); b()" }],
             |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
             |  "changes": [{ "from": 10, "to": 15, "insert": "" }],
-            |  "item": null } }""".stripMargin
+            |  "item": null }, "after": true, "inside": false }""".stripMargin
         )
+      )
+    }
+  }
+
+  test("a card is moved by another, or why not is said") {
+    workspace { ws =>
+      def moved(where: String): Json =
+        routes(ws).orNotFound
+          .run(
+            Request[IO](Method.POST, uri"/edit/card/move").withEntity(
+              s"""{ "text": "a = new { b(); d() }", "where": "$where",
+                 |  "item": { "file": "a.pkl", "line": 1, "column": 11 },
+                 |  "to": { "file": "a.pkl", "line": 1, "column": 16 } }""".stripMargin
+            )
+          )
+          .flatMap(_.as[String])
+          .map(parse(_).toOption.get)
+          .unsafeRunSync()
+      assertEquals(
+        moved("after").hcursor
+          .downField("edit")
+          .downField("item")
+          .get[Int]("column"),
+        Right(16)
+      )
+      assertEquals(
+        moved("inside"),
+        Json.obj("why" -> "It holds no cards of its own.".asJson)
       )
     }
   }

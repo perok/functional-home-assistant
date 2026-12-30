@@ -1,6 +1,6 @@
 package fh.view.build
 
-import io.circe.Codec
+import io.circe.{Codec, Decoder}
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 import org.pkl.parser.{GenericParser, GenericParserError, ParserError}
 
@@ -26,32 +26,92 @@ object CardEdits {
   final case class Edit(changes: List[Change], item: Option[Item])
       derives Codec.AsObject
 
-  /** `why`: what is to be said where a card can go neither way. */
+  /** Where a card is put: after another in its list, or last inside one that
+    * holds cards.
+    */
+  enum Where derives CanEqual { case After, Inside }
+
+  object Where {
+    given Decoder[Where] = Decoder.decodeString.emap {
+      case "after"  => Right(After)
+      case "inside" => Right(Inside)
+      case other    => Left(s"'$other' is no place")
+    }
+  }
+
+  /** `why`: what is to be said where a card can go neither way. `after` and
+    * `inside`: whether another can be put there.
+    */
   final case class Can(
       up: Option[Edit],
       down: Option[Edit],
       remove: Option[Edit],
+      after: Boolean,
+      inside: Boolean,
       why: Option[String]
   ) derives Codec.AsObject
 
   def of(text: String, item: Item): Can =
-    parsed(text) match {
-      case None         => refused("The file has text that is not finished.")
-      case Some(module) =>
-        pathTo(module, item) match {
-          case card :: list :: around =>
-            madeOften(list :: around, text).fold(
-              InList(text, item.file, list, card).can
-            )(refused)
-          case _ => refused("It is no item of a list.")
-        }
+    parsed(text)
+      .flatMap(placed(_, text, item))
+      .fold(why => Can(None, None, None, false, false, Some(why)), _.can)
+
+  /** The card at `item`, with what is about it, put by the one at `to`. */
+  def move(
+      text: String,
+      item: Item,
+      to: Item,
+      where: Where
+  ): Either[String, Edit] =
+    for {
+      module <- parsed(text)
+      card <- placed(module, text, item)
+      by <- placed(module, text, to)
+      _ <- Either.cond(
+        !within(by.card, card.card),
+        (),
+        "A card cannot be put by itself, or inside itself."
+      )
+      put <- by.put(card.taken, where)
+      cut = card.cut
+      changes =
+        if (put.at.from <= cut.from) List(put.at, cut) else List(cut, put.at)
+      after = made(text, changes)
+      _ <- Either.cond(
+        (put.at.from <= cut.from || put.at.from >= cut.to) && after != text,
+        (),
+        "It is there already."
+      )
+    } yield {
+      val gone = if (put.at.from >= cut.to) cut.to - cut.from else 0
+      val at = put.at.from + put.start - gone
+      Edit(changes, Some(itemAt(item.file, after, at)))
     }
 
-  private def refused(why: String): Can = Can(None, None, None, Some(why))
+  private def made(text: String, changes: List[Change]): String =
+    changes.foldRight(text)((c, t) => t.patch(c.from, c.insert, c.to - c.from))
 
-  private def parsed(text: String): Option[Node] =
-    try Some(new GenericParser().parseModule(text))
-    catch { case _: GenericParserError | _: ParserError => None }
+  private def within(node: Node, outer: Node): Boolean =
+    start(node) >= start(outer) && end(node) <= end(outer)
+
+  private def parsed(text: String): Either[String, Node] =
+    try Right(new GenericParser().parseModule(text))
+    catch {
+      case _: GenericParserError | _: ParserError =>
+        Left("The file has text that is not finished.")
+    }
+
+  private def placed(
+      module: Node,
+      text: String,
+      item: Item
+  ): Either[String, InList] =
+    pathTo(module, item) match {
+      case card :: list :: around =>
+        madeOften(list :: around, text)
+          .toLeft(InList(text, item.file, list, card))
+      case _ => Left("It is no item of a list.")
+    }
 
   /** From the item up to the module. */
   private def pathTo(module: Node, item: Item): List[Node] = {
@@ -124,7 +184,98 @@ object CardEdits {
     else rest.headOption.fold(Nil)(commentsEnding)
   }
 
+  /** The `{ … }` that holds a card's own cards: of `c.row(new { … })`, or of
+    * the `children` in `(c.row) { children { … } }`, whatever is called on it.
+    */
+  private def holds(card: Node, text: String): Option[Node] = {
+    def child(of: Node, kind: NodeType) = Option(of.findChildByType(kind))
+    def calls(node: Node): Boolean =
+      node.`type` == NodeType.ARGUMENT_LIST ||
+        node.children.asScala.exists(calls)
+    def ofCards(body: Node): Boolean =
+      child(body, NodeType.OBJECT_MEMBER_ELEMENTS).forall(
+        _.children.asScala.forall(n =>
+          isItem(n) || isComment(n) || n.`type` == NodeType.SEMICOLON
+        )
+      )
+    def listing(made: Node): Boolean =
+      child(made, NodeType.NEW_HEADER).exists(h =>
+        Set("new", "new Listing")(
+          text.substring(start(h), end(h)).takeWhile(_ != '<').trim
+        )
+      )
+    def argument(call: Node): Option[Node] =
+      for {
+        args <- child(call, NodeType.ARGUMENT_LIST)
+        all <- child(args, NodeType.ARGUMENT_LIST_ELEMENTS)
+        last <- all.children.asScala
+          .filter(_.`type` == NodeType.NEW_EXPR)
+          .lastOption
+        body <- child(last, NodeType.OBJECT_BODY)
+        if listing(last) && ofCards(body)
+      } yield body
+    def children(amended: Node): Option[Node] =
+      for {
+        body <- child(amended, NodeType.OBJECT_BODY)
+        members <- child(body, NodeType.OBJECT_MEMBER_ELEMENTS)
+        own <- members.children.asScala.find(m =>
+          m.`type` == NodeType.OBJECT_PROPERTY &&
+            child(m, NodeType.OBJECT_PROPERTY_HEADER)
+              .exists(h => text.substring(start(h), end(h)) == "children")
+        )
+        cards <- child(own, NodeType.OBJECT_BODY)
+        if ofCards(cards)
+      } yield cards
+    def in(node: Node): Option[Node] = {
+      val parts = node.children.asScala.toList.filterNot(isComment)
+      node.`type` match {
+        case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR =>
+          parts.headOption.flatMap(in)
+        case NodeType.PARENTHESIZED_EXPR =>
+          parts.drop(1).headOption.flatMap(in)
+        case NodeType.AMENDS_EXPR =>
+          children(node).orElse(parts.headOption.flatMap(in))
+        case NodeType.UNQUALIFIED_ACCESS_EXPR => argument(node)
+        // `c.row(…)`, and not what is called on it.
+        case NodeType.QUALIFIED_ACCESS_EXPR =>
+          if (parts.headOption.exists(calls)) parts.headOption.flatMap(in)
+          else parts.lastOption.flatMap(argument)
+        case _ => None
+      }
+    }
+    in(card)
+  }
+
+  private def itemAt(file: String, text: String, at: Int): Item =
+    Item(
+      file,
+      text.iterator.take(at).count(_ == '\n') + 1,
+      at - text.lastIndexOf('\n', at - 1)
+    )
+
+  /** `start`: where in what is put the card itself starts. */
+  private final case class Put(at: Change, start: Int)
+
+  /** A card's text, as if it stood at the start of a line, and where in it the
+    * card itself starts: below what is written about it.
+    */
+  private[build] final case class Taken(text: String, start: Int) {
+
+    /** At `indent`. A text of several lines has an indentation of its own. */
+    def at(indent: String): Taken =
+      if (text.contains("\"\"\"")) this
+      else {
+        val lines = text.split("\n", -1).nn.toList
+        def on(l: String) = if (l.isBlank) l else indent + l
+        Taken(
+          (lines.take(1) ++ lines.drop(1).map(on)).mkString("\n"),
+          start + indent.length * text.take(start).count(_ == '\n')
+        )
+      }
+  }
+
   private val LineEnd = """[ \t]*(//.*)?(?=\r?\n|\z)""".r
+  private val AfterItem = """[ \t]*;?[ \t]*(//.*)?\r?""".r
   private val NextLine = """[ \t]*\r?\n?[ \t]*""".r
 
   private final case class InList(
@@ -142,39 +293,111 @@ object CardEdits {
       Can(
         up = items.lift(here - 1).map(swapped(_, card)),
         down = items.lift(here + 1).map(swapped(card, _)),
-        remove = Some(removed),
+        remove = Some(Edit(List(cut), None)),
+        after = true,
+        inside = holds(card, text).isDefined,
         why = Option.when(items.sizeIs == 1)("It is the only one in its list.")
       )
     }
 
     /** With what is about it, and the space or the `;` that set it apart. */
-    private def removed: Edit = {
+    def cut: Change = {
       val (from, to) =
         (withComments(card), endOf(card) + lineEnd(card).fold(0)(_.length))
       val lineStart = text.lastIndexOf('\n', from - 1) + 1
       val after = text.substring(to, lineEndAfter(to))
       val before = text.substring(lineStart, from)
-      val cut =
-        if (before.isBlank && (after.isBlank || after.trim == ";"))
-          wholeLines(lineStart, lineEndAfter(to) + 1)
+      if (before.isBlank && (after.isBlank || after.trim == ";"))
+        wholeLines(lineStart, lineEndAfter(to) + 1)
+      else {
+        // Its neighbour's too, so any comment on the line stays.
+        val end = endOf(card)
+        val rest = text.substring(end, lineEndAfter(end))
+        val next = rest.indexWhere(c => !" \t;".contains(c))
+        if (next >= 0 && rest.charAt(next) != '}')
+          Change(start(card), end + next, "")
         else {
-          // Its neighbour's too, so any comment on the line stays.
-          val end = endOf(card)
-          val rest = text.substring(end, lineEndAfter(end))
-          val next = rest.indexWhere(c => !" \t;".contains(c))
-          if (next >= 0 && rest.charAt(next) != '}')
-            Change(start(card), end + next, "")
-          else {
-            val kept = text
-              .take(start(card))
-              .reverse
-              .dropWhile(" \t;".contains(_))
-              .length
-            Change(kept, end, "")
-          }
+          val kept = text
+            .take(start(card))
+            .reverse
+            .dropWhile(" \t;".contains(_))
+            .length
+          Change(kept, end, "")
         }
-      Edit(List(cut), None)
+      }
     }
+
+    /** What [[cut]] takes out, but for what set it apart. */
+    def taken: Taken = {
+      val from = withComments(card)
+      val to = endOf(card) + lineEnd(card).fold(0)(_.length)
+      val indent = indentOf(from)
+      val whole = text.substring(from, to)
+      val lines = whole.split("\n", -1).nn.toList
+      val bare =
+        if (whole.contains("\"\"\"")) whole
+        else
+          (lines.take(1) ++ lines.drop(1).map(_.stripPrefix(indent)))
+            .mkString("\n")
+      val above = whole.take(start(card) - from)
+      val gone =
+        if (bare == whole) 0 else indent.length * above.count(_ == '\n')
+      Taken(bare, above.length - gone)
+    }
+
+    def put(what: Taken, where: Where): Either[String, Put] = where match {
+      case Where.After  => Right(putAfter(what))
+      case Where.Inside =>
+        holds(card, text)
+          .toRight("It holds no cards of its own.")
+          .map(body =>
+            Option(body.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS))
+              .flatMap(all =>
+                all.children.asScala
+                  .filter(isItem)
+                  .lastOption
+                  .map(InList(text, file, all, _).putAfter(what))
+              )
+              .getOrElse(putFirst(what, body))
+          )
+    }
+
+    private def putAfter(what: Taken): Put = {
+      val end = endOf(card)
+      val rest = text.substring(end, lineEndAfter(end))
+      if (startsLine(card) && AfterItem.matches(rest)) {
+        val at = end + rest.stripTrailing.length
+        val indent = indentOf(start(card))
+        val lines = what.at(indent)
+        val before = "\n" + indent
+        Put(Change(at, at, before + lines.text), before.length + lines.start)
+      } else {
+        val lines = what.at(indentOf(end))
+        // Else a comment it ends in would take in the rest of the line.
+        val after =
+          if (lines.text.contains("//") && !rest.isBlank) "\n" else ""
+        Put(Change(end, end, "; " + lines.text + after), 2 + lines.start)
+      }
+    }
+
+    private def putFirst(what: Taken, body: Node): Put = {
+      val (open, close) = (start(body) + 1, end(body) - 1)
+      val outer = indentOf(open)
+      val indent = outer + "  "
+      val lines = what.at(indent)
+      val from = open + text.substring(open, close).stripTrailing.length
+      val before = "\n" + indent
+      Put(
+        Change(from, close, before + lines.text + "\n" + outer),
+        before.length + lines.start
+      )
+    }
+
+    /** Of the line `at` is on. */
+    private def indentOf(at: Int): String =
+      text
+        .substring(text.lastIndexOf('\n', at - 1) + 1)
+        .takeWhile(c => c == ' ' || c == '\t')
 
     /** One blank line is enough where there would be two. */
     private def wholeLines(from: Int, to: Int): Change = {
@@ -216,7 +439,7 @@ object CardEdits {
         else a.from + (start(card) - b.from)
       Edit(
         List(Change(a.from, b.to, insert)),
-        Some(itemAt(text.take(a.from) + insert, at))
+        Some(itemAt(file, text.take(a.from) + insert, at))
       )
     }
 
@@ -255,13 +478,6 @@ object CardEdits {
       text
         .substring(text.lastIndexOf('\n', start(node) - 1) + 1, start(node))
         .isBlank
-
-    private def itemAt(text: String, at: Int): Item =
-      Item(
-        file,
-        text.iterator.take(at).count(_ == '\n') + 1,
-        at - text.lastIndexOf('\n', at - 1)
-      )
   }
 
   private final case class Span(from: Int, to: Int)
