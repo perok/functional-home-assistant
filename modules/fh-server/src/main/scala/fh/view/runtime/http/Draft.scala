@@ -47,6 +47,8 @@ private[runtime] final class Draft private (
     base: Ref[IO, Base],
     built: Ref[IO, Built],
     failing: SignallingRef[IO, Option[BuildError]],
+    // The newest writing that was built, or failed to.
+    through: SignallingRef[IO, Long],
     installing: Mutex[IO],
     log: SelfAwareStructuredLogger[IO]
 ) {
@@ -57,7 +59,12 @@ private[runtime] final class Draft private (
   def problem: Stream[IO, Option[BuildError]] = failing.discrete
 
   def write(unsaved: PklDraft.Sources): IO[Unit] =
-    asked.update(_.copy(unsaved = unsaved))
+    asked.update(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
+
+  /** Once what is written now has been built; whether it could be. */
+  def settled: IO[Boolean] =
+    asked.get.flatMap(a => through.waitUntil(_ >= a.writing)) *>
+      failing.get.map(_.isEmpty)
 
   /** The page at `path`, from here on; at once, as far as it is built. */
   def show(path: PagePath): IO[Unit] =
@@ -86,7 +93,7 @@ private[runtime] final class Draft private (
     */
   private def run: Stream[IO, Nothing] =
     asked.discrete
-      .evalMap(ask => told(step(ask)))
+      .evalMap(ask => told(step(ask)) *> through.set(ask.writing))
       .switchMap(_ =>
         Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))
       )
@@ -265,9 +272,11 @@ private[runtime] object Draft {
 
   private def blocking[A](a: => A): IO[A] = IO.blocking(a)
 
-  /** `moves` counts the served site's changes. */
+  /** `writing` counts what the author sent, `moves` the served site's changes.
+    */
   private final case class Asked(
       unsaved: PklDraft.Sources,
+      writing: Long,
       page: PagePath,
       moves: Long
   ) derives CanEqual
@@ -356,11 +365,12 @@ private[runtime] object Draft {
         blocking(p.close())
       )
       asked <- SignallingRef[IO]
-        .of(Asked(Map.empty, PagePath.default, 0L))
+        .of(Asked(Map.empty, 0L, PagePath.default, 0L))
         .toResource
       base <- baseOf(workspace).flatMap(Ref[IO].of(_)).toResource
       built <- Ref[IO].of(Built(None, Drafted.none)).toResource
       failing <- SignallingRef[IO].of(Option.empty[BuildError]).toResource
+      through <- SignallingRef[IO].of(0L).toResource
       installing <- Mutex[IO].toResource
       draft = new Draft(
         id,
@@ -374,6 +384,7 @@ private[runtime] object Draft {
         base,
         built,
         failing,
+        through,
         installing,
         log
       )

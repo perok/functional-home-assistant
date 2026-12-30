@@ -1,8 +1,9 @@
 // Edit-mode overlay for the dashboard preview: hovering a live node
 // (.fh-cell[id]) reveals a toolbar. "Go to line" asks the parent editor for the
 // line that makes it; "debug" fetches its live entity data into a tooltip.
-// While the editor has it picking, a tap does that and does not press the card:
-// a finger does not hover.
+// While the editor has it picking, a tap does that and does not press the card,
+// and the toolbar is the editor's own: here it would cover the next card.
+// The editor may say it is another card that is picked.
 // Injected into the dashboard page only under ?edit=1, reading window.__FH_EDIT__.
 (function () {
   const cfg = window.__FH_EDIT__
@@ -15,9 +16,17 @@
   tip.id = "fh-edit-tip"
   document.body.appendChild(bar)
   document.body.appendChild(tip)
+  // A rule and not a class: what the server sends next would take that away.
+  const outline = document.head.appendChild(document.createElement("style"))
 
+  let picking = false
+  // Its id: the element may be another by the time it is asked for.
   let cur = null
-  function anchor(el) {
+  const cell = () => cur && document.getElementById(cur)
+  function anchor() {
+    const el = cell()
+    bar.style.display = "none"
+    if (!el || picking) return
     const r = el.getBoundingClientRect()
     bar.style.display = "flex"
     bar.style.left = (r.left + scrollX) + "px"
@@ -26,21 +35,46 @@
     bar.style.top = (foot + scrollY) + "px"
   }
 
-  function pick(cell) {
-    if (!cell || cell === cur) return
-    if (cur) cur.classList.remove("fh-edit-hl")
-    cur = cell
-    cell.classList.add("fh-edit-hl")
-    anchor(cell)
+  function show(id) {
+    if (id === cur) return
+    cur = id
+    tip.style.display = "none"
+    outline.textContent = id ? "#" + CSS.escape(id) + " { outline: 2px solid #3b82f6 !important; outline-offset: -2px }" : ""
+    anchor()
   }
-  document.addEventListener("mouseover", (e) => pick(e.target.closest(".fh-cell[id]")))
+  const tell = (type, id) => parent.postMessage({ type, nodeId: id, slug: cfg.slug }, location.origin)
+  const cellOf = (el) => el?.closest(".fh-cell[id]")
 
-  let picking = false
-  addEventListener("message", (e) => {
-    if (e.source !== parent || e.origin !== location.origin || e.data?.type !== "fh-pick") return
-    picking = e.data.on
-    document.documentElement.classList.toggle("fh-picking", picking)
+  document.addEventListener("mouseover", (e) => {
+    const over = cellOf(e.target)
+    if (over && !picking) show(over.id)
   })
+
+  function pick(el) {
+    if (!el) return
+    show(el.id)
+    tell("fh-picked", el.id)
+  }
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.origin !== location.origin) return
+    if (e.data.type === "fh-pick") {
+      picking = e.data.on
+      document.documentElement.classList.toggle("fh-picking", picking)
+      show(null)
+    } else if (e.data.type === "fh-show") {
+      show(e.data.nodeId)
+      cell()?.scrollIntoView({ block: "nearest" })
+    } else if (e.data.type === "fh-around") pick(cellOf(cell()?.parentElement))
+    else if (e.data.type === "fh-debug") debug()
+  })
+
+  // What is picked can come, go or change its size with what the server sends.
+  let due = false
+  new MutationObserver(() => {
+    if (!cur || due) return
+    due = true
+    requestAnimationFrame(() => { due = false; anchor() })
+  }).observe(document.body, { childList: true, subtree: true })
   // First of all listeners. Scrolling is the browser's own, and goes on.
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"])
     addEventListener(type, (e) => {
@@ -48,36 +82,36 @@
       e.stopImmediatePropagation()
       if (type !== "click") return
       e.preventDefault()
-      tip.style.display = "none"
-      pick(e.target.closest(".fh-cell[id]"))
+      pick(cellOf(e.target))
     }, true)
 
   document.documentElement.addEventListener("mouseleave", () => {
-    if (cur) cur.classList.remove("fh-edit-hl")
-    cur = null
-    bar.style.display = "none"
+    if (!picking) show(null)
   })
 
   bar.addEventListener("mousedown", (e) => e.preventDefault())
   bar.addEventListener("click", (e) => {
     const a = e.target.getAttribute && e.target.getAttribute("data-a")
-    if (!a || !cur) return
-    const id = cur.id
-    if (a === "source") {
-      parent.postMessage({ type: "fh-source", nodeId: id, slug: cfg.slug }, location.origin)
-    } else if (a === "debug") {
-      fetch(cfg.base + "edit/node/" + cfg.slug + "/" + encodeURIComponent(id) + "/debug")
-        .then((r) => r.json())
-        .then((d) => {
-          tip.textContent = (d && d.length) ? JSON.stringify(d, null, 2) : "(no entities bound to " + id + ")"
-          const r = cur.getBoundingClientRect()
-          tip.style.left = (r.left + scrollX) + "px"
-          tip.style.top = (r.bottom + scrollY + 4) + "px"
-          tip.style.display = "block"
-        })
-        .catch((err) => { tip.textContent = "debug error: " + err; tip.style.display = "block" })
-    }
+    if (!cur) return
+    if (a === "source") tell("fh-source", cur)
+    else if (a === "debug") debug()
   })
+
+  function debug() {
+    const id = cur
+    if (!id) return
+    fetch(cfg.base + "edit/node/" + cfg.slug + "/" + encodeURIComponent(id) + "/debug")
+      .then((r) => r.json())
+      .then((d) => {
+        tip.textContent = (d && d.length) ? JSON.stringify(d, null, 2) : "(no entities bound to " + id + ")"
+        const r = cell()?.getBoundingClientRect()
+        if (!r || id !== cur) return
+        tip.style.left = (r.left + scrollX) + "px"
+        tip.style.top = (r.bottom + scrollY + 4) + "px"
+        tip.style.display = "block"
+      })
+      .catch((err) => { tip.textContent = "debug error: " + err; tip.style.display = "block" })
+  }
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("#fh-edit-bar") || e.target.closest("#fh-edit-tip")) return

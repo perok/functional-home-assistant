@@ -7,6 +7,7 @@ import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Snapshots}
 import fh.view.telemetry.Diagnostics
 import fh.view.build.{
+  CardPlaces,
   DashboardBuild,
   DumpRefresh,
   Minifier,
@@ -47,7 +48,23 @@ private[runtime] final class AdminRoutes(
     case GET -> Root / "edit" / "node" / slug / id / "source" =>
       site
         .placeOf(slug, NodeId.derived(id))
-        .flatMap(_.fold(NotFound())(p => Ok(p.asJson)))
+        .flatMap(
+          _.fold(NotFound())((card, place) =>
+            Ok(place.asJson.deepMerge(AdminRoutes.cardJson(card)))
+          )
+        )
+
+    case req @ GET -> Root / "edit" / "card" =>
+      List("line", "column")
+        .traverse(req.params.get(_).flatMap(_.toIntOption))
+        .zip(req.params.get("file"))
+        .collect { case (List(line, column), file) =>
+          CardPlaces.Item(file, line, column)
+        }
+        .flatTraverse(site.cardAt)
+        .flatMap(
+          _.fold(NotFound())(card => Ok(AdminRoutes.cardJson(card)))
+        )
 
     // The body is the wire JSON the Pkl layer emits (ADR 0010, persona 4).
     case req @ POST -> Root / "system" / "push" / slug =>
@@ -214,6 +231,9 @@ private[runtime] final class AdminRoutes(
 }
 
 private[runtime] object AdminRoutes {
+
+  private def cardJson(card: NodeId): Json =
+    Json.obj("card" -> Json.fromString(card))
 
   private val RefreshGoesOn: Json =
     Json.obj("status" -> Json.fromString("waiting"))

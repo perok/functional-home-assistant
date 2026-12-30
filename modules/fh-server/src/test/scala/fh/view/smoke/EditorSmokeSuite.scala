@@ -316,8 +316,7 @@ class EditorSmokeSuite extends SmokeSuite {
       card(page, "c.entityButton(dump.entities.light_kitchen)")
       pick.click()
       button.click()
-      assertThat(preview.getByText("go to line")).isVisible()
-      preview.getByText("go to line").click()
+      page.locator("#fh-card-line").click()
       assertThat(page.locator(".cm-activeLine")).containsText("entityButton")
       page.waitForTimeout(500)
       assertEquals(calls, 0)
@@ -325,6 +324,77 @@ class EditorSmokeSuite extends SmokeSuite {
       pick.click()
       button.click()
       page.waitForCondition(() => calls == 1)
+    }
+  }
+
+  test("a picked card is moved in its list, and stays the one picked") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val up = page.locator("#fh-card-up")
+      val down = page.locator("#fh-card-down")
+      val why = page.locator("#fh-card-why")
+      val text = page.locator(".cm-content")
+
+      // Its card is over the text while picking, so that it takes the tap.
+      def tap(text: String): Unit =
+        preview
+          .getByText(text)
+          .first
+          .click(new Locator.ClickOptions().setForce(true))
+
+      /** The texts in the preview, from the top. */
+      def order(texts: String*): Unit =
+        page.waitForCondition { () =>
+          val tops =
+            texts.map(preview.getByText(_).first.boundingBox()).map(_.y)
+          tops == tops.sorted && tops.distinct.sizeIs == tops.size
+        }
+      def picked(text: String): Unit =
+        page.waitForCondition(() =>
+          preview
+            .locator(".fh-cell[id]")
+            .filter(new Locator.FilterOptions().setHasText(text))
+            .last
+            .evaluate("e => getComputedStyle(e).outlineStyle") == "solid"
+        )
+
+      card(
+        page,
+        """c.column(new {
+          |  c.title("one")
+          |  c.title("two") // of two
+          |  for (t in List("three", "four")) { c.title(t) }
+          |})""".stripMargin
+      )
+      page.locator("#fh-pick").click()
+      tap("one")
+      assertThat(page.locator("#fh-card-text")).hasText("c.title(\"one\")")
+      assertThat(up).isDisabled()
+      down.click()
+      order("two", "one", "three")
+      picked("one")
+      // Past the loop, and no further.
+      down.click()
+      order("two", "three", "four", "one")
+      picked("one")
+      assertThat(down).isDisabled()
+      assertThat(text).containsText("c.title(\"two\") // of two")
+      assertThat(page.locator("#fh-file-list li.unsaved")).hasCount(1)
+
+      tap("four")
+      assertThat(why).containsText("a loop")
+      assertThat(up).isDisabled()
+      assertThat(down).isDisabled()
+
+      page.locator("#fh-card-around").click()
+      assertThat(page.locator("#fh-card-text")).containsText("c.column(new {")
+      assertThat(why).containsText("not written in a list")
+
+      // The text changed by hand: what was picked may be anywhere.
+      tap("two")
+      assertThat(down).isEnabled()
+      write(page, "// mine")
+      assertThat(page.locator("#fh-card")).isHidden()
     }
   }
 
