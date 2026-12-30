@@ -89,10 +89,14 @@ class LspSocketSuite extends DumpOnTimeout {
   }
 
   /** What `server` is told to have failed with, of a client that only asks. */
-  private def failure(server: LanguageServer): IO[List[String]] =
+  private def failure(
+      server: LanguageServer,
+      after: FiniteDuration = Duration.Zero
+  ): IO[List[String]] =
     for {
       told <- Ref[IO].of(List.empty[String])
-      _ <- (Stream.emit(Initialize) ++ Stream.never[IO])
+      _ <- (Stream.sleep_[IO](after) ++ Stream.emit(Initialize) ++
+        Stream.never[IO])
         .through(
           LspBridge.session(
             server,
@@ -113,6 +117,19 @@ class LspSocketSuite extends DumpOnTimeout {
       assertEquals(failed.size, 1, clue = failed)
       assert(failed.head.contains("exit code 1"), clue = failed)
       assert(failed.head.contains("jarfile"), clue = failed)
+    }
+  }
+
+  test("one that is written to while it stops still says why") {
+    val stopping = os.temp(
+      "#!/bin/sh\nexec <&-\necho 'out of memory' >&2\nsleep 1\nexit 3\n",
+      perms = "rwx------"
+    )
+    failure(LanguageServer.Pkls(stopping), after = 300.millis).map { failed =>
+      assertEquals(
+        failed,
+        List("pkls stopped with exit code 3\nout of memory")
+      )
     }
   }
 
