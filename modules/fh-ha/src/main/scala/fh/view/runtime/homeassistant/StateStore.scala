@@ -50,7 +50,13 @@ case class EntityState(
 }
 
 object EntityState {
-  val unavailableStates: Set[String] = Set("unavailable", "unknown")
+
+  /** The words of an entity with no value to read: HA's own two, and what a
+    * sensor's integration sends for a number it does not have (Python's
+    * spelling, and that of a JVM or JavaScript behind MQTT).
+    */
+  val unavailableStates: Set[String] = Set("unavailable", "unknown") ++
+    Set("nan", "inf", "-inf", "NaN", "Infinity", "-Infinity")
 
   // HA's compressed feed sends epoch seconds as a float.
   def fromEpoch(seconds: Double): Instant =
