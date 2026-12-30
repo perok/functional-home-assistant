@@ -319,7 +319,9 @@ private[runtime] class LiveSite(
 
   /** What was pushed was written elsewhere. */
   def forgetPlaces(slug: String): IO[Unit] =
-    places.update(_.filterNot((at, _) => at.startsWith(placeKey(slug, Nil))))
+    places.update(
+      _.filterNot((at, _) => at.startsWith(placeKey(slug, List(""))))
+    )
 
   /** The entity set the upstream subscription is narrowed to ([[HaFeed]]).
     * Empty means nothing is owed, not "unfiltered" (that is `None` one layer

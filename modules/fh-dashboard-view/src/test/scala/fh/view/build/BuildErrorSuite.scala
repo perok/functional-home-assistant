@@ -9,12 +9,18 @@ import fh.view.testkit.{HouseFixture, PklWorkspace}
   */
 class BuildErrorSuite extends munit.FunSuite {
 
-  /** `card` is on line 5 of the entry; `helper` is the module `mine.pkl`. */
-  private def refused(card: String, helper: String = ""): BuildError = {
+  /** `card` is on line 5 of the entry; `helper` is the module `mine`, in
+    * `file`.
+    */
+  private def refused(
+      card: String,
+      helper: String = "",
+      file: String = "mine.pkl"
+  ): BuildError = {
     val ws = os.temp.dir()
     val _ = PklWorkspace.bootstrap(ws, PklWorkspace.dumpOf(HouseFixture.all))
     os.write(
-      ws / "mine.pkl",
+      ws / file,
       s"""import "@fh-dashboard/components.pkl" as c
          |$helper
          |""".stripMargin
@@ -24,7 +30,7 @@ class BuildErrorSuite extends munit.FunSuite {
       s"""amends "@fh-dashboard/site.pkl"
          |import "@fh-dashboard/components.pkl" as c
          |import "@fh-home/dump.pkl" as dump
-         |import "mine.pkl"
+         |import "$file" as mine
          |card = $card
          |""".stripMargin
     )
@@ -63,6 +69,13 @@ class BuildErrorSuite extends munit.FunSuite {
       "wide = c.label(\"x\").columns(99)"
     ).places
     assertEquals(places.map(p => (p.file, p.line)), List("mine.pkl" -> 2))
+  }
+
+  test("a file is found whatever it is called") {
+    List("førsteetasje.pkl", "my hall.pkl", "50% (a).pkl").foreach { file =>
+      val places = refused("mine.wide", "wide = c.nope(1)", file).places
+      assertEquals(places.map(p => (p.file, p.line)), List(file -> 2))
+    }
   }
 
   test("what our own checks refuse is placed by its text") {

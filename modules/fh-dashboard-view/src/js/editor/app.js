@@ -96,7 +96,7 @@ async function openFile(f) {
     const text = res.ok ? await res.text() : null
     if (opening !== f) return
     if (text === null) { setMsg("could not load " + f.name); return }
-    const left = stateOf(text, lspClient ? lspClient.plugin("file://" + f.path, "pkl") : [])
+    const left = stateOf(text, lspClient ? lspClient.plugin("file://" + encodeURI(f.path), "pkl") : [])
     file = { name: f.name, saved: left.doc, left }
   }
   if (current) current.left = view.state
@@ -122,6 +122,8 @@ async function goToPlace(name, line, text) {
   if (!file) return false
   show("text")
   if (current?.name !== name) await openFile(file)
+  // It did not load, or another was opened meanwhile.
+  if (current?.name !== name) return true
   const doc = view.state.doc
   goTo(lineOf(doc, line, text) ?? doc.line(Math.min(line, doc.lines)))
   return true

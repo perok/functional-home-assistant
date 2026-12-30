@@ -223,14 +223,14 @@ final class EditorRoutes(
     )
   }
 
-  /** `<name>.pkl`, `lib/<name>.pkl` or `PklProject` only, each segment an
-    * [[AssetCache.SafeName]] (no `..`, dot-files or slashes): no traversal.
+  /** `<name>.pkl`, `lib/<name>.pkl` or `PklProject` only, each segment a
+    * [[EditorRoutes.SafeName]]: no traversal.
     */
   private def resolveEditable(rest: Uri.Path): Option[os.Path] = {
     val segs = rest.segments.map(_.decoded()).toList
     val ok =
       segs.nonEmpty &&
-        segs.forall(AssetCache.SafeName.matches) &&
+        segs.forall(EditorRoutes.SafeName.matches) &&
         (segs.last.endsWith(".pkl") ||
           segs == List(EditorRoutes.Manifest)) &&
         segs.last != "dump.pkl"
@@ -248,4 +248,8 @@ object EditorRoutes {
 
   // Named because it has no `.pkl` extension.
   val Manifest: String = "PklProject"
+
+  // Letters of any language. Starting with one rejects dot-files and `..`.
+  private val SafeName =
+    """^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$""".r
 }

@@ -318,11 +318,17 @@ object PklBuild {
     graph
       .map(
         _.filter(_.getScheme == "file")
-          .map(u => os.Path(java.nio.file.Paths.get(u)))
+          .map(fileOf)
           .filter(_.startsWith(dashboardsDir))
       )
       .filter(_.nonEmpty)
       .getOrElse(superset(dashboardsDir)) + entry
+
+  /** The file of a `file:` URI of Pkl's, which leaves a letter outside ASCII as
+    * it is where an import names it; Java then refuses it ("Bad escape").
+    */
+  def fileOf(uri: URI): os.Path =
+    os.Path(java.nio.file.Paths.get(URI.create(uri.toASCIIString)))
 
   // Over-watching is harmless: any change re-evaluates everything.
   private def superset(dashboardsDir: os.Path): Set[os.Path] =
