@@ -205,12 +205,14 @@ object Steps {
     case Op.Gte => l >= r
 
   /** As CEL's `double()` accepts, but for `nan` and `inf`, which a sensor may
-    * report and nothing here can round; anything else is no number.
+    * report or an expression divide its way to, and nothing here can round;
+    * anything else is no number.
     */
-  def number(v: Any): Option[Double] = v match
+  def number(v: Any): Option[Double] = (v match
     case n: java.lang.Number => Some(n.doubleValue)
-    case s: String           => s.toDoubleOption.filter(_.isFinite)
+    case s: String           => s.toDoubleOption
     case _                   => None
+  ).filter(_.isFinite)
 
   /** [[number]] defined, without its `Option`. */
   private def isNum(v: Any): Boolean = v match
