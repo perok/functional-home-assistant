@@ -59,7 +59,10 @@ final class PklDraft(workspace: os.Path) {
           val places = CardPlaces.of(evaluator, source, at)
           parser
             .parse(text)
-            .bimap(_.message, entry -> SourceEval.Result(_, Set.empty, places))
+            .bimap(
+              _.message,
+              entry -> SourceEval.Result(_, Set.empty, places, sources)
+            )
         }
         .map(rendered =>
           Step(rendered.toMap, sources.keySet.map(at / os.SubPath(_)))

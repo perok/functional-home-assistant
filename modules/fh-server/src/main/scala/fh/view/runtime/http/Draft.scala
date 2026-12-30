@@ -101,7 +101,7 @@ private[runtime] final class Draft private (
         live.moves
           .debounce(Settled)
           .evalMap(_ =>
-            told(baseOf(workspace).flatMap(base.set)) *>
+            baseOf(workspace, live).flatMap(base.set) *>
               asked.update(a => a.copy(moves = a.moves + 1))
           )
       )
@@ -299,7 +299,8 @@ private[runtime] object Draft {
       LiveSite.Taken(
         served.islands ++ islands.view.mapValues(Right(_)),
         paths.getOrElse(served.paths),
-        places.getOrElse(served.places)
+        places.getOrElse(served.places),
+        served.sources
       )
   }
 
@@ -309,7 +310,10 @@ private[runtime] object Draft {
 
   private final case class Built(wanted: Option[Wanted], now: Drafted)
 
-  /** The workspace's modules at one time, and which reads which. */
+  /** The modules the served site was evaluated from, and which reads which. A
+    * file saved since is not among them until its reload is done: the disk's
+    * would have the served text pass for the saved one.
+    */
   private final class Base(
       val sources: PklDraft.Sources,
       workspace: os.Path
@@ -326,8 +330,8 @@ private[runtime] object Draft {
     private def nameOf(p: os.Path): String = p.relativeTo(workspace).toString
   }
 
-  private def baseOf(workspace: os.Path): IO[Base] =
-    blocking(Base(PklDraft.sourcesOf(workspace), workspace))
+  private def baseOf(workspace: os.Path, live: LiveSite): IO[Base] =
+    live.taken.map(now => Base(now.sources, workspace))
 
   /** `from` and what it imports, not going on past `stops`. */
   private def reached(
@@ -367,7 +371,7 @@ private[runtime] object Draft {
       asked <- SignallingRef[IO]
         .of(Asked(Map.empty, 0L, PagePath.default, 0L))
         .toResource
-      base <- baseOf(workspace).flatMap(Ref[IO].of(_)).toResource
+      base <- baseOf(workspace, live).flatMap(Ref[IO].of(_)).toResource
       built <- Ref[IO].of(Built(None, Drafted.none)).toResource
       failing <- SignallingRef[IO].of(Option.empty[BuildError]).toResource
       through <- SignallingRef[IO].of(0L).toResource

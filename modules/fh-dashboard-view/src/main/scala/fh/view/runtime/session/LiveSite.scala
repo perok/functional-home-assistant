@@ -6,7 +6,7 @@ import cats.effect.kernel.Ref
 import cats.syntax.all.*
 import fh.view.runtime.decide.Shared
 import fh.view.runtime.render.{Renderer, SiteFiles}
-import fh.view.build.{CardPlaces, DashboardBuild, Minifier, Site}
+import fh.view.build.{CardPlaces, DashboardBuild, Minifier, PklDraft, Site}
 import fh.view.FHError
 import fh.view.model.{
   Access,
@@ -121,7 +121,8 @@ private[runtime] class LiveSite(
     // Why the site on disk is not the one served ([[hold]]); `None` when it is.
     val held: SignallingRef[IO, Option[String]],
     linked: Ref[IO, SiteFiles],
-    places: SignallingRef[IO, CardPlaces.Places]
+    places: SignallingRef[IO, CardPlaces.Places],
+    sources: Ref[IO, PklDraft.Sources]
 ) {
 
   private def entries: IO[Map[String, Entry]] = served.get.map(_.entries)
@@ -270,10 +271,13 @@ private[runtime] class LiveSite(
 
   /** All of it as it is now, for a draft to differ from. */
   def taken: IO[Taken] =
-    (served.get.flatMap(s => built(s.entries).tupleRight(s.paths)), places.get)
-      .mapN { case ((islands, paths), written) =>
-        Taken(islands, paths, written)
-      }
+    (
+      served.get.flatMap(s => built(s.entries).tupleRight(s.paths)),
+      places.get,
+      sources.get
+    ).mapN { case ((islands, paths), written, from) =>
+      Taken(islands, paths, written, from)
+    }
 
   /** At each change of [[taken]]. */
   def moves: Stream[IO, Unit] =
@@ -422,7 +426,8 @@ private[runtime] class LiveSite(
   def applySite(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       paths: SitePaths,
-      written: CardPlaces.Places
+      written: CardPlaces.Places,
+      from: PklDraft.Sources
   ): IO[Option[List[Change]]] =
     entries.flatMap { current =>
       val broken = dashboards.collect { case (slug, Left(why)) =>
@@ -431,7 +436,7 @@ private[runtime] class LiveSite(
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
       else
-        held.set(None) *> take(Taken(dashboards.toMap, paths, written))
+        held.set(None) *> take(Taken(dashboards.toMap, paths, written, from))
           .map(Some(_))
     }
 
@@ -439,8 +444,9 @@ private[runtime] class LiveSite(
     */
   def take(site: Taken): IO[List[Change]] =
     entries.flatMap(current =>
-      places.set(site.places) *>
-        install(current, planSite(current, site.islands.toList), site.paths)
+      install(current, planSite(current, site.islands.toList), site.paths)
+        // Last, or a draft would take what is served for what is on disk.
+        <* sources.set(site.sources) <* places.set(site.places)
     )
 
   private def install(
@@ -550,12 +556,14 @@ private[runtime] object LiveSite {
           .exists(_.islands == page.slugs)
   }
 
-  /** Every island, which stands in which, and where their cards were written.
+  /** Every island, which stands in which, where their cards were written, and
+    * the modules it was all evaluated from.
     */
   final case class Taken(
       islands: Map[String, Either[String, Dashboard.Validated]],
       paths: SitePaths,
-      places: CardPlaces.Places
+      places: CardPlaces.Places,
+      sources: PklDraft.Sources
   )
 
   /** What a page of `parts` asks of who opens it: each part's own rule, and the
@@ -681,7 +689,8 @@ private[runtime] object LiveSite {
       content: Map[String, Either[String, Content]],
       paths: SitePaths,
       defaults: Option[Site.Defaults],
-      places: CardPlaces.Places = Map.empty
+      places: CardPlaces.Places = Map.empty,
+      sources: PklDraft.Sources = Map.empty
   ): IO[LiveSite] =
     for {
       seeded <- renderers.toList
@@ -703,5 +712,6 @@ private[runtime] object LiveSite {
       held <- SignallingRef[IO].of(Option.empty[String])
       linked <- Ref[IO].of(SiteFiles.empty)
       written <- SignallingRef[IO].of(places)
-    } yield new LiveSite(served, siteDefaults, held, linked, written)
+      from <- Ref[IO].of(sources)
+    } yield new LiveSite(served, siteDefaults, held, linked, written, from)
 }
