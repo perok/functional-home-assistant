@@ -7,6 +7,7 @@ import fh.view.auth.{AuthGate, Requirement}
 import fh.view.build.CardPlaces
 import fh.view.model.{NodeId, PagePath}
 import fh.view.runtime.http.Server
+import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import io.circe.Json
 import io.circe.syntax.*
@@ -21,10 +22,13 @@ import org.typelevel.ci.CIString
   */
 private[runtime] final class DraftRoutes(
     gate: AuthGate,
-    open: Resource[IO, Draft]
+    open: Resource[IO, Draft],
+    pagesOf: (String, LiveSite) => Resource[IO, HttpRoutes[IO]]
 ) {
 
-  private val drafts = Ref.unsafe[IO, Map[String, Draft]](Map.empty)
+  private final case class Opened(draft: Draft, pages: HttpRoutes[IO])
+
+  private val drafts = Ref.unsafe[IO, Map[String, Opened]](Map.empty)
 
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
     // First its name, then why the unsaved text does not build, at each change.
@@ -36,16 +40,18 @@ private[runtime] final class DraftRoutes(
 
     // The whole of what is unsaved, by file.
     case req @ PUT -> Root / "edit" / "draft" / id =>
-      drafted(id)(draft =>
+      drafted(id)(at =>
         req
           .asJsonDecode[Map[String, String]]
-          .flatMap(draft.write) *> NoContent()
+          .flatMap(at.draft.write) *> NoContent()
       )
 
     // Once the preview has what was last sent: whether that builds.
     case GET -> Root / "edit" / "draft" / id / "settled" =>
       drafted(id)(
-        _.settled.flatMap(builds => Ok(Json.obj("builds" -> builds.asJson)))
+        _.draft.settled.flatMap(builds =>
+          Ok(Json.obj("builds" -> builds.asJson))
+        )
       )
 
     case req @ _ -> "edit" /: "draft" /: id /: rest =>
@@ -53,14 +59,16 @@ private[runtime] final class DraftRoutes(
   }
 
   private def opened: Resource[IO, Draft] =
-    open.flatTap(d =>
-      Resource.make(drafts.update(_.updated(d.id, d)))(_ =>
+    for {
+      d <- open
+      pages <- pagesOf(d.id, d.shown)
+      _ <- Resource.make(drafts.update(_.updated(d.id, Opened(d, pages))))(_ =>
         drafts.update(_ - d.id)
       )
-    )
+    } yield d
 
   private def drafted(id: String)(
-      f: Draft => IO[Response[IO]]
+      f: Opened => IO[Response[IO]]
   ): IO[Response[IO]] =
     drafts.get.map(_.get(id)).flatMap(_.fold(NotFound())(f))
 
@@ -68,10 +76,11 @@ private[runtime] final class DraftRoutes(
     * page's links are relative to it.
     */
   private def served(
-      draft: Draft,
+      opened: Opened,
       req: Request[IO],
       rest: Uri.Path
   ): IO[Response[IO]] = {
+    import opened.{draft, pages}
     val base =
       s"${Server.ingressPrefixOf(req).getOrElse("")}/edit/draft/${draft.id}"
     val inner = req
@@ -91,9 +100,9 @@ private[runtime] final class DraftRoutes(
         StaticFile
           .fromResource(s"/editor/${EditorRoutes.OverlayCss}", Some(req))
           .getOrElseF(NotFound())
-      case (GET, Nil)         => page(draft, PagePath.default, inner)
-      case (GET, "d" :: keys) => page(draft, PagePath(keys), inner)
-      case _                  => draft.routes.orNotFound(inner)
+      case (GET, Nil)         => page(opened, PagePath.default, inner)
+      case (GET, "d" :: keys) => page(opened, PagePath(keys), inner)
+      case _                  => pages.orNotFound(inner)
     }
   }
 
@@ -110,12 +119,12 @@ private[runtime] final class DraftRoutes(
 
   /** Always with the overlay: a link in the page does not ask for it. */
   private def page(
-      draft: Draft,
+      at: Opened,
       path: PagePath,
       req: Request[IO]
   ): IO[Response[IO]] =
-    draft.show(path) *>
-      draft.routes.orNotFound(
+    at.draft.show(path) *>
+      at.pages.orNotFound(
         req.withUri(req.uri.withQueryParam("edit", "1"))
       )
 }

@@ -36,8 +36,9 @@ private[runtime] final class Snapshots(
   /** What `renderer` reads now: the snapshot its slug's step published last
     * ([[stepFor]]), never a newer store state, so a session's numbers only move
     * on. Before that step has published one (a start, a swap) it waits for it;
-    * a renderer swapped out first reads the store's newest, as its step's first
-    * would have been, which the swap repaints anyway.
+    * a renderer swapped out first, or an island gone from the site, whose step
+    * has stopped, reads the store's newest, as its step's first would have
+    * been.
     */
   def snapshot(live: LiveSlug, renderer: Renderer): IO[Shared] =
     snapshotFrom(live, renderer, 0L)
@@ -58,7 +59,11 @@ private[runtime] final class Snapshots(
             .compile
             .lastOrError,
           live.renderer.discrete
-            .find(!_.rendererOf.exists(_ eq renderer))
+            .map(!_.rendererOf.exists(_ eq renderer))
+            .merge(
+              site.changes.map(!_.get(live.slug).exists(_ eq live))
+            )
+            .find(identity)
             .compile
             .drain
         ).flatMap {

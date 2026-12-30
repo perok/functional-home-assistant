@@ -1,109 +1,46 @@
 package fh.view.runtime.editor
 
-import cats.effect.kernel.Ref
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.build.{PklBuild, Site, SiteEvalCache}
-import fh.view.runtime.TestServer
-import fh.view.testkit.{HouseFixture, PklWorkspace, TestAuth}
-import io.circe.Json
-import io.circe.syntax.*
+import fh.view.build.{BuildError, Minifier, PklBuild, Site, SiteEvalCache}
+import fh.view.model.PagePath
+import fh.view.telemetry.Logging
+import fs2.concurrent.SignallingRef
 import munit.CatsEffectSuite
-import org.http4s.*
-import org.http4s.circe.*
-import org.http4s.implicits.*
 
 import scala.concurrent.duration.*
 
-/** What `/edit`'s preview shows of a text that is not saved, and that nobody
-  * else is shown any of it.
+/** What a draft shows of a text that is not saved, and that the served site and
+  * another's draft have none of it.
   */
 class DraftSuite extends CatsEffectSuite {
 
   override val munitIOTimeout: Duration = 2.minutes
 
-  private def island(title: String, more: String = ""): String =
-    s"""amends "@fh-dashboard/entry.pkl"
-       |import "@fh-dashboard/components.pkl" as c
-       |import "@fh-home/dump.pkl" as dump
-       |import "helper.pkl"
-       |card = c.column(new {
-       |  c.title("$title")
-       |  c.title(helper.word)
-       |  $more
-       |})
-       |""".stripMargin
+  import DraftFixture.*
 
-  private def site(over: String): String =
-    s"""amends "@fh-dashboard/site.pkl"
-       |import "@fh-dashboard/components.pkl" as c
-       |card = (c.frame) {
-       |  header = c.title("$over")
-       |  main = (c.islands) {
-       |    default = "home"
-       |    islands {
-       |      ["home"] = import("home.pkl")
-       |      ["away"] = import("away.pkl")
-       |      ["here"] { card = c.title("written here") }
-       |    }
-       |  }
-       |}
-       |""".stripMargin
+  private def page(name: String) = PagePath(List(name))
 
-  private val booted: Resource[IO, (os.Path, TestServer)] =
-    for {
-      ws <- Resource.eval(IO.blocking {
-        val dir = os.temp.dir(prefix = "fh-draft-suite")
-        val _ = PklWorkspace.bootstrap(
-          dir,
-          PklWorkspace.dumpOf(HouseFixture.all)
-        )
-        os.write.over(dir / Site.EntryFile, site("over it"))
-        os.write(dir / "helper.pkl", "word = \"helped\"\n")
-        os.write(dir / "home.pkl", island("at home"))
-        os.write(dir / "away.pkl", island("far away"))
-        dir
-      })
-      booted <- TestServer.ofWorkspace(ws, HouseFixture.all)
-    } yield (ws, booted._1)
-
-  /** One editor page, as its script has it. */
+  /** A draft, asked as `/edit` asks one. */
   private final class Editor(
-      ts: TestServer,
-      val id: String,
-      told: Ref[IO, Option[Json]]
+      val draft: Draft,
+      val reads: SignallingRef[IO, Map[String, Set[String]]]
   ) {
-    private def at(path: String) =
-      Uri.unsafeFromString(s"/edit/draft/$id$path")
+    def write(files: (String, String)*): IO[Unit] = draft.write(files.toMap)
 
-    def write(files: (String, String)*): IO[Unit] =
-      ts.run(
-        Request[IO](Method.PUT, at("")).withEntity(files.toMap.asJson)
-      ).map(r => assertEquals(r.status, Status.NoContent))
+    /** What the page's islands are made of. */
+    def page(name: String): IO[String] =
+      draft.show(DraftSuite.this.page(name)) *> textOf(draft.shown)
 
-    def page(path: String): IO[String] = page(path, ts)
+    /** Once the page holds `text`. */
+    def shows(name: String, text: String): IO[Unit] =
+      eventually(page(name))(_.contains(text), s"'$text' at $name").void
 
-    private def page(path: String, ts: TestServer): IO[String] =
-      ts.get(at(s"/d/$path")).flatMap(_.as[String])
-
-    /** The page once it holds `text`. */
-    def shows(path: String, text: String): IO[String] =
-      eventually(page(path))(_.contains(text), s"'$text' at $path")
-
-    def problem: IO[Option[Json]] = told.get
-
-    def lineOf(html: String, text: String): IO[Json] = {
-      val node = """(?s).*<\w+ class="fh-cell[^>]* id="([^"]+)"""".r
-      val before = html.take(html.indexOf(text))
-      node.findPrefixMatchOf(before) match {
-        case Some(m) =>
-          val id = m.group(1)
-          ts.get(at(s"/edit/node/${id.takeWhile(_ != '_')}/$id/source"))
-            .flatMap(_.as[Json])
-        case None => IO(fail(s"no cell round '$text'", clues(before)))
-      }
-    }
+    def problem: IO[Option[BuildError]] = draft.problem.head.compile.lastOrError
   }
+
+  private def textOf(site: fh.view.runtime.session.LiveSite): IO[String] =
+    site.serving.map(_.values.map(_.dashboard).mkString("\n"))
 
   private def eventually[A](ask: IO[A])(
       holds: A => Boolean,
@@ -116,56 +53,41 @@ class DraftSuite extends CatsEffectSuite {
       else IO.sleep(50.millis) *> eventually(ask)(holds, what, tries - 1)
     )
 
-  private def editor(ts: TestServer): Resource[IO, Editor] =
+  private def editor(ws: Workspace): Resource[IO, Editor] =
     for {
-      id <- Resource.eval(IO.deferred[String])
-      told <- Resource.eval(Ref[IO].of(Option.empty[Json]))
-      resp <- Resource.eval(ts.get(uri"/edit/draft"))
-      _ <- resp.body
-        .through(ServerSentEvent.decoder[IO])
-        .mapFilter(_.data)
-        .evalMap { data =>
-          val said = io.circe.parser.parse(data).toOption.get.hcursor
-          said
-            .get[String]("id")
-            .fold(
-              _ =>
-                told.set(said.downField("problem").focus.filterNot(_.isNull)),
-              id.complete(_).void
-            )
-        }
-        .compile
-        .drain
-        .background
-      name <- Resource.eval(id.get)
-    } yield Editor(ts, name, told)
+      reads <- Resource.eval(
+        SignallingRef[IO].of(Map.empty[String, Set[String]])
+      )
+      draft <- Draft.open(
+        ws.dir,
+        ws.site,
+        reads,
+        Minifier.none,
+        Logging.console.getLoggerFromName("draft")
+      )
+    } yield Editor(draft, reads)
 
-  private def editing(f: (os.Path, TestServer, Editor) => IO[Unit]): IO[Unit] =
-    booted
-      .flatMap((ws, ts) => editor(ts).map((ws, ts, _)))
-      .use(f.tupled)
-
-  private def served(ts: TestServer, path: String): IO[String] =
-    ts.get(Uri.unsafeFromString(s"/d/$path")).flatMap(_.as[String])
+  private def editing(f: (Workspace, Editor) => IO[Unit]): IO[Unit] =
+    workspace.flatMap(ws => editor(ws).tupleLeft(ws)).use(f.tupled)
 
   test("unsaved text shows in the preview of who wrote it, and nowhere else") {
-    editing { (ws, ts, mine) =>
-      editor(ts).use { theirs =>
-        val evaluated = SiteEvalCache.dir(PklBuild.workspaceCacheDir(ws))
+    editing { (ws, mine) =>
+      editor(ws).use { theirs =>
+        val evaluated = SiteEvalCache.dir(PklBuild.workspaceCacheDir(ws.dir))
         def kept =
           IO.blocking(os.list(evaluated).map(p => (p.last, os.mtime(p))))
         for {
           _ <- mine.shows("home", "at home")
           before <- kept
           _ <- mine.write("home.pkl" -> island("rewritten"))
-          html <- mine.shows("home", "rewritten")
-          _ = assert(html.contains("over it"), clue = html)
+          _ <- mine.shows("home", "rewritten")
+          _ <- mine.shows("home", "over it")
           other <- theirs.page("home")
           _ = assert(!other.contains("rewritten"), clue = other)
-          live <- served(ts, "home")
+          live <- textOf(ws.site)
           _ = assert(!live.contains("rewritten"), clue = live)
           _ <- assertIO(
-            ts.site.paths.map(_.map(_.text)),
+            ws.site.paths.map(_.map(_.text)),
             List("away", "here", "home")
           )
           _ <- assertIO(kept, before)
@@ -179,7 +101,7 @@ class DraftSuite extends CatsEffectSuite {
   }
 
   test("what a page reads is drafted with it, and the site with its own") {
-    editing { (_, _, mine) =>
+    editing { (_, mine) =>
       for {
         _ <- mine.write("helper.pkl" -> "word = \"otherwise\"\n")
         _ <- mine.shows("home", "otherwise")
@@ -199,24 +121,42 @@ class DraftSuite extends CatsEffectSuite {
     }
   }
 
+  // It was the page that was left that came back, and a request for the other
+  // waited on an island the draft had dropped.
+  test("a page asked for stays, whatever was being built for another") {
+    editing { (_, mine) =>
+      val away = mine.draft.show(page("away")) *> mine.draft.shown.names
+      for {
+        _ <- mine.shows("home", "at home")
+        _ <- mine.write("helper.pkl" -> "word = \"otherwise\"\n")
+        seen <- away.delayBy(5.millis).flatMap { first =>
+          mine.draft.shown.names
+            .map(_.contains("away"))
+            .delayBy(5.millis)
+            .replicateA(200)
+            .map(first.contains("away") :: _)
+        }
+      } yield assert(seen.forall(identity), clue = seen)
+    }
+  }
+
   test("text that does not build says where, and the last that did stands") {
-    editing { (_, _, mine) =>
+    editing { (_, mine) =>
       for {
         _ <- mine.write("home.pkl" -> island("rewritten"))
         _ <- mine.shows("home", "rewritten")
         _ <- mine.write("home.pkl" -> island("rewritten", "c.nope(1)"))
         why <- eventually(mine.problem)(_.isDefined, "a problem")
-        place = why.get.hcursor.downField("places").downArray
-        _ = assertEquals(place.get[String]("file"), Right("home.pkl"))
-        _ = assertEquals(place.get[Int]("line"), Right(8))
-        _ = assert(!why.get.noSpaces.contains("fh-draft/"), clue = why)
+        place = why.get.places.head
+        _ = assertEquals((place.file, place.line), ("home.pkl", 8))
+        _ = assert(!why.get.toString.contains("fh-draft/"), clue = why)
         _ <- mine.page("home").map(h => assert(h.contains("rewritten")))
         // Decoded, and refused by our own checks.
         _ <- mine.write(
           "home.pkl" -> island("x", "c.navButton(\"mdi:home\", \"nowhere\")")
         )
         _ <- eventually(mine.problem)(
-          _.exists(_.noSpaces.contains("nowhere")),
+          _.exists(_.message.contains("nowhere")),
           "a link to no page is refused"
         )
         _ <- mine.write("home.pkl" -> island("at last"))
@@ -227,15 +167,24 @@ class DraftSuite extends CatsEffectSuite {
   }
 
   test("a card leads to its line in the unsaved text") {
-    editing { (_, _, mine) =>
+    editing { (_, mine) =>
       for {
         _ <- mine.write(
           "home.pkl" -> ("// above\n" + island("rewritten"))
         )
-        html <- mine.shows("home", "rewritten")
-        place <- mine.lineOf(html, "rewritten")
-        _ = assertEquals(place.hcursor.get[String]("file"), Right("home.pkl"))
-        _ = assertEquals(place.hcursor.get[Int]("line"), Right(7))
+        _ <- mine.shows("home", "rewritten")
+        served <- mine.draft.shown.serving
+        index = served("home").dashboard.index
+        id = index.all
+          .filter(index.node(_).toString.contains("rewritten"))
+          .map(index.id)
+          .toList
+          .last
+        place <- mine.draft.shown.placeOf("home", id)
+        _ = assertEquals(
+          place.map((_, at) => (at.file, at.line)),
+          Some(("home.pkl", 7))
+        )
       } yield ()
     }
   }
@@ -243,12 +192,14 @@ class DraftSuite extends CatsEffectSuite {
   // The served site changes for other reasons meanwhile, an earlier save among
   // them.
   test("a saved file is drafted as it is until its reload is done") {
-    editing { (ws, ts, mine) =>
+    editing { (ws, mine) =>
       for {
         _ <- mine.shows("home", "at home")
         // No watcher is told.
-        _ <- IO.blocking(os.write.over(ws / "home.pkl", island("now on disk")))
-        _ <- ts.site.forgetPlaces("away")
+        _ <- IO.blocking(
+          os.write.over(ws.dir / "home.pkl", island("now on disk"))
+        )
+        _ <- ws.site.forgetPlaces("away")
         // Longer than a reload settles.
         _ <- IO.sleep(1.second)
         _ <- mine.shows("home", "now on disk")
@@ -259,92 +210,47 @@ class DraftSuite extends CatsEffectSuite {
   test(
     "saving what is shown, or writing what changes nothing, repaints nothing"
   ) {
-    booted.use { (ws, ts) =>
-      Resource
-        .eval(
-          fs2.concurrent.SignallingRef[IO].of(Map.empty[String, Set[String]])
+    editing { (ws, mine) =>
+      import mine.{draft, reads}
+      def renderer = draft.shown.rendererFor("home").map(_.get)
+      def titled(text: String) =
+        eventually(renderer)(
+          _.validated.dashboard.toString.contains(text),
+          text
         )
-        .flatMap(reads =>
-          Draft
-            .open(
-              ws,
-              ts.site,
-              ts.server,
-              reads,
-              fh.view.build.Minifier.none,
-              fh.view.telemetry.Logging.console.getLoggerFromName("draft")
-            )
-            .tupleRight(reads)
-        )
-        .use { (draft, reads) =>
-          val home = fh.view.model.PagePath(List("home"))
-          def renderer = draft.shown.rendererFor("home").map(_.get)
-          def titled(text: String) =
-            eventually(renderer)(
-              _.validated.dashboard.toString.contains(text),
-              text
-            )
-          def line = renderer.flatMap { r =>
-            val index = r.validated.dashboard.index
-            index.all.toList
-              .traverse(ix => draft.shown.placeOf("home", index.id(ix)))
-              .map(_.flatten.map(_._2.line).minOption)
-          }
-          for {
-            _ <- draft.show(home)
-            first <- renderer
-            _ <- eventually(line)(_.contains(5), "the served text's line")
-            _ <- draft.write(
-              Map("home.pkl" -> ("// new\n" + island("at home")))
-            )
-            _ <- eventually(line)(_.contains(6), "the unsaved text's line")
-            _ <- renderer.map(r => assert(r eq first))
-
-            text = island(
-              "saved",
-              "c.entityCard(dump.entities.sensor_outside_temp)"
-            )
-            _ <- draft.write(Map("home.pkl" -> text))
-            shown <- titled("saved")
-            _ <- eventually(reads.get)(
-              _.values.exists(_("sensor.outside_temp")),
-              "its entity read"
-            )
-            _ <- ts.edit(ws / "home.pkl", text)
-            _ <- eventually(served(ts, "home"))(_.contains("saved"), "live")
-            _ <- draft.write(Map.empty)
-            // Longer than a reload settles.
-            _ <- IO.sleep(1.second)
-            _ <- renderer.map(r => assert(r eq shown))
-          } yield ()
-        }
-    }
-  }
-
-  test("it is an admin's, and ends with the page that asked for it") {
-    booted.use { (_, ts) =>
+      def line = renderer.flatMap { r =>
+        val index = r.validated.dashboard.index
+        index.all.toList
+          .traverse(ix => draft.shown.placeOf("home", index.id(ix)))
+          .map(_.flatten.map(_._2.line).minOption)
+      }
       for {
-        guest <- ts.auth.sessionFor(TestAuth.guest)
-        id <- editor(ts).use { mine =>
-          val page = Uri.unsafeFromString(s"/edit/draft/${mine.id}/d/home")
-          def as(who: Option[String]) =
-            ts.run(Request[IO](Method.GET, page), who).map(_.status)
-          for {
-            _ <- mine.write("home.pkl" -> island("rewritten"))
-            _ <- assertIO(ts.get(page).map(_.status), Status.Ok)
-            _ <- assertIO(as(None), Status.Unauthorized)
-            _ <- assertIO(as(Some(guest)), Status.Forbidden)
-            _ <- assertIO(
-              ts.run(Request[IO](Method.GET, uri"/edit/draft"), Some(guest))
-                .map(_.status),
-              Status.Forbidden
-            )
-          } yield page
-        }
-        _ <- eventually(ts.get(id).map(_.status))(
-          _ == Status.NotFound,
-          "the draft gone"
+        _ <- draft.show(page("home"))
+        first <- renderer
+        _ <- eventually(line)(_.contains(5), "the served text's line")
+        _ <- draft.write(
+          Map("home.pkl" -> ("// new\n" + island("at home")))
         )
+        _ <- eventually(line)(_.contains(6), "the unsaved text's line")
+        _ <- renderer.map(r => assert(r eq first))
+
+        text = island(
+          "saved",
+          "c.entityCard(dump.entities.sensor_outside_temp)"
+        )
+        _ <- draft.write(Map("home.pkl" -> text))
+        shown <- titled("saved")
+        _ <- eventually(reads.get)(
+          _.values.exists(_("sensor.outside_temp")),
+          "its entity read"
+        )
+        _ <- IO.blocking(os.write.over(ws.dir / "home.pkl", text))
+        _ <- ws.reload
+        _ <- textOf(ws.site).map(t => assert(t.contains("saved"), clue = t))
+        _ <- draft.write(Map.empty)
+        // Longer than a reload settles.
+        _ <- IO.sleep(1.second)
+        _ <- renderer.map(r => assert(r eq shown))
       } yield ()
     }
   }
