@@ -412,7 +412,16 @@ class FailedDashboardSuite extends ServerHarness {
               .timeout(60.seconds)
           )
         told <- seen.get
-      } yield assert(!told.exists(reloadEvent), clue = told)
+        why <- ts.site.held.get
+      } yield {
+        assert(!told.exists(reloadEvent), clue = told)
+        // Under Pkl's heading: the reason itself.
+        val reason = why.toList.flatMap(_.linesIterator).drop(1).head
+        assert(
+          told.exists(_.data.exists(_.contains(reason))),
+          clue = (reason, told)
+        )
+      }
     }
   }
 

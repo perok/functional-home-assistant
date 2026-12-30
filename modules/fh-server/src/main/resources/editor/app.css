@@ -1,6 +1,6 @@
 * { box-sizing: border-box }
 html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #1e1e1e; color: #ddd }
-#fh-editor { display: grid; grid-template-columns: 200px 1fr 40%; height: 100vh }
+#fh-editor { display: grid; grid-template: minmax(0, 1fr) / 200px 1fr 40%; height: 100vh }
 #fh-files { border-right: 1px solid #333; overflow: auto }
 .fh-hd { padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; border-bottom: 1px solid #333 }
 #fh-file-list { list-style: none; margin: 0; padding: 0 }
@@ -26,6 +26,9 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 .hl-constant { color: #569cd6 }
 .hl-comment { color: #6a9955 }
 #fh-status { display: flex; justify-content: space-between; gap: 16px; padding: 4px 10px; font-size: 12px; background: #007acc; color: #fff }
+#fh-status-build { padding: 0 8px; font: inherit; color: #fff; background: #a1260d; border: 0; border-radius: 3px; cursor: pointer }
+.fh-build-at { background: #a1260d80 }
+.fh-build-message { margin: 2px 0 6px 6px; padding: 4px 8px; max-height: 10em; overflow: auto; white-space: pre-wrap; color: #f4c7c0; background: #3a1d1a; border-left: 3px solid #a1260d }
 #fh-preview { border-left: 1px solid #333; display: flex; flex-direction: column; min-width: 0 }
 #fh-preview-frame { flex: 1; border: 0; background: #fff }
 #fh-preview-slug { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px }

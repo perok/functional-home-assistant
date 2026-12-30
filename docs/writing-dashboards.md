@@ -179,8 +179,8 @@ brings the new one without touching your files.
   connected browsers repaint, no restart needed.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
-  the others too. If you are an admin, your open pages say so, and the add-on's
-  log has the whole error.
+  the others too. If you are an admin, your open pages say so, `/edit` shows why
+  under the line at fault, and the add-on's log has the whole error.
 - After a restart there is no earlier version to show, so an island that does
   not compile serves an error page naming the problem, and recovers when you fix it.
   Where Pkl itself stops at the mistake, a missing `card` or a wrong type, no page

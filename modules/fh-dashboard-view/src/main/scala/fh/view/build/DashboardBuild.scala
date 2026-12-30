@@ -165,10 +165,7 @@ object DashboardBuild {
       entry: String
   ): IO[SourceEval.Result] =
     IO.blocking(SourceEval.eval(dashboardsDir, entry))
-      .flatMap(
-        _.leftMap(err => new RuntimeException(s"dashboard eval failed:\n$err"))
-          .liftTo[IO]
-      )
+      .flatMap(_.leftMap(new RuntimeException(_)).liftTo[IO])
 
   /** One dashboard, decoded, compiled and minified, in `site`'s theme, and with
     * its access where it sets none. Refused while `site` is `None`, until the

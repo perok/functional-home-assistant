@@ -486,7 +486,8 @@ object ServerApp extends IOApp {
         gate,
         edges.pklLspJar,
         site.defaultPath,
-        site.paths
+        site.paths,
+        site.problem
       )
 
       watcher <- edges.sourceWatcher

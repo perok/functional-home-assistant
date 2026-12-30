@@ -8,6 +8,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
+import { buildMessages, lineOf, showPlaces, watchBuild } from "./build.ts"
 import { pklHighlighting } from "./highlight.ts"
 import { languageServer } from "./lsp.ts"
 
@@ -29,6 +30,7 @@ const baseExt = [
   bracketMatching(), closeBrackets(), search(), highlightSelectionMatches(),
   keymap.of([indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
   EditorView.updateListener.of((u) => { if (u.docChanged && current) mark(current) }),
+  buildMessages,
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
 
@@ -96,8 +98,36 @@ async function openFile(f) {
   // It may have been left before the colours were loaded.
   view.dispatch({ effects: coloursComp.reconfigure(colours) })
   mark(file)
+  showBuild()
   view.focus()
 }
+
+function goTo(line) {
+  if (line) view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true })
+}
+
+// --- what is wrong with the site on disk -------------------------------------
+let build = null
+const placesIn = (name) => build?.places.filter((p) => p.file === name) ?? []
+const showBuild = () => { if (view && current) view.dispatch(showPlaces(placesIn(current.name))) }
+
+const statusBuild = document.getElementById("fh-status-build")
+statusBuild.addEventListener("click", async () => {
+  const place = build.places[0]
+  const file = place && files.find((f) => f.name === place.file)
+  if (!file) return
+  if (current?.name !== file.name) await openFile(file)
+  goTo(lineOf(view.state.doc, place))
+})
+
+watchBuild(cfg.basePath + "edit/build", (error) => {
+  build = error
+  const place = error?.places[0]
+  statusBuild.hidden = !error
+  statusBuild.title = error?.message ?? ""
+  statusBuild.textContent = "The site does not compile" + (place ? ": " + place.file + ":" + place.line : "")
+  showBuild()
+})
 
 async function save() {
   if (!current) return
@@ -167,8 +197,8 @@ addEventListener("message", (e) => {
 })
 
 // --- file list -------------------------------------------------------------
+let files = []
 async function loadFiles() {
-  let files
   try {
     const r = await fetch(cfg.basePath + "edit/files")
     if (!r.ok) { setMsg("GET edit/files -> " + r.status); return }
@@ -216,9 +246,6 @@ async function loadFiles() {
   if (first) await openFile(first)
 
   const line = parseInt(params.get("line") || "", 10)
-  if (view && line > 0 && view.state.doc.lines >= line) {
-    const pos = view.state.doc.line(line).from
-    view.dispatch({ selection: { anchor: pos }, scrollIntoView: true })
-  }
+  if (view && line > 0 && view.state.doc.lines >= line) goTo(view.state.doc.line(line))
 }
 loadFiles()
