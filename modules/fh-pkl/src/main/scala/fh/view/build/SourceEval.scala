@@ -6,12 +6,15 @@ import io.circe.Json
 object SourceEval {
 
   /** `imports` are the entry and its transitive imports, for watching.
-    * `fromCache`: no evaluation ran ([[SiteEvalCache]]).
+    * `sources` are the workspace's modules from before it: one saved while it
+    * ran is in the value or not, but never in them. `fromCache`: no evaluation
+    * ran ([[SiteEvalCache]]).
     */
   case class Result(
       value: Json,
       imports: Set[os.Path],
       places: CardPlaces.Places,
+      sources: PklDraft.Sources,
       fromCache: Boolean = false
   )
 

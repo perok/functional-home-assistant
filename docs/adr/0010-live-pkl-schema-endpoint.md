@@ -117,7 +117,8 @@ stream ends. The alternative was a third kind of entry in the served site, besid
 pushed; every list of pages, link, access rule and reload would then have had to know to leave it out.
 
 - **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
-  made from differs from what the served site was built from. So saving shows what is there already
+  made from differs from what the served site was built from, which a reload hands over with the site
+  (`SourceEval.Result.sources`): the disk is ahead of it while one runs. So saving shows what is there already
   and undoing is the served site again, with no case for either.
 - **What is built is the island's own file**, when neither `site.pkl` nor what it imports outside the
   islands' files has changed (`PklBuild.importsByFile`, `CardPlaces.fileOf`). Otherwise the whole
