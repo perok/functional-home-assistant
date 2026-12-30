@@ -278,8 +278,6 @@ lazy val `fh-pkl` = project
       "com.lihaoyi" %% "os-lib" % "0.11.10",
       // pkl evaluation for the build phase (pure Java, needs JDK 17+)
       "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // Newer than the 25.2.4 pkl-core asks for.
-      "org.graalvm.truffle" % "truffle-api" % "25.6.5.1",
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
       "org.pkl-lang" % "pkl-parser" % "0.33.2",
