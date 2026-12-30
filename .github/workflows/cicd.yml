@@ -23,7 +23,8 @@ on:
 
 concurrency:
   group: cicd-${{ github.ref }}
-  cancel-in-progress: false
+  # Not on main, where it could stop a release halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/perok/fh-dashboard
