@@ -341,11 +341,9 @@ open class Slot extends AnySlot {
   /// `body` while the value is truthy: `""`, `false` and absence are not.
   function ifTrue(body: String): String = "{{#\(name)}}\(body){{/\(name)}}"
   function ifFalse(body: String): String = "{{^\(name)}}\(body){{/\(name)}}"
-  /// Both halves, where each is the other's alternative.
   function ifSetElse(set: String, unset: String): String = ifSet(set) + ifUnset(unset)
   function ifTrueElse(yes: String, no: String): String = ifTrue(yes) + ifFalse(no)
 
-  /// This slot holding `v`.
   function of(v: (String|Boolean|Number|Reading)?): this = (this) { value = v }
   /// A flag on a [[bool]] slot: set while `b` holds, for a template that reads
   /// it with [[ifSet]]/[[ifUnset]]. Not `of(Boolean)`, since a value can be a real
@@ -369,7 +367,6 @@ const function slot(n: String): Slot = new { name = n }
 /// ```
 class NodesSlot extends AnySlot {
   kind: "Nodes" = "Nodes"
-  /// The nodes written down.
   hidden nodes: Listing<nodeMod.LayoutNode> = new {}
   /// The set filling it, in place of [[nodes]]: the card's whole template, the
   /// members placed straight into its root.
@@ -383,7 +380,6 @@ class NodesSlot extends AnySlot {
     if (set != null) set!!
     else if (choice != null) let (ch = choice!!) new NodesFill { choice = ch.wire() }
     else let (ns = nodes) new NodesFill { choice = ns }
-  /// Whether anything fills it.
   hidden filled: Boolean = set != null || choice != null || !nodes.isEmpty
 
   /// Fixed nodes, a set (`q.from(…).where(…).render(…)`, the one fill of its
@@ -554,9 +550,10 @@ const function secondary(at: Slot, s: Secondary?): Slot =
 const function kept(name: String): String = "_{{id}}__\(name)"
 
 /// The attribute that starts [[kept]] signals, each with a JS expression, ahead
-/// of whatever reads them in the markup. They start whenever the element appears: a signal outlives its element, so a card back
-/// in a popup, a tab, a set or on a page would otherwise show what it was left
-/// at. A morph leaves them alone, as the element stays.
+/// of whatever reads them in the markup. They start whenever the element appears:
+/// a signal outlives its element, so a card back in a popup, a tab or a set
+/// would otherwise show what it was left at. A morph leaves them alone, as the
+/// element stays.
 ///
 /// A card holds one per element. The build refuses `__ifmissing`, which is how
 /// Datastar spells a start that does not start again.

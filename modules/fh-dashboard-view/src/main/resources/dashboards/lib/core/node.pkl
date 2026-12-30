@@ -236,7 +236,7 @@ abstract class Node extends LayoutNode {
   /// the name and `cardDef` its def. The library's index (`components.pkl`'s
   /// `cards`) reads these, since such a `card` has no value without a node.
   hidden variants: Mapping<String, CardDef>? = null
-  // The structural check mirrors `LayoutNode.Component.liveEntitiesAsBytes`.
+  // The structural check mirrors `BoundSlot.liveEntitiesAsBytes`.
   /// What this node's card places by name: `slots { label.of(…) }` for a value
   /// ([[slotMod.Slot]]), `slots { bottomSlot.of(…) }` for nodes
   /// ([[slotMod.NodesSlot]]). A value slot with no value is not set; a nodes
@@ -254,7 +254,6 @@ abstract class Node extends LayoutNode {
         valueSlotsIn(this).any((t) -> t.name == "entity_id" && t.value is String))),
     namedOnce(this, card)
   ) = new {}
-  /// [[slots]] that hold a value.
   hidden valueSlots: List<slotMod.Slot> = valueSlotsIn(slots)
   /// [[slots]] that hold nodes, and the default one ([[children]]) where the
   /// card's template places it and `slots` does not list it.
@@ -266,7 +265,6 @@ abstract class Node extends LayoutNode {
   /// The nodes each nodes slot holds, by name: empty ones too.
   hidden regions: Mapping<String, Listing<LayoutNode>> =
     nodesSlots.toMap((s) -> s.name, (s) -> s.nodes).toMapping()
-  /// Each nodes slot's name.
   hidden nodesDeclared: Set<String> =
     nodesSlots.map((s) -> s.name).toSet()
   /// [[slots]] as the wire holds them, by name: every value slot that is set
@@ -287,7 +285,6 @@ abstract class Node extends LayoutNode {
   /// [[declared]] as the wire holds it; absent on a node that places none.
   fixed calls: Mapping<String, Any>? =
     if (declared.isEmpty) null else declared.mapValues((_, d) -> wireCall(d)).toMapping()
-  /// [[slots]] that are set, by name.
   hidden slotsByName: Map<String, slotMod.Slot> =
     valueSlots.filter((s) -> s.value != null).toMap((s) -> s.name, (s) -> s)
   /// An id of the author's choosing for this node and the root of its
@@ -545,7 +542,6 @@ const local function wireSlotMap(slots: Listing<slotMod.AnySlot>, nodesSlots: Li
 const function cardsIn(roots: List<LayoutNode>): Mapping<String, WireCard> =
   cardsOf(roots.flatMap((r) -> nodesUnder(r)))
 
-/// [[cardsIn]] over nodes already walked ([[nodesUnder]]).
 const function cardsOf(nodes: List<Node>): Mapping<String, WireCard> =
   nodes
     .groupBy((n) -> n.card)
