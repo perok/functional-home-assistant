@@ -18,6 +18,14 @@ const statusFile = document.getElementById("fh-status-file")
 const statusMsg = document.getElementById("fh-status-msg")
 const setMsg = (m) => { statusMsg.textContent = m }
 
+// --- the panes, where the page has room for one -------------------------------
+const paneButtons = document.querySelectorAll("#fh-bar [data-pane]")
+function show(pane) {
+  document.getElementById("fh-editor").dataset.shows = pane
+  paneButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === pane)))
+}
+paneButtons.forEach((b) => b.addEventListener("click", () => show(b.dataset.pane)))
+
 // Surface any runtime error on-screen (not just the console).
 addEventListener("error", (e) => setMsg("JS error: " + (e.message || (e.error && e.error.message) || e.error)))
 addEventListener("unhandledrejection", (e) => setMsg("error: " + ((e.reason && e.reason.message) || e.reason)))
@@ -64,6 +72,7 @@ pklHighlighting().then((loaded) => {
 // file was opened over unsaved text.
 let current = null
 const unsaved = new Map()
+const saveButton = document.getElementById("fh-save")
 
 function mark(file) {
   const now = file === current ? view.state : file.left
@@ -71,6 +80,7 @@ function mark(file) {
   else unsaved.set(file.name, file)
   document.querySelectorAll("#fh-file-list li").forEach((li) => li.classList.toggle("unsaved", unsaved.has(li.dataset.name)))
   statusFile.classList.toggle("unsaved", unsaved.has(current.name))
+  saveButton.disabled = !unsaved.has(current.name)
 }
 
 addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() })
@@ -110,6 +120,7 @@ function goTo(line) {
 async function goToPlace(name, line, text) {
   const file = files.find((f) => f.name === name)
   if (!file) return false
+  show("text")
   if (current?.name !== name) await openFile(file)
   const doc = view.state.doc
   goTo(lineOf(doc, line, text) ?? doc.line(Math.min(line, doc.lines)))
@@ -160,6 +171,7 @@ async function save() {
   // The preview iframe repaints itself live via its SSE stream on reload.
 }
 
+saveButton.addEventListener("click", save)
 addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save() }
 })
@@ -235,7 +247,7 @@ async function loadFiles() {
     // Dim what is not the entrypoint: the lib sources, PklProject, and the
     // modules the entrypoint imports.
     if (f.kind !== "entry") li.classList.add("aux")
-    li.addEventListener("click", () => openFile(f))
+    li.addEventListener("click", () => { show("text"); openFile(f) })
     list.appendChild(li)
   }
   for (const path of paths) {

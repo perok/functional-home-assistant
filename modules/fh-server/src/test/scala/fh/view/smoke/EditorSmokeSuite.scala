@@ -263,6 +263,52 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a narrow page shows one pane at a time, and saves from any") {
+    editing() { page =>
+      val panes = Map(
+        "Files" -> "#fh-files",
+        "Text" -> "#fh-main",
+        "Preview" -> "#fh-preview"
+      )
+      def tab(name: String): Locator =
+        page.locator("#fh-bar").getByText(name)
+      def shown(name: String): Unit = panes.foreach { (of, pane) =>
+        if (of == name) {
+          assertThat(page.locator(pane)).isVisible()
+          assertEquals(page.locator(pane).boundingBox().width, 390.0)
+        } else assertThat(page.locator(pane)).isHidden()
+      }
+
+      panes.values.foreach(p => assertThat(page.locator(p)).isVisible())
+      panes.keys.foreach(name => assertThat(tab(name)).isHidden())
+
+      page.setViewportSize(390, 700)
+      shown("Text")
+      val save = page.locator("#fh-save")
+      assertThat(save).isDisabled()
+      write(page, "// mine")
+
+      tab("Preview").click()
+      shown("Preview")
+      val _ =
+        page.waitForResponse("**/edit/file/home-entry.pkl", () => save.click())
+      assertThat(page.locator("#fh-status-msg")).containsText("saved")
+      assertThat(save).isDisabled()
+
+      val preview = page.frameLocator("#fh-preview-frame")
+      preview.getByText("Kitchen").first.hover()
+      preview.getByText("go to line").click()
+      shown("Text")
+      assertThat(page.locator(".cm-activeLine")).containsText("entityCard")
+
+      tab("Files").click()
+      shown("Files")
+      page.locator("#fh-file-list li[data-name='site.pkl']").click()
+      shown("Text")
+      assertThat(page.locator(".cm-content")).containsText("Over it")
+    }
+  }
+
   test("why the site does not compile stands under the line, until it does") {
     editingOn() { (page, ts) =>
       val message = page.locator(".fh-build-message")
