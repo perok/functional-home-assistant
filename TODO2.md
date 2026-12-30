@@ -95,10 +95,8 @@ query-scoped dynamic re-renders, column layout — were removed; git history has
       The direction is a client-shaped seam the suites go through — one that builds a request
       the way Datastar does (signal store included) and offers readiness gates in terms of
       what the SERVER has done, not what happened to arrive on the wire. Not a rewrite: the
-      full-boot `LiveWorld` harness is already the right shape, it just talks to the socket
-      too directly. See also the `RenderCacheSuite` fixture in
-      `docs/architecture-rendering-pipeline.md` §8, which is the same problem from the other
-      end — a test whose fixture violates the contract it is testing.
+      full-boot `TestServer` harness is already the right shape, it just talks to the socket
+      too directly.
 
 ## Bigger bets (design first)
 

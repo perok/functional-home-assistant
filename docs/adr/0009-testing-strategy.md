@@ -69,9 +69,9 @@ update. The wire-format snapshots are the same rule for the authoring wire.
 
 ### 5. Real time by default, simulated per suite, and the real clock is a bug detector
 
-A suite runs on the real runtime unless it is ABOUT concurrent interleavings, where a seeded
-`TestControl` makes one reproducible; such a suite cannot fetch a document (the streamed page body's
-pipe parks the only thread). Per suite, not per test: a mis-classified test HANGS. The real clock
+A suite runs on the real runtime unless it is ABOUT time (a pace, an expiry), where `TestControl`
+makes the wait free and exact; such a test cannot boot a server or fetch a document (the streamed
+page body's pipe parks the only thread, and the test HANGS). The real clock
 found two production bugs simulated time had hidden, which is the reason to keep it:
 
 - **A suite failure that runs its FULL timeout is "the event never arrived", not "slow".** Raising

@@ -14,7 +14,7 @@ import fh.view.runtime.homeassistant.{
   StateChange,
   StoreState
 }
-import fh.view.runtime.render.{Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patches, Renderer}
 import fh.view.runtime.session.Reached
 import fh.view.testkit.Sets
 
@@ -436,19 +436,16 @@ class DecisionFetchSuite extends munit.FunSuite {
       List(SourceKey.Entity(moved))
     )
     val after = r.advance(before, frame)
-    val _ = RenderCache.create
-      .flatMap(
-        Patches.resume(
-          r,
-          _,
-          SourceKey.Entity(moved) ::
-            after.derived.since(after.version).toList,
-          after,
-          answer,
-          _ => IO.pure(FetchSnapshot.empty),
-          session(r, after, Some(was)),
-          Reached(before.version, 0L)
-        )
+    val _ = Patches
+      .resume(
+        r,
+        SourceKey.Entity(moved) ::
+          after.derived.since(after.version).toList,
+        after,
+        answer,
+        _ => IO.pure(FetchSnapshot.empty),
+        session(r, after, Some(was)),
+        Reached(before.version, 0L)
       )
       .unsafeRunSync()
   }

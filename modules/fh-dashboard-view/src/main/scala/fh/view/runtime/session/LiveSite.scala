@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.effect.kernel.Ref
 import cats.syntax.all.*
 import fh.view.runtime.decide.Shared
-import fh.view.runtime.render.{RenderCache, Renderer, SiteFiles}
+import fh.view.runtime.render.{Renderer, SiteFiles}
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.FHError
 import fh.view.model.{
@@ -36,17 +36,15 @@ private[runtime] enum RendererState:
     case Ready(r)  => Some(r)
     case Failed(_) => None
 
-/** One slug's renderer, its render cache and its doorbell. The doorbell counts
-  * rings: a frame changing a key the renderer reads, or a swap. A session wakes
-  * on a ring and reads the step's snapshot, so rings landing while it renders
-  * collapse into one pull, and a frame the dashboard reads none of, which is
-  * most of a house's traffic, wakes nobody.
+/** One slug's renderer and its doorbell. The doorbell counts rings: a frame
+  * changing a key the renderer reads, or a swap. A session wakes on a ring and
+  * reads the step's snapshot, so rings landing while it renders collapse into
+  * one pull, and a frame the dashboard reads none of, which is most of a
+  * house's traffic, wakes nobody.
   */
 private[runtime] case class LiveSlug(
     slug: String,
     renderer: SignallingRef[IO, RendererState],
-    // The same cache across swaps, emptied by each ([[install]]).
-    cache: RenderCache,
     doorbell: SignallingRef[IO, Long],
     // The number the serving renderer's marker was logged at
     // ([[SourceKey.Dashboard]]), beside that renderer: a page echoing an
@@ -56,14 +54,11 @@ private[runtime] case class LiveSlug(
     published: SignallingRef[IO, Option[Shared]]
 ) {
 
-  /** Empties the cache after the swap, not before, or a pull that read the old
-    * renderer just ahead of the set refills it. One already rendering can still
-    * install afterwards; its entry holds its bytes, not the renderer
-    * ([[Renderer.generation]]). Then rings, so an idle session steps and meets
-    * the swap ([[SessionSteps.swapAnswer]]).
+  /** Rings, so an idle session steps and meets the swap
+    * ([[SessionSteps.swapAnswer]]).
     */
   def install(state: RendererState): IO[Unit] =
-    renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
+    renderer.set(state) *> doorbell.update(_ + 1)
 
   /** [[install]], unless an edit has replaced `old` already. Whole, though the
     * set stops the step that may be running it.
@@ -73,7 +68,7 @@ private[runtime] case class LiveSlug(
       .modify(now =>
         if (now.rendererOf.exists(_ eq old)) (state, true) else (now, false)
       )
-      .flatMap(IO.whenA(_)(cache.clear *> doorbell.update(_ + 1)))
+      .flatMap(IO.whenA(_)(doorbell.update(_ + 1)))
       .uncancelable
 }
 
@@ -106,11 +101,10 @@ private[runtime] object LiveSlug {
       renderer: SignallingRef[IO, RendererState]
   ): IO[LiveSlug] =
     (
-      RenderCache.create,
       SignallingRef[IO].of(0L),
       Ref[IO].of(Option.empty[(Renderer.Stamp, Long)]),
       SignallingRef[IO].of(Option.empty[Shared])
-    ).mapN(LiveSlug(slug, renderer, _, _, _, _))
+    ).mapN(LiveSlug(slug, renderer, _, _, _))
 }
 
 /** The live counterpart of the entrypoint's islands (ADR 0021). [[changes]]

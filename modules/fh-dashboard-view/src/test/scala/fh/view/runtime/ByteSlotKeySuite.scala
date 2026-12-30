@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, StateStore}
-import fh.view.runtime.render.{Patch, Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patch, Patches, Renderer}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -36,9 +36,10 @@ import io.circe.Json
 
 import scala.concurrent.duration.*
 
-/** Is [[Renderer.byteSlotValues]] a sound key (ADR 0012)? It keys the render
-  * cache and decides whether a session sends a morph, so a too-coarse key
-  * serves or keeps bytes that no longer match state, silently. The property is
+/** Do a node's byte slots hold all its patch bytes depend on (ADR 0012)? What
+  * reaches one decides whether a session sends a morph, so an input outside
+  * them leaves bytes that no longer match state on the page, silently. The
+  * property is
   *
   * {{{byteSlotValues(a) == byteSlotValues(b) => render(a) == render(b)}}}
   *
@@ -336,7 +337,6 @@ class ByteSlotKeySuite extends munit.FunSuite {
         )
         .get
 
-    // Without this the cache would miss on every HA reconnect.
     assertEquals(key("c_0", 1), key("c_0", 2))
     assertEquals(key("c_0", 2), key("c_0", 3))
     // Not `c_2`: a choice's host is structure and has no key (below).
@@ -364,9 +364,8 @@ class ByteSlotKeySuite extends munit.FunSuite {
   }
 
   test("STRUCTURE has NO key") {
-    // The root column's rendering moves with any descendant, and the key
-    // excludes children, so it cannot be cached: `None`, not a key a caller
-    // must know not to trust.
+    // The root column's rendering moves with any descendant, and its values
+    // exclude children: `None`, not values a caller must know not to trust.
     assertEquals(
       renderer.byteSlotValues(
         "c",
@@ -477,7 +476,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
             fragments = FetchSnapshot.empty
           ),
           None,
-          s"$label: pick host '$id' has a cache key, but its bytes can carry " +
+          s"$label: pick host '$id' has byte-slot values, but its bytes can carry " +
             "the viewer's selection"
         )
       )
@@ -553,9 +552,8 @@ class ByteSlotKeySuite extends munit.FunSuite {
     val viewing = Viewing(FetchSnapshot.empty)
     def state(s: String) =
       Shared.of(Map("sensor.a" -> EntityState("sensor.a", s, Map.empty)))
-    val cache = RenderCache.create.unsafeRunSync()
     def morph(s: String) =
-      Patches.morph(r, cache, state(s), viewing, id).unsafeRunSync()
+      Patches.morph(r, state(s), viewing, id).unsafeRunSync()
     val onBytes = r.renderIndependently(id, state("on"), viewing)
     assertEquals(r.renderIndependently(id, state("playing"), viewing), onBytes)
 

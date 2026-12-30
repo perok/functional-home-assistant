@@ -567,8 +567,7 @@ more than half of what a set shows changed, its owner logs the **set key** (`Sou
 instead, and the host is filled.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
-is rendered from, so, beside the node's `Ix`, the render cache's
-key (`Renderer.ownValues`, ADR 0012).
+is rendered from (`Renderer.valuesOf`, ADR 0012).
 
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
@@ -594,17 +593,6 @@ gone, its cursor is from before the page was painted, or the dashboard itself ch
 
 **Linger** — the grace period a session stays alive after its stream drops, so a reconnecting tab
 resumes instead of starting over.
-
-**Render cache** — per dashboard, so N viewers woken by one doorbell render each node once between
-them. Keyed by what the render *read*, not by node id alone.
-
-**Render inputs** — that key: the content version of every entity the node reads, and the values of
-the variables it reads. A node whose bytes carry its children has no sound key and is simply
-not cached.
-
-**Straggler** — a session that renders from an older snapshot than its peers. It is served its own
-render; its install may replace newer bytes in the cache, which costs the next session a render,
-never wrong bytes.
 
 **Traced** — a render that also hands back what every node inside it now holds, so a caller that
 rendered a whole subtree can record what it placed without walking it again.

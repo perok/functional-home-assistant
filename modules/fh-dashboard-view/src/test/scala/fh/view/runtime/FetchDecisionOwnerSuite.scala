@@ -4,7 +4,7 @@ import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, HeldAnswer, StoreState}
-import fh.view.runtime.render.{Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patches, Renderer}
 import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.fetch.{FetchKey, FetchSnapshot, Staged}
 import fh.view.history.Windows
@@ -144,22 +144,19 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
     val dropped = roll(roll(first(), Some(some)), None)
     var asked = 0
     val v = one.viewer(PagePart.on("d"), dropped)
-    val sent = RenderCache.create
-      .flatMap(
-        Patches.resume(
-          one,
-          _,
-          logged(dropped),
-          dropped,
-          reads =>
-            IO {
-              asked += 1
-              FetchSnapshot.of(reads.map(_ -> Staged(1L, some)).toMap)
-            },
-          _ => IO.pure(FetchSnapshot.empty),
-          v,
-          Reached(dropped.version - 1, 0L)
-        )
+    val sent = Patches
+      .resume(
+        one,
+        logged(dropped),
+        dropped,
+        reads =>
+          IO {
+            asked += 1
+            FetchSnapshot.of(reads.map(_ -> Staged(1L, some)).toMap)
+          },
+        _ => IO.pure(FetchSnapshot.empty),
+        v,
+        Reached(dropped.version - 1, 0L)
       )
       .unsafeRunSync()
     same(asked, 1)

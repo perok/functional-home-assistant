@@ -72,16 +72,6 @@ private[runtime] object Patches {
   /** What some HTML reads, a map per node. */
   private type Seeds = List[Map[SignalId, SlotValue]]
 
-  /** Loud, rather than caching `""` forever if `ownValues` and `renderPatch`
-    * ever disagree on which nodes have a rendering.
-    */
-  private def mustRender(html: Option[String], id: NodeId): String =
-    html.getOrElse(
-      throw new IllegalStateException(
-        s"'$id' has byte-slot values but no rendering"
-      )
-    )
-
   /** Everything a client is owed for `keys`, the source keys changed since its
     * position: a live pull, a variable's change and a reconnect alike (ADR
     * 0011).
@@ -101,7 +91,6 @@ private[runtime] object Patches {
     */
   def resume(
       renderer: Renderer,
-      cache: RenderCache,
       keys: List[SourceKey],
       shared: Shared,
       // The decisions' fetches, then this pull's reads; most ask none.
@@ -128,9 +117,8 @@ private[runtime] object Patches {
         // Worked out in every round, so a gate whose fetch the first round
         // lacked is made in the next; done once the run has all it needs.
         viewer.dirty = Shared.Dirty.none
-        answers(reads).flatMap(snapshot =>
-          patches(renderer, cache, at, Viewing(snapshot), o)
-        )
+        answers(reads)
+          .flatMap(snapshot => patches(renderer, at, Viewing(snapshot), o))
       }
 
   /** A host's steps, `host` as `shared` has it inside a member. */
@@ -263,7 +251,6 @@ private[runtime] object Patches {
     */
   private def patches(
       renderer: Renderer,
-      cache: RenderCache,
       shared: Shared,
       viewing: Viewing,
       o: Owing
@@ -279,7 +266,7 @@ private[runtime] object Patches {
             )
           }
         case HostStep.Place(key, before) =>
-          placed(renderer, cache, index.id(key), shared, viewing).map(
+          placed(renderer, index.id(key), shared, viewing).map(
             _.toList.map((html, seeds) =>
               Patch.Place(
                 before.fold(renderer.hostId(p.gid))(b =>
@@ -299,7 +286,7 @@ private[runtime] object Patches {
     )
     for {
       morphs <- o.morphs.traverseFilter(
-        morph(renderer, cache, shared, viewing, _)
+        morph(renderer, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
       again <- o.again.flatTraverse(id =>
@@ -382,48 +369,31 @@ private[runtime] object Patches {
     */
   private[runtime] def morph(
       renderer: Renderer,
-      cache: RenderCache,
       shared: Shared,
       viewing: Viewing,
       id: NodeId
   ): IO[Option[Patch.Morph]] =
     IO[Option[Patch.Morph]](
       renderer
-        .ownValues(id, shared, viewing.fragments)
-        .map(own => Patch.Morph(cached(renderer, cache, id, own, shared)))
+        .renderPatch(id, shared, viewing)
+        .map(Patch.Morph(_))
     ).handleError(e =>
       renderer
         .nodeAt(id, shared)
         .map(node => Patch.Morph(renderer.cannotShow(node, e)))
     )
 
-  /** Through the slug's [[RenderCache]], so the sessions one tick wakes share a
-    * node's render. Runs inside its caller's `IO`.
-    */
-  private def cached(
-      renderer: Renderer,
-      cache: RenderCache,
-      id: NodeId,
-      own: Own,
-      shared: Shared
-  ): String =
-    cache(own.ix, renderer, own.values)(
-      mustRender(renderer.renderPatch(id, shared, own.values), id)
-    )
-
-  /** What a placed member inserts. One that is a leaf comes through the cache
-    * as any target does; one holding nodes renders per viewer, since it can
-    * show this viewer's choice, and answers what its nodes read.
+  /** What a placed member inserts. One that is a leaf is its own patch; one
+    * holding nodes is walked, and answers what its nodes read.
     */
   private def placed(
       renderer: Renderer,
-      cache: RenderCache,
       id: NodeId,
       shared: Shared,
       viewing: Viewing
   ): IO[Option[(String, Seeds)]] =
     if (renderer.memberIsTarget(id))
-      morph(renderer, cache, shared, viewing, id).map(_.map(_.html -> Nil))
+      morph(renderer, shared, viewing, id).map(_.map(_.html -> Nil))
     else
       IO(
         renderer

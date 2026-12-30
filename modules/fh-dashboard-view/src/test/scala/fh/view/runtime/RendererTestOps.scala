@@ -138,15 +138,19 @@ private[runtime] object RendererTestOps {
       case List(only) => only
       case other      => throw AssertionError(s"'$id' is not one node: $other")
 
-    /** What keys a node's render in the cache: its place and its byte-slot
-      * values, which alone cannot tell two clauses of one member apart.
+    /** What decides a node's patch bytes: its place and its byte-slot values,
+      * which alone cannot tell two clauses of one member apart. `None` for
+      * structure, which has no patch form.
       */
     def keyOf(
         id: NodeId,
         shared: Shared,
         fragments: FetchSnapshot
     ): Option[(Ix, ByteValues)] =
-      r.ownValues(id, shared, fragments).map(o => (o.ix, o.values))
+      r.nodeAt(id, shared).collect {
+        case c: Ready.Component if r.ownRenderingOf(c) =>
+          (c.ix, r.valuesOf(r.planOf(id, c, shared), shared, fragments))
+      }
 
     /** The whole document into a buffer. */
     def renderPageTraced(
