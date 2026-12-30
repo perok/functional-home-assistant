@@ -379,8 +379,9 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText("c.title(\"one\")    c.title(\"three\")")
       page.waitForCondition { () =>
         val tops = List("one", "two", "three")
-          .map(preview.getByText(_).first.boundingBox().y)
-        tops.distinct.sizeIs == 1
+          .map(t => Option(preview.getByText(t).first.boundingBox()))
+        // None while it is drawn again.
+        tops.forall(_.isDefined) && tops.flatten.map(_.y).distinct.sizeIs == 1
       }
     }
   }
