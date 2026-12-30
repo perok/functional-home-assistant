@@ -102,10 +102,9 @@ class EntitySlider extends sliderBase.Slider {
   icon = icons.iconOf(entity)
   /// What the line reads out: text or a reading, null for nothing.
   /// `c.its.level` is the number it sets and `c.its.percent` that as a share of
-  /// the range; what they are worked out from is exposed for splicing:
+  /// the range.
   ///
-  ///   (c.entitySlider(l)) { value = c.expr("\(percentExpr) + ' · ' + value.state") }
-  ///   (c.entitySlider(l)) { value = c.exprOf(power, #"value.state + ' W'"#) }
+  ///   c.entitySlider(l).value(c.exprOf(power, #"value.state + ' W'"#))
   ///
   /// A head with member rows reads out nothing; the rows carry their own.
   value =
@@ -113,13 +112,6 @@ class EntitySlider extends sliderBase.Slider {
     else if (axis.shown == "state") simpleMod.state()
     else if (axis.shown == "percent") itsMod.percent
     else itsMod.level
-  /// The percentage as CEL, for an expression of an author's own.
-  hidden percentExpr: String =
-    let (at = axis.attr) let (lo = axis.min.toFloat())
-      (if (at == null) "(value.state.matches('^-?[0-9]+([.][0-9]+)?$') ? optional.of(double(value.state)) : optional.none())"
-      else if (axis.element != null) "value.attr[?'\(at)'].optMap(xs, double(xs[\(axis.element)]))"
-      else "value.attr[?'\(at)']")
-        + ".optMap(v, str(math.round((double(v) - \(lo)) * 100.0 / (\(axis.max.toFloat()) - \(lo)))) + ' %').orValue('0 %')"
   dragShows = if (value is itsMod.ControlReading && !toggleOnly) value.shows else null
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false

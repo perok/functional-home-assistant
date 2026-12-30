@@ -4,7 +4,7 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 
 **The check for every step:** all suites, the HTML goldens and the pictures. Steps 2–5, 8 and 9 must leave both byte-identical. Step 6 may change signal names in the goldens of hue sliders only. Site build time is measured before and after steps 2–6.
 
-**State (2026-12-29):** 1–4 built (#965–#968), 6 built but for removing `percentExpr` (#969), 10 built, 9 done for the four core files. 5, 7 and 8 wait for an answer below.
+**State (2026-12-29):** 1–4 built (#965–#968), 6 built (#969, `no-percent-expr`), 10 built, 9 done for the four core files. 7 agreed. 5 and 8 wait for an answer below.
 
 ## 1. Bug found on the way: device classes that don't match Home Assistant
 - Ours say `co` and `co2`; HA says `carbon_monoxide` and `carbon_dioxide`. `glass_break` is missing.
@@ -30,11 +30,11 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 ## 6. Two small steps in Scala: an element of a list, and rounding
 - The hue slider then needs no CEL, and the second CEL version of level, percent and fill goes.
 - With it, a test that every compiled expression answers its declared type.
-- `percentExpr`, `valueExpr`, `minExpr` and `maxExpr` go. The one test that uses them changes to a named input.
+- `percentExpr`, `valueExpr`, `minExpr` and `maxExpr` go. The one test that used them takes the percentage as a named input.
 
 ## 7. A runtime error stays in its card (new behaviour)
 - Found with step 6: a sensor reporting `nan` stopped its page from opening. No step throws on what an entity reports now, and a CEL failure already shows its message in its card, so what is left is a bug of our own.
-- The card says it could not be shown, the log says why, and the rest of the page goes on.
+- The card says "Could not show this card", with the error under it to open; the log says it too, and the rest of the page goes on.
 - In our own tests a contained error still fails the suite, so bugs stay loud.
 
 ## 8. The typed expression tree: read through, proposed to drop
@@ -54,6 +54,4 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 
 ## Your call
 - Step 5: drop it?
-- Step 6: remove `percentExpr`, and change the one test that uses it?
-- Step 7: build it, with the text "Could not show this card"?
 - Step 8: drop it?

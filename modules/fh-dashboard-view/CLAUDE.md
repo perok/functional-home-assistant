@@ -350,7 +350,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   (`.value(…)` picks what a line reads out —
   `c.its.level` (the number it sets, with its unit)/`c.its.percent`, the two that need the card's resolved axis config, any
   other reading (`c.state`, `e.attrs.x.withUnit()`, `c.expr`), a String as the text it is, or `null` for nothing;
-  `percentExpr` exposes that for splicing; the axis' readings and call are `components/axis.pkl`'s `AxisControl` — and defaults by shape: a head with rows under it reads out nothing;
+  the axis' readings and call are `components/axis.pkl`'s `AxisControl` — and defaults by shape: a head with rows under it reads out nothing;
   a light whose only colour mode is `onoff` renders the same row as a TOGGLE — full-bleed fill in the
   accent, the track itself a button, no range input — so a group member that cannot dim still
   looks like the rows beside it),

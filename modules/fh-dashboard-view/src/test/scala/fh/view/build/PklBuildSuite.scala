@@ -2297,22 +2297,20 @@ class PklBuildSuite extends munit.FunSuite {
   }
 
   test("a slider's value takes an expression, not just the two names") {
-    // `percentExpr` and friends are the card's hidden properties, spliceable
-    // instead of re-derived.
+    // The percentage beside something else is a named input of the expression.
     val own = probeComponent(
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
-        |node = (c.entitySlider(light)) { value = c.expr("\(percentExpr) + ' · ' + value.state") }
+        |node = c.entitySlider(light)
+        |  .value(c.expr("pct + ' · ' + value.state"))
+        |  .inputs(new Mapping { ["pct"] = c.value.percent("brightness", 1, 255).of(light.entity_id) })
         |""".stripMargin
     )
     val state = rowOf(own).bound("state")
-    assert(
-      state.valueKey.contains("value.attr[?'brightness']"),
-      clue = state.valueKey
+    assertEquals(
+      state.expr.cels.map(_._1),
+      List("pct + ' · ' + value.state")
     )
-    assert(
-      state.valueKey.endsWith("""+ ' · ' + value.state"""),
-      clue = state.valueKey
-    )
+    assertEquals(state.inputs.keySet, Set("pct"))
     val other = probeComponent(
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |power: hass.GenericEntity = new { entity_id = "sensor.w"; domain = "sensor" }
