@@ -75,18 +75,6 @@ const engine = Parser.init({ locateFile: () => engineUrl })
 const pklLanguage = engine.then(() => Language.load(pklUrl))
 const parser = (language: Language) => new Parser().setLanguage(language)
 
-/** `read` of the tree of `text`, which is gone after. */
-export async function withPklTree<A>(text: string, read: (root: Node) => A): Promise<A> {
-  const pkl = parser(await pklLanguage)
-  const tree = pkl.parse(text)!
-  try {
-    return read(tree.rootNode)
-  } finally {
-    tree.delete()
-    pkl.delete()
-  }
-}
-
 /** Pkl, and the CEL in it, coloured by their grammars. */
 export async function pklHighlighting(): Promise<Extension> {
   const [pkl, cel] = await Promise.all([pklLanguage, engine.then(() => Language.load(celUrl))])
