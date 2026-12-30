@@ -87,7 +87,9 @@ private[runtime] final class Draft private (
   private def run: Stream[IO, Nothing] =
     asked.discrete
       .evalMap(ask => told(step(ask)))
-      .switchMap(_ => Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest())))
+      .switchMap(_ =>
+        Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))
+      )
       .concurrently(
         live.moves
           .debounce(Settled)
@@ -145,7 +147,9 @@ private[runtime] final class Draft private (
     (live.taken, live.serving, blocking(from.imports)).flatMapN {
       (served, serving, imports) =>
         val files = served.islands.keySet
-          .flatMap(slug => CardPlaces.fileOf(served.places, slug).map(slug -> _))
+          .flatMap(slug =>
+            CardPlaces.fileOf(served.places, slug).map(slug -> _)
+          )
           .toMap
         val own = files.values.toSet
         def reads(file: String): Boolean =
@@ -196,9 +200,12 @@ private[runtime] final class Draft private (
       mine = stale.map(_._1).toSet
       places = stale.foldLeft(served.places) { case (all, (slug, file)) =>
         CardPlaces.without(all, slug) ++
-          step.rendered(file).places.map((at, place) =>
-            CardPlaces.keyOf(slug, List(at)) -> place
-          ) + (CardPlaces.keyOf(slug, Nil) -> CardPlaces.Place(file, 1, ""))
+          step
+            .rendered(file)
+            .places
+            .map((at, place) =>
+              CardPlaces.keyOf(slug, List(at)) -> place
+            ) + (CardPlaces.keyOf(slug, Nil) -> CardPlaces.Place(file, 1, ""))
       }
       islands = now.view.filterKeys(mine).toMap
     } yield Option.unless(islands.values.exists(_.dashboard.holdsIslands))(
@@ -321,9 +328,9 @@ private[runtime] object Draft {
   ): Set[String] = {
     @annotation.tailrec
     def go(left: List[String], seen: Set[String]): Set[String] = left match {
-      case Nil                                     => seen
-      case f :: rest if seen(f) || stops(f)        => go(rest, seen)
-      case f :: rest =>
+      case Nil                              => seen
+      case f :: rest if seen(f) || stops(f) => go(rest, seen)
+      case f :: rest                        =>
         go(imports.getOrElse(f, Set.empty).toList ++ rest, seen + f)
     }
     go(List(from), Set.empty)
