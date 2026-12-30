@@ -259,4 +259,121 @@ class CardEditsSuite extends munit.FunSuite {
       assert(moved.why.exists(_.contains(why)), clue = (text, moved.why))
     }
   }
+
+  /** `‸` the card, `†` the one it is put by. */
+  private def movedTo(
+      before: String,
+      where: CardEdits.Where
+  ): Either[String, String] = {
+    val (text, item) = marked(before.replace("†", "").nn)
+    val (_, to) = marked(before.replace("‸", "").nn.replace("†", "‸").nn)
+    CardEdits.move(text, item, to, where).map { edit =>
+      val after = made(text, edit)
+      val now = edit.item.get
+      assert(itemsOf(after).contains(now), clue = (now, after))
+      assertEquals(itemsOf(after).size, itemsOf(text).size, clue = after)
+      val at = after.linesWithSeparators.take(now.line - 1).mkString.length +
+        now.column - 1
+      after.patch(at, "‸", 0)
+    }
+  }
+
+  test("a card goes after one in another list, with its comments") {
+    assertEquals(
+      movedTo(
+        """card = c.column(new {
+          |  // About a.
+          |  ‸c.row(new {
+          |    c.title("a")
+          |  }) // and more
+          |  c.row(new {
+          |    c.row(new {
+          |      †c.title("b"); // b's
+          |      c.title("c")
+          |    })
+          |  })
+          |})
+          |""".stripMargin,
+        CardEdits.Where.After
+      ),
+      Right("""card = c.column(new {
+        |  c.row(new {
+        |    c.row(new {
+        |      c.title("b"); // b's
+        |      // About a.
+        |      ‸c.row(new {
+        |        c.title("a")
+        |      }) // and more
+        |      c.title("c")
+        |    })
+        |  })
+        |})
+        |""".stripMargin)
+    )
+    List(
+      "a = new { ‸b(); d(new { †e(); f() }) }" ->
+        "a = new { d(new { e(); ‸b(); f() }) }",
+      "a = new { †b(); d(new { e(); ‸f() }) }" ->
+        "a = new { b(); ‸f(); d(new { e() }) }",
+      "a = new {\n  †b(); d()\n  ‸e() // of e\n}" ->
+        "a = new {\n  b(); ‸e() // of e\n; d()\n}"
+    ).foreach((before, after) =>
+      assertEquals(movedTo(before, CardEdits.Where.After), Right(after))
+    )
+  }
+
+  test("a card goes last inside one that holds cards") {
+    List(
+      "a = new {\n  ‸b()\n  †c.row(new {})\n}" ->
+        "a = new {\n  c.row(new {\n    ‸b()\n  })\n}",
+      "a = new {\n  ‸b()\n  †c.row(new {\n    // none yet\n  }).wide()\n}" ->
+        "a = new {\n  c.row(new {\n    // none yet\n    ‸b()\n  }).wide()\n}",
+      "a = new {\n  ‸b()\n  †(c.row) {\n    gap = 1\n    children {\n      d()\n    }\n  }\n}" ->
+        "a = new {\n  (c.row) {\n    gap = 1\n    children {\n      d()\n      ‸b()\n    }\n  }\n}",
+      "a = new { ‸b(); †((c.f(x, new Listing { d() })) { y = 1 }) }" ->
+        "a = new { ((c.f(x, new Listing { d(); ‸b() })) { y = 1 }) }",
+      // Out of the row it is in, to the end of the one round that.
+      "a = new { †r(new { r(new { ‸b(); d() }) }) }" ->
+        "a = new { r(new { r(new { d() }); ‸b() }) }"
+    ).foreach((before, after) =>
+      assertEquals(movedTo(before, CardEdits.Where.Inside), Right(after))
+    )
+  }
+
+  test("a card is not put where it cannot go, and why is said") {
+    import CardEdits.Where.*
+    List(
+      ("a = new { ‸b(new { †d() }) }", After, "itself"),
+      ("a = new { ‸b(); †d(1) }", Inside, "no cards"),
+      ("a = new { ‸b(); †d(x).options(new { 1 }) }", Inside, "no cards"),
+      ("a = new { ‸b(); †d(new { x = 1 }) }", Inside, "no cards"),
+      ("a = new { †r(new { d(); ‸b() }) }", Inside, "already"),
+      ("a = new { ‸b(); for (x in y) { †d() } }", After, "in a loop"),
+      ("a = new { †b(); for (x in y) { ‸d() } }", After, "in a loop")
+    ).foreach((text, where, why) =>
+      assert(
+        movedTo(text, where).left.exists(_.contains(why)),
+        clue = (text, movedTo(text, where))
+      )
+    )
+  }
+
+  test("every card of the library's can go anywhere another can stand") {
+    import CardEdits.Where.*
+    val gone = for {
+      text <- library
+      items = itemsOf(text)
+      (card, i) <- items.zipWithIndex
+      // A fifth of the pairs, each card and each place among them.
+      (to, j) <- items.zipWithIndex
+      if (i + j) % 5 == 0
+      where <- List(After, Inside)
+      edit <- CardEdits.move(text, card, to, where).toOption
+    } yield {
+      val after = made(text, edit)
+      assertEquals(itemsOf(after).size, items.size, clue = (card, to, after))
+      assert(itemsOf(after).contains(edit.item.get), clue = (card, to, after))
+    }
+    assert(gone.sizeIs > 100, clue = gone.size)
+  }
 }

@@ -8,7 +8,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
-import { cardPanel, type Can, type Written } from "./card"
+import { cardPanel, type Can, type Put, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
@@ -323,6 +323,11 @@ const card = cardPanel({
     const body = JSON.stringify({ text, item })
     const res = await fetch(cfg.basePath + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : null
+  },
+  async move(text, item, to, where): Promise<Put> {
+    const body = JSON.stringify({ text, item, to, where })
+    const res = await fetch(cfg.basePath + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : {}
   },
   async edit(name, text, { changes: made, item }) {
     const file = files.find((f) => f.name === name)

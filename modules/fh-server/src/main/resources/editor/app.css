@@ -40,6 +40,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-card button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 #fh-card button:disabled { opacity: .4; cursor: default }
 #fh-card-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#fh-card:not(.moving) :is(#fh-card-after, #fh-card-inside, #fh-card-stay),
+#fh-card.moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-remove, #fh-card-debug, #fh-card-line) { display: none }
 #fh-card-why { flex-basis: 100%; color: #aaa }
 #fh-card-why:empty { display: none }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
