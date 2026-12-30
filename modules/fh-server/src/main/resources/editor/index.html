@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="edit/app.css">
 </head>
 <body>
-  <div id="fh-editor">
+  <div id="fh-editor" data-shows="text">
     <aside id="fh-files">
       <div class="fh-hd">Dashboards</div>
       <ul id="fh-file-list"></ul>
@@ -26,12 +26,18 @@
     </aside>
     <main id="fh-main">
       <div id="fh-editor-host"></div>
-      <div id="fh-status"><span id="fh-status-file"></span><button id="fh-status-build" hidden></button><span id="fh-status-msg"></span><span id="fh-status-lsp"></span></div>
     </main>
     <section id="fh-preview">
       <div class="fh-hd">Preview: <select id="fh-preview-slug"></select></div>
       <iframe id="fh-preview-frame" title="dashboard preview"></iframe>
     </section>
+    <div id="fh-status"><span id="fh-status-file"></span><button id="fh-status-build" hidden></button><span id="fh-status-msg"></span><span id="fh-status-lsp"></span></div>
+    <nav id="fh-bar">
+      <button data-pane="files" aria-pressed="false">Files</button>
+      <button data-pane="text" aria-pressed="true">Text</button>
+      <button data-pane="preview" aria-pressed="false">Preview</button>
+      <button id="fh-save" title="Ctrl+S" disabled>Save</button>
+    </nav>
   </div>
   <script type="module" src="__APP_JS__"></script>
 </body>
