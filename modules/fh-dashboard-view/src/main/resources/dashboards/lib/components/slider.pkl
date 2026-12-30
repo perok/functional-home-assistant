@@ -81,10 +81,6 @@ class EntitySlider extends sliderBase.Slider {
     if (entity is hass.LightEntity)
       entity.colourModes.toList().contains("color_temp")
     else false
-  hidden fillColorExpr: String =
-    if (hue) "\(control.valueExpr).optMap(h, 'hsl(' + str(math.round(h)) + ',100%,50%)').orValue('')"
-    else if (on is hass.ColourTemp && reportsKelvin) sliderFillColourRamp(axis.min, axis.max)
-    else sliderFillColourRgb
   /// Whether the fill colour can change. Where it cannot — most lights — the
   /// base paints a constant, with no signal and no CEL behind it. A hue's is
   /// its marker, in the hue it marks.
@@ -117,14 +113,24 @@ class EntitySlider extends sliderBase.Slider {
     else if (axis.shown == "state") simpleMod.state()
     else if (axis.shown == "percent") itsMod.percent
     else itsMod.level
-  hidden percentExpr: String = control.percentExpr
+  /// The percentage as CEL, for an expression of an author's own.
+  hidden percentExpr: String =
+    let (at = axis.attr) let (lo = axis.min.toFloat())
+      (if (at == null) "(value.state.matches('^-?[0-9]+([.][0-9]+)?$') ? optional.of(double(value.state)) : optional.none())"
+      else if (axis.element != null) "value.attr[?'\(at)'].optMap(xs, double(xs[\(axis.element)]))"
+      else "value.attr[?'\(at)']")
+        + ".optMap(v, str(math.round((double(v) - \(lo)) * 100.0 / (\(axis.max.toFloat()) - \(lo)))) + ' %').orValue('0 %')"
   dragShows = if (value is itsMod.ControlReading && !toggleOnly) value.shows else null
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false
   label = slotMod.labelSlot(entity, null)
   position = control.position
   fill = if (toggleOnly) (simpleMod.enumOf("on", "0%", "100%")) { default = "100%" } else control.fill
-  fillColor = if (fillColourMoves) slotMod.celReading(fillColorExpr) else null
+  fillColor =
+    if (!fillColourMoves) null
+    else if (hue) (control.level) { steps { new simpleMod.Prefix { text = "hsl(" }; new simpleMod.Suffix { text = ",100%,50%)" } } }
+    else if (kelvinTrack) slotMod.celReading(sliderFillColourRamp(axis.min, axis.max))
+    else slotMod.celReading(sliderFillColourRgb)
   // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one
   // between states) is painted as an assumed warm white, `--fh-default-color`,
   // not the theme's accent, which read as a blue lamp.

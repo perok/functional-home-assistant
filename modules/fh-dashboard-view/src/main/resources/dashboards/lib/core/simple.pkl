@@ -130,6 +130,18 @@ class NumberStep extends Simple {
   kind: "Number" = "Number"
 }
 
+/// The number, rounded half away from zero.
+class Round extends Simple {
+  kind: "Round" = "Round"
+}
+
+/// The value at [[at]], from 0, of a list: a hue is `hs_color`'s first. A list
+/// too short for it, or no list, is no value.
+class Element extends Simple {
+  kind: "Element" = "Element"
+  at: UInt
+}
+
 class Percent extends Simple {
   kind: "Percent" = "Percent"
   min: slotMod.Operand
@@ -185,10 +197,13 @@ const function attr(attrName: String): slotMod.Reading =
   new slotMod.Reading { source { part = new Attr { name = attrName } } }
 
 /// A number kept to `[lo, hi]`: two [[CheckStep]]s, to follow a read.
-const function within(lo: Number, hi: Number): List<Step> = List(
-  new CheckStep { steps { new CompareStep { op = "gte"; to = lo } } },
-  new CheckStep { steps { new CompareStep { op = "lte"; to = hi } } }
-)
+const function within(lo: Number, hi: Number): List<Step> = elementWithin(null, lo, hi)
+
+/// [[within]] of a list's element at `i`, the list kept whole; null is the value
+/// itself.
+const function elementWithin(i: UInt?, lo: Number, hi: Number): List<Step> =
+  List(new CompareStep { op = "gte"; to = lo }, new CompareStep { op = "lte"; to = hi })
+    .map((bound) -> new CheckStep { steps { when (i != null) { new Element { at = i!! } }; bound } })
 
 /// The value kept while the CEL `test` over it holds: a [[CheckStep]].
 const function checkCel(test: String): Step =

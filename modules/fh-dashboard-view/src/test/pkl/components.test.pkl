@@ -2138,7 +2138,12 @@ facts {
     local head = c.entitySlider(lamp.colour!!).headNode
     local paint = head.slotsByName["fillColor"].value as slotMod.Reading
     paint.live
-    (paint.steps.toList().last.src).contains("'hsl(' + str(math.round(h)) + ',100%,50%)'")
+    paint.source.part == new simpleMod.Attr { name = "hs_color" }
+    paint.steps.toList() == List(
+      new simpleMod.Element { at = 0 },
+      new simpleMod.Round {},
+      new simpleMod.Prefix { text = "hsl(" },
+      new simpleMod.Suffix { text = ",100%,50%)" })
     // A drag repaints it with the same hsl, before any commit.
     head.slotsByName["hueTrack"].value == true
   }

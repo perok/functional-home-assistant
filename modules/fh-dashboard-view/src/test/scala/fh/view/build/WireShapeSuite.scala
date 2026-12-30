@@ -314,6 +314,8 @@ class WireShapeSuite extends munit.FunSuite {
     check("Suffix", Step.Suffix(lit))
     check("WithUnit", Step.WithUnit(lit))
     check("NumberStep", Step.Number)
+    check("Round", Step.Round)
+    check("Element", Step.Element(0))
     check("Percent", Step.Percent(lit, lit))
     check("Fill", Step.Fill(lit, lit))
     check("Duration", Step.Duration(1.0))
@@ -372,6 +374,8 @@ class WireShapeSuite extends munit.FunSuite {
         "Suffix",
         "WithUnit",
         "NumberStep",
+        "Round",
+        "Element",
         "Percent",
         "Fill",
         "Duration",

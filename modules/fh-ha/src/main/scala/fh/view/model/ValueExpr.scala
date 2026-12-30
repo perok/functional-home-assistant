@@ -622,8 +622,13 @@ object ValueType:
         takes(numberLike(in), "a number or text", Text)
       case m: Step.Match =>
         Right(if (Step.allBoolean(m)) Bool else Text)
-      case Step.Number =>
+      case Step.Number | Step.Round =>
         takes(numberLike(in), "a number or text", Real)
+      case _: Step.Element =>
+        in match
+          case List(of) => Right(of)
+          case Dyn      => Right(Dyn)
+          case _        => takes(false, "a list", Dyn)
       case Step.Count =>
         takes(in match { case List(_) => true; case _ => false }, "a list", Int)
       case Step.AllOf | Step.AnyOf =>
@@ -982,6 +987,14 @@ object Step:
     */
   case object Number extends Simple
 
+  /** The number, rounded half away from zero like CEL's `math.round`. */
+  case object Round extends Simple
+
+  /** The value at `at`, from 0, of a list: a hue is `hs_color`'s first. A list
+    * too short for it, or no list, is no value.
+    */
+  final case class Element(at: Int) extends Simple
+
   /** CEL:
     * `str(math.round((double(value) - min) * 100.0 / (max - min))) + ' %'`,
     * rounding half away from zero like `math.round`. Numbers or numeric
@@ -1057,9 +1070,9 @@ object Step:
       case Match(cs, o)   => Match(cs, v(o))
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
-      case s @ (_: Cel | _: First | _: Duration | _: Inside | Count | AllOf |
-          AnyOf | IndexOfTrue | Not | Number | ThemeClasses | Json | JsonText |
-          _: Chart) =>
+      case s @ (_: Cel | _: First | _: Duration | _: Inside | _: Element |
+          Count | AllOf | AnyOf | IndexOfTrue | Not | Number | Round |
+          ThemeClasses | Json | JsonText | _: Chart) =>
         s
 
   /** Its outcomes are all Booleans. */
@@ -1084,6 +1097,8 @@ object Step:
     case AnyOf        => "any-of"
     case IndexOfTrue  => "index-of-true"
     case Number       => "number"
+    case Round        => "round"
+    case _: Element   => "element"
     case _: Compare   => "compare"
     case _: Inside    => "inside"
     case Not          => "not"
@@ -1108,8 +1123,9 @@ object Step:
       case Cel(_, inputs) => inputs.values.toList.map(Input(_))
       case First(orderBy) => orderBy.map(o => PerMember(o.by))
       case Check(ss)      => ss.flatMap(parts)
-      case _: Duration | _: Inside | Count | AllOf | AnyOf | IndexOfTrue | Not |
-          Number | ThemeClasses | Json | JsonText | _: Chart =>
+      case _: Duration | _: Inside | _: Element | Count | AllOf | AnyOf |
+          IndexOfTrue | Not | Number | Round | ThemeClasses | Json | JsonText |
+          _: Chart =>
         Nil
 
   def operands(s: Step): List[Value.Operand] =
@@ -1138,6 +1154,8 @@ object Step:
       case AnyOf          => "anyOf"
       case IndexOfTrue    => "indexOfTrue"
       case Number         => "number"
+      case Round          => "round"
+      case Element(at)    => s"element:$at"
       case Compare(op, t) => s"compare:$op(${Value.key(t)})"
       case Inside(path)   => s"inside:${sized(path)}"
       case Not            => "not"

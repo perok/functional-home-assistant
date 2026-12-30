@@ -50,9 +50,13 @@ object Steps {
           case unit: String if v.nonEmpty => v + " " + unit
           case _                          => v
       case Step.Number =>
-        number(value) match
-          case Some(v) if !v.isNaN && !v.isInfinite => v
-          case _                                    => null
+        number(value).orNull
+      case Step.Round       => number(value).map(roundAway).orNull
+      case Step.Element(at) =>
+        value match
+          case xs: java.util.List[?] if at >= 0 && at < xs.size => xs.get(at)
+          case xs: List[?] => xs.lift(at).orNull
+          case _           => null
       // Operands without an `Option`: this runs per resolve of every slider
       // track, and two `Some`s and their boxes each time showed in RenderBench.
       case Step.Percent(_, _) =>
@@ -60,24 +64,28 @@ object Steps {
           case Some(v) if isNum(a) && isNum(b) =>
             val min = dbl(a)
             val max = dbl(b)
-            Cel.numToString(roundAway((v - min) * 100.0 / (max - min))) + " %"
+            val share = (v - min) * 100.0 / (max - min)
+            // An entity's own bounds may be equal.
+            if (share.isFinite) Cel.numToString(roundAway(share)) + " %"
+            else null
           case _ => null
       case Step.Fill(_, _) =>
         number(value) match
           case Some(v) if isNum(a) && isNum(b) =>
             val min = dbl(a)
             val max = dbl(b)
-            Cel.numToString(100.0 - (v - min) * 100.0 / (max - min)) + "%"
+            val rest = 100.0 - (v - min) * 100.0 / (max - min)
+            if (rest.isFinite) Cel.numToString(rest) + "%" else null
           case _ => null
       case Step.Duration(scale) =>
         number(value) match
-          case Some(v) =>
+          case Some(v) if (v * scale).isFinite =>
             val t = roundAway(v * scale).toLong
             if (t <= 0) "0s"
             else if (t >= 3600) s"${t / 3600}h ${t % 3600 / 60}m"
             else if (t >= 60) s"${t / 60}m"
             else s"${t}s"
-          case None => null
+          case _ => null
       case Step.Match(cases, _) =>
         (if (value == null) None else cases.get(text(value))) match
           case Some(Lit.Bool(flag)) => flag
@@ -204,16 +212,18 @@ object Steps {
     case Op.Gt  => l > r
     case Op.Gte => l >= r
 
-  /** As CEL's `double()` accepts; anything else is no number. */
+  /** As CEL's `double()` accepts, but for `nan` and `inf`, which a sensor may
+    * report and nothing here can round; anything else is no number.
+    */
   def number(v: Any): Option[Double] = v match
     case n: java.lang.Number => Some(n.doubleValue)
-    case s: String           => s.toDoubleOption
+    case s: String           => s.toDoubleOption.filter(_.isFinite)
     case _                   => None
 
   /** [[number]] defined, without its `Option`. */
   private def isNum(v: Any): Boolean = v match
     case _: java.lang.Number => true
-    case s: String           => s.toDoubleOption.isDefined
+    case s: String           => s.toDoubleOption.exists(_.isFinite)
     case _                   => false
 
   private def dbl(v: Any): Double = v match

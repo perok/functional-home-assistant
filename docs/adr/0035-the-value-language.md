@@ -18,7 +18,7 @@ Text, raw text, whole, real, bool, list, entity, series, JSON, and `null`, the o
 
 **Conversion is a step, except at the slot.** Where a value meets its slot, text, a number, a
 bool and `dyn` become text (ADR 0034); nowhere else does anything convert, so each step names the
-types it takes. A fetch's series becomes JSON through `json` and text through `jsonText`, or raw
+types it takes, and answers a value of the type it says (`StepsSuite` runs every chain of three). A fetch's series becomes JSON through `json` and text through `jsonText`, or raw
 text (SVG) through `chart` (ADR 0031). Each conversion is a step of one fixed type rather than one
 step with a mode, so a type never depends on an option: JSON for a raw hole will be `jsonRaw`.
 
@@ -59,7 +59,8 @@ step before it is read (a `Run` takes no value in), so a check follows cheap rea
 
 **`null` comes from two places only.** An entity read: an entity the store lacks, an attribute the
 entity does not report, a JSON `null`. And a step with no result: `First` over an empty list,
-`Number`, `Percent`, `Fill` and `Duration` over text that is not a number, a failed `Check`, CEL returning
+`Element` past the end of a list, `Number`, `Round`, `Percent`, `Fill` and `Duration` over text that is
+not a finite number (a sensor may report `nan`), a failed `Check`, CEL returning
 `null`. A `once`
 read is of *which entity this is* (a service picked by its domain), which it is whether or not
 the store holds it, so it reads the entity's identity and never gives `null`.
