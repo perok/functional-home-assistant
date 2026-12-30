@@ -8,7 +8,7 @@ import cats.effect.IO
 import io.circe.Json
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.model.{Access, CardScript, Theme}
-import fh.view.testkit.{FixtureEntries, InlinePieces, JsHost, PklFixture}
+import fh.view.testkit.{FixtureEntries, InlinePieces, JsHost}
 
 /** The shell's `fhScripts` running the library's own card scripts, as written
   * and as minified: whatever sets a page is sent, it runs one copy of each, and
@@ -21,7 +21,7 @@ class CardScriptSuite extends DumpOnTimeout {
   private val entry = FixtureEntries.lightControls
 
   private lazy val wire =
-    PklFixture.eval(entry.slug, entry.source, entry.dump).value
+    entry.built.value
 
   private def site(theme: Theme = Theme()) =
     Some(Site.Defaults(theme, Access.default))
