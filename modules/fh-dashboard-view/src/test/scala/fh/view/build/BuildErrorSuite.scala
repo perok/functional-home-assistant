@@ -44,7 +44,8 @@ class BuildErrorSuite extends munit.FunSuite {
     place.quote.map(q => q.text.slice(q.from, q.from + q.length))
 
   test("what Pkl refuses is placed where its carets stand") {
-    val places = refused("(c.column) {\n  children {\n    c.lable(\"x\")\n  }\n}").places
+    val places =
+      refused("(c.column) {\n  children {\n    c.lable(\"x\")\n  }\n}").places
     assertEquals(places.map(p => (p.file, p.line)), List("site.pkl" -> 7))
     assertEquals(places.flatMap(marked), List("c.lable(\"x\")"))
     assert(
