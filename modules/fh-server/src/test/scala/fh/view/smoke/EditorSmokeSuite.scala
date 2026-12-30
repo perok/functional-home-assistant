@@ -498,7 +498,18 @@ class EditorSmokeSuite extends SmokeSuite {
       (1 to 4).foreach(_ => page.keyboard().press("ArrowUp"))
       page.keyboard().press("End")
       page.keyboard().insertText("\n  c.title(\"zero\")")
-      tap()
+      // Tapped, and looked up, while the text is still on its way.
+      var held = Option.empty[Route]
+      page.route(
+        "**/edit/draft/*",
+        r =>
+          if (r.request().method() == "PUT") held = Some(r)
+          else r.resume()
+      )
+      val _ = page.waitForResponse("**/source", () => tap())
+      page.waitForCondition(() => held.isDefined)
+      held.foreach(_.resume())
+      page.unroute("**/edit/draft/*")
       assertThat(why).containsText("Tap the card again")
       assertThat(page.locator("#fh-card-remove")).isDisabled()
       assertThat(

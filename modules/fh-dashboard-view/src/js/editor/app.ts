@@ -290,15 +290,20 @@ listen<{ id: string } | { problem: BuildError | null }>(cfg.basePath + "edit/dra
 })
 
 let drafted: string | null = "{}"
+let sent: Promise<void> = Promise.resolve()
 /** Shows what is unsaved. Not at each letter: half of an edit does not build. */
 async function draftText() {
   if (!draft) return
   if (current && view) current.left = view.state
   const texts = JSON.stringify(Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()])))
-  if (texts === drafted) return
+  // On its way is not there yet: what asks next would be answered of the text before.
+  if (texts === drafted) return sent
   drafted = texts
-  const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
-  if (!res.ok) drafted = null
+  sent = sent.then(async () => {
+    const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
+    if (!res.ok) drafted = null
+  }).catch(() => { drafted = null })
+  return sent
 }
 
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
