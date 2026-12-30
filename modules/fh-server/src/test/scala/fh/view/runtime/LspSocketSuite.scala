@@ -1,10 +1,11 @@
 package fh.view.runtime
 
-import cats.effect.{IO, Resource}
+import cats.effect.{IO, Ref, Resource}
 import com.comcast.ip4s.port
 import com.comcast.ip4s.host
-import fh.view.runtime.http.LspBridge
+import fh.view.runtime.http.{LanguageServer, LspBridge}
 import fh.view.testkit.{DumpOnTimeout, LspClient}
+import fs2.Stream
 import org.http4s.HttpRoutes
 import org.http4s.dsl.io.*
 
@@ -84,6 +85,41 @@ class LspSocketSuite extends DumpOnTimeout {
           .timeout(30.seconds)
         _ <- IO(socket.abort())
       } yield assert(answer.contains("capabilities"), clue = answer)
+    }
+  }
+
+  /** What `server` is told to have failed with, of a client that only asks. */
+  private def failure(server: LanguageServer): IO[List[String]] =
+    for {
+      told <- Ref[IO].of(List.empty[String])
+      _ <- (Stream.emit(Initialize) ++ Stream.never[IO])
+        .through(
+          LspBridge.session(
+            server,
+            os.temp.dir(),
+            _ => IO.unit,
+            failed = m => told.update(_ :+ m)
+          )
+        )
+        .compile
+        .drain
+        .attempt
+        .timeout(30.seconds)
+      failed <- told.get
+    } yield failed
+
+  test("a language server that stops says why") {
+    failure(LanguageServer.PklLsp(os.temp("no jar"))).map { failed =>
+      assertEquals(failed.size, 1, clue = failed)
+      assert(failed.head.contains("exit code 1"), clue = failed)
+      assert(failed.head.contains("jarfile"), clue = failed)
+    }
+  }
+
+  test("a language server that does not start says why") {
+    failure(LanguageServer.Pkls(os.temp("no program"))).map { failed =>
+      assertEquals(failed.size, 1, clue = failed)
+      assert(failed.head.contains("pkls did not start"), clue = failed)
     }
   }
 }
