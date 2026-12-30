@@ -508,6 +508,8 @@ class EditorSmokeSuite extends SmokeSuite {
       )
       val _ = page.waitForResponse("**/source", () => tap())
       page.waitForCondition(() => held.isDefined)
+      // Long enough to be looked up in the text before, were it not waited for.
+      page.waitForTimeout(500)
       held.foreach(_.resume())
       page.unroute("**/edit/draft/*")
       assertThat(why).containsText("Tap the card again")
