@@ -6,13 +6,14 @@ import cats.effect.kernel.Ref
 import cats.syntax.all.*
 import fh.view.runtime.decide.Shared
 import fh.view.runtime.render.{Renderer, SiteFiles}
-import fh.view.build.{DashboardBuild, Minifier, Site}
+import fh.view.build.{CardPlaces, DashboardBuild, Minifier, Site}
 import fh.view.FHError
 import fh.view.model.{
   Access,
   Admission,
   Admits,
   Dashboard,
+  NodeId,
   PagePath,
   Permission,
   Shown,
@@ -119,7 +120,8 @@ private[runtime] class LiveSite(
     val defaults: Ref[IO, Option[Site.Defaults]],
     // Why the site on disk is not the one served ([[hold]]); `None` when it is.
     val held: SignallingRef[IO, Option[String]],
-    linked: Ref[IO, SiteFiles]
+    linked: Ref[IO, SiteFiles],
+    places: Ref[IO, CardPlaces.Places]
 ) {
 
   private def entries: IO[Map[String, Entry]] = served.get.map(_.entries)
@@ -296,6 +298,29 @@ private[runtime] class LiveSite(
       case why => Stream.emit(why)
     }.changes
 
+  /** Where the author wrote the card `id`, or else the nearest around it, of
+    * `slug`'s island or one it stands in.
+    */
+  def placeOf(slug: String, id: NodeId): IO[Option[CardPlaces.Place]] =
+    (serving, places.get).mapN((served, written) =>
+      (served.get(slug).map(slug -> _).iterator ++ served.iterator)
+        .flatMap { (name, v) =>
+          val index = v.dashboard.index
+          index
+            .ixsOf(id)
+            .iterator
+            .flatMap(ix =>
+              Iterator.unfold(Option(ix))(_.map(at => at -> index.parent(at)))
+            )
+            .flatMap(ix => written.get(placeKey(name, index.wirePath(ix))))
+        }
+        .nextOption()
+    )
+
+  /** What was pushed was written elsewhere. */
+  def forgetPlaces(slug: String): IO[Unit] =
+    places.update(_.filterNot((at, _) => at.startsWith(placeKey(slug, Nil))))
+
   /** The entity set the upstream subscription is narrowed to ([[HaFeed]]).
     * Empty means nothing is owed, not "unfiltered" (that is `None` one layer
     * up).
@@ -353,7 +378,8 @@ private[runtime] class LiveSite(
     */
   def applySite(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
-      paths: SitePaths
+      paths: SitePaths,
+      written: CardPlaces.Places
   ): IO[Option[List[Change]]] =
     entries.flatMap { current =>
       val broken = dashboards.collect { case (slug, Left(why)) =>
@@ -362,7 +388,7 @@ private[runtime] class LiveSite(
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
       else
-        held.set(None) *>
+        held.set(None) *> places.set(written) *>
           install(current, planSite(current, dashboards), paths).map(Some(_))
     }
 
@@ -588,6 +614,9 @@ private[runtime] object LiveSite {
     case Left(message) => RendererState.Failed(message)
   }
 
+  private def placeKey(slug: String, path: List[String]): String =
+    (Site.IslandsKey :: slug :: path).mkString(CardPlaces.Separator)
+
   def notServed(slug: String): FHError =
     FHError.notFound(s"no island '$slug' is being served")
 
@@ -595,7 +624,8 @@ private[runtime] object LiveSite {
       renderers: Map[String, SignallingRef[IO, RendererState]],
       content: Map[String, Either[String, Content]],
       paths: SitePaths,
-      defaults: Option[Site.Defaults]
+      defaults: Option[Site.Defaults],
+      places: CardPlaces.Places = Map.empty
   ): IO[LiveSite] =
     for {
       seeded <- renderers.toList
@@ -616,5 +646,6 @@ private[runtime] object LiveSite {
       siteDefaults <- Ref[IO].of(defaults)
       held <- SignallingRef[IO].of(Option.empty[String])
       linked <- Ref[IO].of(SiteFiles.empty)
-    } yield new LiveSite(served, siteDefaults, held, linked)
+      written <- Ref[IO].of(places)
+    } yield new LiveSite(served, siteDefaults, held, linked, written)
 }

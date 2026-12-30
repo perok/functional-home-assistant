@@ -11,6 +11,7 @@ object SourceEval {
   case class Result(
       value: Json,
       imports: Set[os.Path],
+      places: CardPlaces.Places,
       fromCache: Boolean = false
   )
 
@@ -25,7 +26,7 @@ object SourceEval {
       PklBuild.eval(dashboardsDir, entryFile)
     else Left(s"unsupported dashboard source (expected .pkl): $entryFile")
 
-  /** Evaluation erases positions, but an author's literal survives verbatim, so
+  /** The JSON has no positions, but an author's literal is in it verbatim, so
     * grep for its first line. `None` for a concatenated one. Cold path only.
     */
   def literalLocator(sources: Set[os.Path]): String => Option[String] = {

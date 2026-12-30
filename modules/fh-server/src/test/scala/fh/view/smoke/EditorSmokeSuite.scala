@@ -38,6 +38,7 @@ class EditorSmokeSuite extends SmokeSuite {
         "home",
         Entry,
         List(HouseFixture.kitchenLight),
+        bars = "header = c.title(\"Over it\")",
         pklLspJar = Some(LspClient.jar)
       )
     ) { (page, ts) =>
@@ -235,6 +236,30 @@ class EditorSmokeSuite extends SmokeSuite {
       page.keyboard().press("Escape")
       assertThat(page.locator(".cm-search")).hasCount(0)
       assertThat(page.locator(".cm-content")).containsText("light_hall")
+    }
+  }
+
+  test("a card in the preview leads to the line that makes it") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val line = page.locator(".cm-activeLine")
+
+      def goTo(text: String): Unit = {
+        preview.getByText(text).first.hover()
+        preview.getByText("go to line").click()
+      }
+
+      page.locator(".cm-content").click()
+      page.keyboard().press("Control+Home")
+      page.keyboard().insertText("// written since\n")
+      goTo("Kitchen")
+      assertThat(line)
+        .hasText("card = c.entityCard(dump.entities.light_kitchen)")
+      page.locator("#fh-status").hover()
+      assertThat(preview.getByText("go to line")).isHidden()
+      goTo("Over it")
+      assertThat(page.locator("#fh-status-file")).hasText("site.pkl")
+      assertThat(line).hasText("header = c.title(\"Over it\")")
     }
   }
 

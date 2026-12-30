@@ -16,6 +16,7 @@ import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.build.{
   AddonBootstrap,
   BundledLib,
+  CardPlaces,
   DashboardBuild,
   DumpRefresh,
   LibPackage,
@@ -396,7 +397,8 @@ object ServerApp extends IOApp {
           rendererRefs,
           prepared.content,
           prepared.paths,
-          prepared.defaults
+          prepared.defaults,
+          prepared.places
         )
         .toResource
       // Not part of the feed: the registry does not exist when it is
@@ -572,7 +574,8 @@ object ServerApp extends IOApp {
       // `None` when the entrypoint did not evaluate.
       defaults: Option[Site.Defaults],
       // Built from the last dump, not the home as it is now.
-      fromLastDump: Boolean = false
+      fromLastDump: Boolean = false,
+      places: CardPlaces.Places = Map.empty
   ) {
 
     lazy val states: Map[String, RendererState] =
@@ -625,13 +628,14 @@ object ServerApp extends IOApp {
             .surround(DashboardBuild.evalSite(dashboardsDir, log, minifier))
             .attempt
             .flatMap {
-              case Right((site, imports)) =>
+              case Right((site, evaluated)) =>
                 IO.pure(
                   Prepared(
                     site.islands.toMap,
                     site.paths,
-                    imports,
-                    Some(site.defaults)
+                    evaluated.imports,
+                    Some(site.defaults),
+                    places = evaluated.places
                   )
                 )
               case Left(err) =>
@@ -878,11 +882,15 @@ object ServerApp extends IOApp {
       .flatMap {
         case Left(err) =>
           site.hold(Site.messageOf(err)) *> logHeld(site, log)
-        case Right((decoded, imports)) =>
+        case Right((decoded, evaluated)) =>
           for {
             // Held or not: the fix may be in a file only the edit imports.
-            _ <- importsRef.set(watchedSet(dashboardsDir, imports))
-            applied <- site.applySite(decoded.islands, decoded.paths)
+            _ <- importsRef.set(watchedSet(dashboardsDir, evaluated.imports))
+            applied <- site.applySite(
+              decoded.islands,
+              decoded.paths,
+              evaluated.places
+            )
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)
             )

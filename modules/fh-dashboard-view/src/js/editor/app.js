@@ -103,7 +103,17 @@ async function openFile(f) {
 }
 
 function goTo(line) {
-  if (line) view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true })
+  if (line) view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) })
+}
+
+/** To `text` in the file `name`, or to where it was; false where it is none of the files. */
+async function goToPlace(name, line, text) {
+  const file = files.find((f) => f.name === name)
+  if (!file) return false
+  if (current?.name !== name) await openFile(file)
+  const doc = view.state.doc
+  goTo(lineOf(doc, line, text) ?? doc.line(Math.min(line, doc.lines)))
+  return true
 }
 
 // --- what is wrong with the site on disk -------------------------------------
@@ -112,12 +122,9 @@ const placesIn = (name) => build?.places.filter((p) => p.file === name) ?? []
 const showBuild = () => { if (view && current) view.dispatch(showPlaces(placesIn(current.name))) }
 
 const statusBuild = document.getElementById("fh-status-build")
-statusBuild.addEventListener("click", async () => {
+statusBuild.addEventListener("click", () => {
   const place = build.places[0]
-  const file = place && files.find((f) => f.name === place.file)
-  if (!file) return
-  if (current?.name !== file.name) await openFile(file)
-  goTo(lineOf(view.state.doc, place))
+  if (place) goToPlace(place.file, place.line, place.quote?.text)
 })
 
 watchBuild(cfg.basePath + "edit/build", (error) => {
@@ -190,10 +197,13 @@ function loadPreview() {
 }
 previewSel.addEventListener("change", loadPreview)
 
-// Focus messages from the preview overlay (source-line jump is the pkl:syntax follow-up).
-addEventListener("message", (e) => {
-  const m = e.data
-  if (m && m.type === "fh-focus") setMsg("node " + m.nodeId + " (preview " + m.slug + ")")
+// A card asked for in the preview (`overlay.js`).
+addEventListener("message", async (e) => {
+  if (e.source !== previewFrame.contentWindow || e.data?.type !== "fh-source") return
+  const { slug, nodeId } = e.data
+  const res = await fetch(cfg.basePath + "edit/node/" + slug + "/" + encodeURIComponent(nodeId) + "/source")
+  const place = res.ok ? await res.json() : null
+  if (!place || !(await goToPlace(place.file, place.line, place.text))) setMsg("no line of these files makes this card")
 })
 
 // --- file list -------------------------------------------------------------

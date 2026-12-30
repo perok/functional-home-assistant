@@ -40,9 +40,10 @@ class Message extends WidgetType {
   }
 }
 
-/** The line of `place`, the nearest that reads as it did: text above it may have been written since. */
-export function lineOf(doc: Text, { line, quote }: Place) {
-  const reads = (n: number) => n >= 1 && n <= doc.lines && (!quote || doc.line(n).text.trim() === quote.text.trim())
+/** The line that was `line`, the nearest that reads `text` as it did: more may have been written above it since. */
+export function lineOf(doc: Text, line: number, text?: string) {
+  const reads = (n: number) =>
+    n >= 1 && n <= doc.lines && (text === undefined || doc.line(n).text.trim() === text.trim())
   for (let away = 0; away < doc.lines; away++)
     for (const n of [line + away, line - away]) if (reads(n)) return doc.line(n)
   return null
@@ -53,7 +54,7 @@ const setPlaces = StateEffect.define<Place[]>()
 const marked = (doc: Text, places: Place[]): DecorationSet => {
   const ranges: Range<Decoration>[] = []
   for (const place of places) {
-    const line = lineOf(doc, place)
+    const line = lineOf(doc, place.line, place.quote?.text)
     if (!line) continue
     const indent = line.text.length - line.text.trimStart().length
     const from = line.from + indent + (place.quote?.from ?? 0)

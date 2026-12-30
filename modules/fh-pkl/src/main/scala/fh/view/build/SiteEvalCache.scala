@@ -1,6 +1,7 @@
 package fh.view.build
 
-import io.circe.{Json, parser}
+import io.circe.syntax.*
+import io.circe.{Codec, Json, parser}
 
 import java.net.URI
 import java.nio.file.Paths
@@ -8,11 +9,11 @@ import java.security.MessageDigest
 
 import scala.util.Try
 
-/** An entry's rendered JSON on disk, so a boot with nothing changed skips an
-  * evaluation that takes seconds on a Pi (issue #406). Keyed on the content of
-  * every module the static import graph reaches, with workspace files named
-  * relative to the workspace, so a dump refresh's staged copy and the reload
-  * after the swap share one entry.
+/** An entry's rendered JSON and [[CardPlaces]] on disk, so a boot with nothing
+  * changed skips an evaluation that takes seconds on a Pi (issue #406). Keyed
+  * on the content of every module the static import graph reaches, with
+  * workspace files named relative to the workspace, so a dump refresh's staged
+  * copy and the reload after the swap share one entry.
   *
   * Blind to what a module `read()`s rather than imports (an env var, a resource
   * file): the lib reads none, and a workspace that does is served the value
@@ -21,7 +22,7 @@ import scala.util.Try
 object SiteEvalCache {
 
   /** Bump when [[PklBuild.eval]] renders differently. */
-  private val Format = "2"
+  private val Format = "3"
 
   private val Kept = 4
 
@@ -54,17 +55,20 @@ object SiteEvalCache {
     )
   }
 
-  def read(dir: os.Path, key: String): Option[Json] =
+  final case class Entry(site: Json, places: CardPlaces.Places)
+      derives Codec.AsObject
+
+  def read(dir: os.Path, key: String): Option[Entry] =
     Try(os.read(dir / s"$key.json")).toOption
-      .flatMap(parser.parse(_).toOption)
+      .flatMap(parser.decode[Entry](_).toOption)
 
   /** Best effort: a cache that cannot be written costs the next boot an
     * evaluation, never this one its result.
     */
-  def write(dir: os.Path, key: String, json: Json): Unit = {
+  def write(dir: os.Path, key: String, entry: Entry): Unit = {
     val _ = Try {
       os.makeDir.all(dir)
-      val tmp = os.temp(json.noSpaces, dir = dir, deleteOnExit = false)
+      val tmp = os.temp(entry.asJson.noSpaces, dir = dir, deleteOnExit = false)
       os.move(
         tmp,
         dir / s"$key.json",

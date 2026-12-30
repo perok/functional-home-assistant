@@ -90,28 +90,38 @@ object PklBuild {
       val before = importGraph(dashboardsDir, entry, project)
       val key = before.map(SiteEvalCache.key(dashboardsDir, _))
       key.flatMap(SiteEvalCache.read(evalCache, _)) match {
-        case Some(json) =>
+        case Some(SiteEvalCache.Entry(json, places)) =>
           Right(
             SourceEval.Result(
               json,
               workspaceFiles(dashboardsDir, entry, before),
+              places,
               fromCache = true
             )
           )
         case None =>
           unpinned
           val evaluator = builder.setOutputFormat(OutputFormat.JSON).build()
-          val text =
-            try evaluator.evaluateOutputText(ModuleSource.path(entry.toNIO))
+          val source = ModuleSource.path(entry.toNIO)
+          val (text, places) =
+            try
+              (
+                evaluator.evaluateOutputText(source),
+                CardPlaces.of(evaluator, source, dashboardsDir)
+              )
             finally evaluator.close()
           parser.parse(text).left.map(_.message).map { json =>
-            key.foreach(SiteEvalCache.write(evalCache, _, json))
+            key.foreach(
+              SiteEvalCache
+                .write(evalCache, _, SiteEvalCache.Entry(json, places))
+            )
             // A package the evaluation fetched was invisible to the analysis.
             val graph =
               before.orElse(importGraph(dashboardsDir, entry, project))
             SourceEval.Result(
               json,
-              workspaceFiles(dashboardsDir, entry, graph)
+              workspaceFiles(dashboardsDir, entry, graph),
+              places
             )
           }
       }

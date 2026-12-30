@@ -291,7 +291,7 @@ object DashboardBuild {
       log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName),
       minifier: Minifier = Minifier.none,
       live: Map[String, Dashboard.Validated] = Map.empty
-  ): IO[(Site.Decoded, Set[os.Path])] =
+  ): IO[(Site.Decoded, SourceEval.Result)] =
     evalSource(dashboardsDir, Site.EntryFile).timed.flatMap { (took, r) =>
       val how = if (r.fromCache) "read from the eval cache" else "evaluated"
       log.info(
@@ -299,7 +299,7 @@ object DashboardBuild {
           s"(${r.imports.size} workspace files)"
       ) *> Site
         .decode(r.value, r.imports, log, minifier, live)
-        .map(_ -> r.imports)
+        .map(_ -> r)
     }
 
   /** Issue #406: on a Pi a boot or a reload takes seconds, and these lines say

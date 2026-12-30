@@ -177,6 +177,10 @@ brings the new one without touching your files.
   one must let the person in. The site's counts where none of them does.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
+- **`/edit` finds a card's line**: point at a card in its preview and press *go
+  to line*. A card made in a loop, a list of entities or a function of yours
+  leads to the line that has the loop, the list or the call; one the library
+  makes, such as a popup's button, to the card around it.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, `/edit` shows why
