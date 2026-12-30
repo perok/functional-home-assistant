@@ -13,24 +13,28 @@ object FrontendAssets {
 
   private val ManifestPath = "/web/manifest.json"
 
-  /** Keyed by entry name, not vite's key, which is the source path and would
-    * put the source tree's layout into Scala.
+  /** Every file built, with the entry's name where it has one: a grammar the
+    * editor fetches has none.
     */
-  private val entries: Map[String, String] = {
+  private val built: List[(Option[String], String)] = {
     val json = resourceText(ManifestPath)
     val parsed = parse(json).getOrElse(
       sys.error(s"$ManifestPath is not valid JSON")
     )
-    val built = for {
+    for {
       obj <- parsed.asObject.toList
       (_, entry) <- obj.toList
       cursor = entry.hcursor
-      name <- cursor.get[String]("name").toOption
       file <- cursor.get[String]("file").toOption
-    } yield name -> file
-    if (built.isEmpty) sys.error(s"$ManifestPath names no entries")
-    built.toMap
+    } yield cursor.get[String]("name").toOption -> file
   }
+
+  /** Keyed by entry name, not vite's key, which is the source path and would
+    * put the source tree's layout into Scala.
+    */
+  private val entries: Map[String, String] =
+    built.collect { case (Some(name), file) => name -> file }.toMap
+  if (entries.isEmpty) sys.error(s"$ManifestPath names no entries")
 
   // Relative, so it resolves against `<base href>`.
   def url(entry: String): String = entries.getOrElse(
@@ -45,7 +49,7 @@ object FrontendAssets {
   /** The route's guard: only names this build produced, so there is no path to
     * sanitise.
     */
-  def serves(file: String): Boolean = entries.values.exists(_ == s"web/$file")
+  def serves(file: String): Boolean = built.exists(_._2 == s"web/$file")
 
   private def resourceText(path: String): String =
     Option(getClass.getResourceAsStream(path))

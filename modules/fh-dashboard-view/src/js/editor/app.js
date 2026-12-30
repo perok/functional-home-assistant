@@ -5,11 +5,9 @@
 import { EditorState, Compartment } from "@codemirror/state"
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
-import {
-  StreamLanguage, LanguageSupport, syntaxHighlighting,
-  defaultHighlightStyle, indentOnInput, bracketMatching,
-} from "@codemirror/language"
+import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
+import { pklHighlighting } from "./highlight.ts"
 import { languageServer } from "./lsp.ts"
 
 const cfg = JSON.parse(document.getElementById("fh-editor-config").textContent)
@@ -22,53 +20,12 @@ const setMsg = (m) => { statusMsg.textContent = m }
 addEventListener("error", (e) => setMsg("JS error: " + (e.message || (e.error && e.error.message) || e.error)))
 addEventListener("unhandledrejection", (e) => setMsg("error: " + ((e.reason && e.reason.message) || e.reason)))
 
-// --- Pkl base highlighting: a small StreamLanguage tokenizer ---------------
-const Q3 = '"' + '"' + '"' // triple-quote, without writing it literally
-const KEYWORDS = new Set((
-  "abstract amends as class const else extends external false fixed for function " +
-  "hidden if import in is let local module new nothing null open out outer read super this throw trace " +
-  "true typealias unknown when"
-).split(" "))
-
-const pklStream = StreamLanguage.define({
-  name: "pkl",
-  startState() { return { inBlock: false } },
-  token(stream, state) {
-    if (state.inBlock) {
-      if (stream.skipTo("*/")) { stream.match("*/"); state.inBlock = false } else stream.skipToEnd()
-      return "comment"
-    }
-    if (stream.eatSpace()) return null
-    if (stream.match("//")) { stream.skipToEnd(); return "comment" }
-    if (stream.match("/*")) { state.inBlock = true; return "comment" }
-    if (stream.match(Q3)) { while (!stream.eol()) { if (stream.match(Q3)) break; stream.next() } return "string" }
-    if (stream.peek() === '"') {
-      stream.next()
-      while (!stream.eol()) { const c = stream.next(); if (c === "\\") stream.next(); else if (c === '"') break }
-      return "string"
-    }
-    if (stream.match(/^@[A-Za-z_][\w.]*/)) return "meta"
-    if (stream.match(/^0x[0-9a-fA-F_]+/) || stream.match(/^\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d+)?/)) return "number"
-    if (stream.match(/^[A-Za-z_$][\w$]*/)) {
-      const w = stream.current()
-      if (KEYWORDS.has(w)) return "keyword"
-      if (/^[A-Z]/.test(w)) return "typeName"
-      return "variableName"
-    }
-    stream.next()
-    return null
-  },
-  languageData: { commentTokens: { line: "//", block: { open: "/*", close: "*/" } } },
-})
-const pkl = () => new LanguageSupport(pklStream)
-
 // --- editor ----------------------------------------------------------------
 const host = document.getElementById("fh-editor-host")
 
 const baseExt = [
   lineNumbers(), history(), highlightActiveLine(),
-  indentOnInput(), bracketMatching(), closeBrackets(),
-  syntaxHighlighting(defaultHighlightStyle),
+  bracketMatching(), closeBrackets(),
   keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
@@ -86,11 +43,18 @@ const lspClient = cfg.lsp ? languageServer(wsUrl, (state) => { statusLsp.textCon
 if (!lspClient) statusLsp.textContent = "no Pkl help on this server"
 
 // Guarded: a broken editor must never blank the file tree / preview.
-const lspComp = new Compartment()
+const coloursComp = new Compartment()
+let colours = []
+const stateOf = (doc, help) => EditorState.create({ doc, extensions: [baseExt, coloursComp.of(colours), help] })
 let view = null
 try {
-  view = new EditorView({ parent: host, state: EditorState.create({ doc: "", extensions: [baseExt, pkl(), lspComp.of([])] }) })
+  view = new EditorView({ parent: host, state: stateOf("", []) })
 } catch (err) { setMsg("editor init failed: " + err.message); console.error(err) }
+
+pklHighlighting().then((loaded) => {
+  colours = loaded
+  view?.dispatch({ effects: coloursComp.reconfigure(colours) })
+})
 
 let current = null
 
@@ -103,8 +67,7 @@ async function openFile(f) {
   if (!view) { setMsg("editor unavailable — file loaded but not editable"); return }
   setMsg("")
   const uri = "file://" + f.path
-  const lspExt = lspClient ? lspClient.plugin(uri, "pkl") : []
-  view.setState(EditorState.create({ doc: text, extensions: [baseExt, pkl(), lspComp.of(lspExt)] }))
+  view.setState(stateOf(text, lspClient ? lspClient.plugin(uri, "pkl") : []))
   view.focus()
 }
 

@@ -115,4 +115,66 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(offered(page, "mine")).isVisible()
     }
   }
+
+  /** Each coloured run on screen, as `class text`. */
+  private def coloured(page: Page): List[String] =
+    page
+      .evaluate(
+        """() => [...document.querySelectorAll(".cm-line [class^=hl-]")]
+          |  .map(e => e.className + " " + e.textContent).join("\n")""".stripMargin
+      )
+      .toString
+      .linesIterator
+      .toList
+
+  test("Pkl is coloured, and the CEL in its strings") {
+    editing() { page =>
+      write(page, "local a = c.expr(\"size(value.state) > 3\")")
+      assertThat(page.locator(".hl-keyword").first).hasText("amends")
+      val runs = coloured(page)
+      List(
+        "hl-string \"@fh-dashboard/entry.pkl\"",
+        "hl-function entityCard",
+        "hl-function expr",
+        "hl-function size",
+        "hl-property state",
+        "hl-number 3"
+      ).foreach(run => assert(runs.contains(run), clue = (run, runs)))
+      assert(!runs.exists(_.contains("size(")), clue = runs)
+    }
+  }
+
+  // An edit is told to the grammar as a place in the text, so a wrong place
+  // shows as colours that a reload would put right.
+  test("the colours after editing are those of the file opened anew") {
+    editing() { page =>
+      ready(page)
+      assertThat(page.locator(".hl-keyword").first).hasText("amends")
+      page.locator(".cm-content").click()
+      val keys = page.keyboard()
+      List("Control+Home", "Enter", "ArrowUp").foreach(keys.press(_))
+      keys.insertText("/* one\n two */ // three")
+      List("Control+End", "Enter").foreach(keys.press(_))
+      keys.insertText(
+        "local s = \"\"\"\n  a \\(1 + 2) b\n  \"\"\"\nlocal t = 1\n"
+      )
+      // Over lines, and with the text between them gone.
+      List("ArrowUp", "ArrowUp", "Shift+ArrowUp", "Shift+ArrowUp", "Delete")
+        .foreach(keys.press(_))
+      List("Control+z", "Control+z", "Control+y").foreach(keys.press(_))
+      keys.insertText("x")
+      val edited = coloured(page)
+      val _ = page.waitForResponse(
+        "**/edit/file/home-entry.pkl",
+        () => keys.press("Control+s")
+      )
+      val _ = page.waitForResponse(
+        "**/edit/file/home-entry.pkl",
+        () => page.locator("#fh-file-list li.active").click()
+      )
+      assertThat(page.locator("#fh-status-msg")).hasText("")
+      assertEquals(coloured(page), edited)
+      assert(edited.exists(_.startsWith("hl-comment")), clue = edited)
+    }
+  }
 }
