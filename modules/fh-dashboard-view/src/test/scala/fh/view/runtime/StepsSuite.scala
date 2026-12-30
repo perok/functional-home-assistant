@@ -560,6 +560,17 @@ class StepsSuite extends munit.FunSuite {
     } assertEquals(runShape(state(step), es(v)), "", clue = (step, v))
   }
 
+  test("nor has an expression that divides its way to one") {
+    for {
+      step <- List(Step.Number, Step.Round)
+      cel <- List("double(value) / 0.0", "0.0 / 0.0")
+    } assertEquals(
+      runShape(state(Step.Cel(cel), step), es("5")),
+      "",
+      clue = (cel, step)
+    )
+  }
+
   test("a range an entity reports with no width has no value") {
     val same = es("5", "lo" -> Json.fromInt(5), "hi" -> Json.fromInt(5))
     def bound(n: String): Value.Operand = Value.Entity(None, Part.Attr(n))
