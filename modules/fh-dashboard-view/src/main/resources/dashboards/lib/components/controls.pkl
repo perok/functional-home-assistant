@@ -1,0 +1,53 @@
+/// Which of its light's main controls a slider switches between, and which it
+/// opens on. The slider makes a head of each.
+module components.controls
+
+import "../hass.pkl"
+import "axis.pkl" as axisMod
+import "base/button.pkl" as buttonMod
+import "its.pkl" as itsMod
+
+class LightControls {
+  on: axisMod.SlideAxis
+  /// What the slider holds in its `end` and `bottom`.
+  placed: List<buttonMod.Placed?>
+  /// What to open on, tried in order ([[opening]]).
+  opensOn: List<hass.Axis>
+
+  /// The ones a light given as itself has, in the order they are offered:
+  /// brightness, then each capability. A capability axis (`l.colourTemp`) is one
+  /// axis.
+  hidden available: List<itsMod.MainControl> =
+    if (on is hass.LightEntity && on.brightness != null) on.axes.map((a) -> a.name) as List<itsMod.MainControl>
+    else List()
+
+  /// The main control switch it holds, if any.
+  hidden switchSpec: itsMod.MainControlSwitch? =
+    let (ss = placed.filter((b) -> b is itsMod.MainControlSwitch))
+      if (ss.length > 1)
+        throw("c.entitySlider(\(axisMod.entityOf(on).entity_id)) has \(ss.length) main control switches in its `end` and `bottom`; one switch picks one head.")
+      else ss.firstOrNull as itsMod.MainControlSwitch?
+
+  /// The switch's controls where the light has them; none without a switch.
+  hidden offered: List<itsMod.MainControl> =
+    if (switchSpec == null) List()
+    else if (switchSpec.only == null) available
+    else switchSpec.only!!.filter((m) -> available.contains(m))
+
+  /// The tries that can win, up to the first that always does.
+  hidden openingTries: List<hass.Axis> =
+    let (tries = opensOn.filter((a) -> offered.contains(a.name)))
+      let (always = tries.findIndexOrNull((a) -> a.inUseWhen == null))
+        if (always == null) tries else tries.take(always + 1)
+
+  /// The start as CEL, the tries nested: `a ? 'colour' : (b ? … : 'brightness')`.
+  /// Null where it is the first control whatever the light does.
+  hidden opening: String? =
+    if (openingTries.every((a) -> a.inUseWhen == null)) null
+    else
+      openingTries.reverse().fold("'\(offered[0])'", (rest, a) ->
+        if (a.inUseWhen == null) "'\(a.name)'"
+        else
+          let (w = a.inUseWhen!!)
+            "(value.attr[?'\(w.attr)'].orValue('') in [\(w.values.map((v) -> "'\(v)'").join(", "))] ? '\(a.name)' : \(rest))")
+}
