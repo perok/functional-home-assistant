@@ -94,8 +94,8 @@ Three silent failures were real bugs, worth naming:
 
 ```pkl
 q.from(hass.lights(dump.areas.stue.all))
-  .where(q.eq(q.stateProp, "on"))
-  .caseOf(q.eq(q.prop("domain"), "light"), c.entitySlider)
+  .where(q.stateProp.eq("on"))
+  .caseOf(q.prop("domain").eq("light"), c.entitySlider)
   .`else`((e) -> c.entityCard(e))
   .build()
 ```

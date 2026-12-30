@@ -368,7 +368,7 @@ each one that is off:
 
 ```pkl
 q.from(dump.lights.all)
-  .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
+  .caseOf(q.stateProp.eq("on"), c.entitySlider)
   .`else`(c.entityCard)
   .build()
 ```
@@ -410,8 +410,9 @@ When a member changes, only its own card is redrawn.
 
 Any two conditions combine with `.and(…)`, `.or(…)` and `.not()`, whatever they
 are about: `c.iff(lit.any().and(door.state.eq("on")))`, or
-`.where(q.eq(q.stateProp, "on").and(q.eq(q.prop("area_id"), "stue")))`. Compare a
-number with `gt`, `gte`, `lt` and `lte`: `lit.count().gte(3)`.
+`.where(q.stateProp.eq("on").and(q.prop("area_id").eq("stue")))`. Compare a
+number with `gt`, `gte`, `lt` and `lte`: `lit.count().gte(3)`. In a set,
+`q.eq(q.stateProp, "on")` is another way to write `q.stateProp.eq("on")`.
 
 ## What every card takes
 
@@ -644,7 +645,7 @@ The target can be:
   that are on:
 
   ```pkl
-  local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+  local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.stateProp.eq("on"))
   c.button("Stue av", c.tap.lights.off(lit))
   ```
 
@@ -656,7 +657,7 @@ The target can be:
 A room's lights off, lit while any is on, else on, in the section title's `end`:
 
 ```pkl
-local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.stateProp.eq("on"))
 (c.title("Stue")) {
   end {
     c.iff(lit.any())
@@ -885,7 +886,7 @@ Each is a *variable*:
   With no `else`, a viewer for whom none holds sees nothing there.
 - **A set can follow the choice too.** A `where` or `orderBy` may read
   `view.valueIs(…)`, alone or with a condition on state:
-  `.where(q.any(List(view.valueIs("all"), q.eq(q.stateProp, "on"))))` shows
+  `.where(q.any(List(view.valueIs("all"), q.stateProp.eq("on"))))` shows
   every light to a viewer on `all` and only the lit ones to the rest, and a key
   built the same way gives each viewer their own order. Others on the page are
   not moved when one viewer changes their choice.

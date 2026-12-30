@@ -65,7 +65,7 @@ card = (c.frame) {
           // needs no `tap`: `light/toggle` is what its domain implies (issue
           // #106).
           q.from(dump.lights.all)
-            .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
+            .caseOf(q.stateProp.eq("on"), c.entitySlider)
             .`else`(c.entityCard)
             .build()
             .fullWidth()
@@ -80,8 +80,8 @@ card = (c.frame) {
           // candidates carry is an error rather than a silent live attribute.
           // The charge level is the sensor's own state, so that half stays live.
           q.from(dump.sensors.all)
-            .where(q.eq(q.optional(q.prop("device_class")), "battery"))
-            .where(q.lt(q.stateProp, 20))
+            .where(q.optional(q.prop("device_class")).eq("battery"))
+            .where(q.stateProp.lt(20))
             .render((e) -> (c.entityCard(e)) {
               label = c.expr(#"value.attr[?'friendly_name'].orValue('') + ' — ' + value.state + '%'"#)
               secondary = c.attr("device_class")

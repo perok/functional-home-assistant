@@ -313,7 +313,7 @@ abstract class Node extends LayoutNode {
   ///
   ///   ((c.button(f.floor_name, c.tap.lights.off(f))) {
   ///     inputs {
-  ///       ["lights_on"] = q.from(lights).where(q.eq(q.stateProp, "on")).count()
+  ///       ["lights_on"] = q.from(lights).where(q.stateProp.eq("on")).count()
   ///       ["lights_total"] = lights.length
   ///     }
   ///   }).secondary(c.expr(#"string(lights_on) + ' / ' + string(lights_total)"#))
@@ -327,7 +327,7 @@ abstract class Node extends LayoutNode {
   ///   c.button(f.floor_name, c.tap.lights.off(f))
   ///     .secondary(c.expr(#"string(lights_on) + ' on'"#))
   ///     .inputs(new Mapping {
-  ///       ["lights_on"] = q.from(lights).where(q.eq(q.stateProp, "on")).count()
+  ///       ["lights_on"] = q.from(lights).where(q.stateProp.eq("on")).count()
   ///     })
   function inputs(vs: Mapping<String, Input>): this =
     (this) { inputs = vs }

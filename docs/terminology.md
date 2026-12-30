@@ -83,7 +83,7 @@ evaluator runs every reading, slot and condition alike.
 `ValueExpr`). The library's are in `core/predicate.pkl` — like a **Reading** a source and its steps,
 without a reading's slot fields: `q.from(xs).where(…).any()`, `e.state.eq("on")` — and a
 reading of a bool is one too, CEL included (`c.exprOf(e, "value.state == 'on'")`). `.and`, `.or` and `.not()`
-combine any of them, a **Term** (a query's `q.eq(q.stateProp, …)`, about a candidate not yet known)
+combine any of them, a **Term** (a query's `q.stateProp.eq(…)`, about a candidate not yet known)
 included. A boolean input takes one where it takes a reading. `c.iff` also takes a node variable at a value (`v.valueIs("30d")`),
 which is a bool reading but not a condition there: it is a viewer's selection, so it is not shared
 and never flips. The library

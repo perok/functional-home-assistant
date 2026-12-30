@@ -7,7 +7,7 @@ button's `active`, a `disabled`, a `cellClassWhen` — takes a condition directl
 set a live CSS custom property from a reading. The floor button this was built for:
 
 ```pkl
-local lit = q.from(hass.lights(floor.all)).where(q.eq(q.stateProp, "on"))
+local lit = q.from(hass.lights(floor.all)).where(q.stateProp.eq("on"))
 
 c.button(floor.floor_name, c.tap.lights.off(floor))
   .secondary(c.expr(#"string(on) + ' / ' + string(total) + ' on'"#))

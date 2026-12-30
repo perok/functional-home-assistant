@@ -387,6 +387,19 @@ facts {
     sent.apply(on.or(c.variable("mode").valueIs("all"))) == sent.apply(q.any(List(on, c.variable("mode").valueIs("all"))))
   }
 
+  ["a comparison is a method on the name, or takes it"] {
+    for (k in List(q.stateProp, q.prop("area_id"), q.attr("brightness"), q.optional(q.prop("device_class")))) {
+      k.eq("x") == q.eq(k, "x")
+      k.ne("x") == q.ne(k, "x")
+      k.gt(2) == q.gt(k, 2)
+      k.gte(2) == q.gte(k, 2)
+      k.lt(2) == q.lt(k, 2)
+      k.lte(2) == q.lte(k, 2)
+    }
+    List("eq", "ne", "gt", "gte", "lt", "lte") ==
+      let (k = q.stateProp) List(k.eq(1), k.ne(1), k.gt(1), k.gte(1), k.lt(1), k.lte(1)).map((p) -> p.op)
+  }
+
   ["at least and at most, wherever more and less are"] {
     local level = stue[0].live("brightness")
     q.from(stue).count().gte(stue.length) == pred.alwaysHolds

@@ -106,7 +106,7 @@ bool-typed input is the condition decided. A CEL result that is an optional
 
 In Pkl a comparison of a state or an attribute is one class, `predicate.pkl`'s `Cmp`:
 `door.state.eq("open")`, and `c.state.eq("open")`, which is also what a set's member answers
-`q.eq(q.stateProp, "open")` with. Equal conditions are equal values, so an `and` or an `or` drops a
+`q.stateProp.eq("open")` with. Equal conditions are equal values, so an `and` or an `or` drops a
 repeat however each was written.
 
 `Compare` takes its meaning from the operand's type; only an attribute (`dyn`) waits for its

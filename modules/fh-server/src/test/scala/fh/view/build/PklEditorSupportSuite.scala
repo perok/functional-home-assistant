@@ -103,6 +103,13 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       Status.Works
     ),
     Case(
+      "what a set's property is compared with",
+      "card = q.from(dump.lights.all).where(q.stateProp.‸).render((l) -> c.entityCard(l)).build()",
+      "eq(\"on\")",
+      Ask.Completion(Set("eq", "lt", "gte")),
+      Status.Works
+    ),
+    Case(
       "a builder's doc comment on hover",
       "card = c.entityCard(light).colu‸mns(3)",
       "",

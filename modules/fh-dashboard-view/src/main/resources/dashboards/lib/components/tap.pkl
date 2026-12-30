@@ -46,7 +46,7 @@ function activate(x: hass.Activatable): core.Call =
 /// members present at the press, in one call; its `.count()` in a label reads
 /// the same members:
 ///
-///     local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+///     local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.stateProp.eq("on"))
 ///     c.button("Stue av", c.tap.call(dump.services.light.turn_off, lit))
 ///       .secondary(c.expr(#"string(lit) + ' on'"#))
 ///       .inputs(new Mapping { ["lit"] = lit.count() })
