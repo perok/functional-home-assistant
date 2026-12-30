@@ -82,6 +82,10 @@ local guards = (s) -> clausesOf.apply(s).map((cl) -> cl.`when`)
 local ids = (s) -> s.candidates.toList()
 local memberOf = (s, id) -> clausesOfMember(s.members[id])
 
+// A comparison of a set: the steps it takes, by kind, and what it compares with.
+local kindsOf = (cond) -> cond.steps.toList().map((s) -> s.kind)
+local comparesTo = (cond) -> Pair(cond.steps.toList().last.op, cond.steps.toList().last.to)
+
 facts {
   ["a live condition becomes a per-member guard"] {
     // S1. The candidates are all of them — presence is decided at runtime, not
@@ -325,27 +329,23 @@ facts {
   ["`count` compares the PRESENT members, with no quantifier"] {
     // The original ask: "if more than X elements then we show this."
     local cond = q.from(stue).where(q.eq(q.stateProp, "on")).count().gt(1)
-    cond is pred.Count
-    cond.op == "gt"
-    cond.value == 1
-    cond.candidates.toList() == List("light.taklys", "light.lampe")
+    kindsOf.apply(cond) == List("Count", "Compare")
+    comparesTo.apply(cond) == Pair("gt", 1)
+    cond.source.candidates.toList() == List("light.taklys", "light.lampe")
     // A per-candidate guard, for the same reason a member's clauses are.
-    cond.`when`["light.taklys"].part == null
+    cond.source.`when`["light.taklys"].part == null
   }
 
   ["a count is a Tally, and comparing it carries that tally unchanged"] {
     local tally = q.from(stue).where(q.eq(q.stateProp, "on")).count()
     tally is pred.Tally
     local cond = tally.gt(1)
-    cond.candidates == tally.candidates
-    cond.`when` == tally.`when`
+    cond.source == tally
   }
 
   ["`any` and `none` are comparisons on the count, not quantifiers"] {
-    q.from(stue).where(q.eq(q.stateProp, "on")).any().op == "gt"
-    q.from(stue).where(q.eq(q.stateProp, "on")).any().value == 0
-    q.from(stue).where(q.eq(q.stateProp, "on")).none().op == "eq"
-    q.from(stue).where(q.eq(q.stateProp, "on")).none().value == 0
+    comparesTo.apply(q.from(stue).where(q.eq(q.stateProp, "on")).any()) == Pair("gt", 0)
+    comparesTo.apply(q.from(stue).where(q.eq(q.stateProp, "on")).none()) == Pair("eq", 0)
   }
 
   ["a count the BUILD can settle folds to a constant"] {
@@ -391,7 +391,7 @@ facts {
     local stateAt = q.entity(stue[0])
     q.from(stue).count().gte(stue.length) == pred.alwaysHolds
     q.from(stue).count().lte(0) == pred.neverHolds
-    (q.from(stue).where(q.eq(q.stateProp, "on")).count().gte(2) as pred.Count).op == "gte"
+    comparesTo.apply(q.from(stue).where(q.eq(q.stateProp, "on")).count().gte(2)) == Pair("gte", 2)
     stateAt.gte(q.prop("brightness"), 20).op == "gte"
     stateAt.lte(q.prop("brightness"), 20).op == "lte"
     q.gte(q.attr("brightness"), 20).op == "gte"
@@ -408,7 +408,7 @@ facts {
     // `count` reads `where` only, so a set can be counted without ever being
     // given a branch. The spike needed a marker branch here; this does not.
     local cond = q.from(stue).where(q.eq(q.stateProp, "on")).count().gt(0)
-    cond.candidates.toList().length == 2
+    cond.source.candidates.toList().length == 2
   }
 
   ["a tile per room is PLAIN Pkl around a set, not a query over rooms"] {
@@ -689,10 +689,9 @@ facts {
     local branch = c.iff(q.from(stue).where(q.eq(q.stateProp, "on")).any())
       .then(c.title("some light is on"))
     local cond = chosenOf(branch).by
-    cond is pred.Count
-    cond.op == "gt"
-    cond.value == 0
-    cond.candidates.toList() == List("light.taklys", "light.lampe")
+    kindsOf.apply(cond) == List("Count", "Compare")
+    comparesTo.apply(cond) == Pair("gt", 0)
+    cond.source.candidates.toList() == List("light.taklys", "light.lampe")
   }
 
   ["the `else` is the otherwise: no condition of its own"] {
@@ -793,11 +792,13 @@ facts {
     local a: hass.SceneEntity = new { entity_id = "scene.a"; area_id = "stue" }
     local b: hass.SceneEntity = new { entity_id = "scene.b" }
     local latest = q.from(List(a, b)).orderBy(q.desc(q.stateProp)).first()
-    local lead = latest.eq(a) as pred.First
-    lead.entity == "scene.a"
-    lead.candidates.toList() == List("scene.a", "scene.b")
-    lead.orderBy.toList().single.dir == "desc"
-    lead.orderBy.toList().single.by == pred.propertyKey(null)
+    local lead = latest.eq(a)
+    kindsOf.apply(lead) == List("First", "Compare")
+    comparesTo.apply(lead) == Pair("eq", "scene.a")
+    lead.source.candidates.toList() == List("scene.a", "scene.b")
+    local ordering = lead.steps[0].orderBy.toList()
+    ordering.single.dir == "desc"
+    ordering.single.by == pred.propertyKey(null)
     latest.ne(a) is pred.PNot
   }
 
@@ -809,7 +810,7 @@ facts {
       .orderBy(q.desc(q.stateProp))
       .first()
     inStue.eq(b) == pred.neverHolds
-    (inStue.eq(a) as pred.First).candidates.toList() == List("scene.a")
+    inStue.eq(a).source.candidates.toList() == List("scene.a")
   }
 
   ["`first().eq` of an entity outside the set is refused"] {
@@ -825,7 +826,7 @@ facts {
     local latest = q.from(List(a, b)).orderBy(q.desc(q.stateProp)).first()
     local p = c.pill(c.tap.activate(a)).label("A").active(latest.eq(a))
     local lit = p.liveClasses["fh-active"] as slotMod.Reading
-    local leads = latest.eq(a) as pred.First
+    local leads = latest.eq(a)
     lit.source == leads.source && lit.steps == leads.steps
   }
 

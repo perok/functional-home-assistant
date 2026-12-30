@@ -400,18 +400,13 @@ open class EntitySet extends pred.TallyOf {
   /// One guarded rendering; the guard folds like [[where]]'s.
   function caseOf(g: Filter, r: (Member) -> nodeMod.Node): RenderedSet =
     let (l = this)
-      let (prepared = ready(l.items, g))
-        rendered(l, List(new Branch {
-          key = (e) -> decide(prepared, l.items, e)
-          render = r
-        }))
+      rendered(l, List(new Branch { key = holdsFor(l.items, g); render = r }))
 
   /// Several guarded renderings, in match order.
   function cases(m: Mapping<Filter, (Member) -> nodeMod.Node>): RenderedSet =
     let (l = this)
       rendered(l, m.toMap().entries.map((p) ->
-        let (prepared = ready(l.items, p.key))
-          new Branch { key = (e) -> decide(prepared, l.items, e); render = p.value }))
+        new Branch { key = holdsFor(l.items, p.key); render = p.value }))
 
   /// The unconditional last clause. Optional: a candidate matching no clause is
   /// not rendered, which is how "show it only while on" is written.
@@ -423,15 +418,7 @@ open class EntitySet extends pred.TallyOf {
   /// a set can be counted without a card.
   function count(): CountRef =
     let (l = this)
-      new {
-        residuals =
-          let (prepared = l.filters.map((f) -> ready(l.items, f)))
-            l.items
-              .map((e) ->
-                Pair(pred.idOf(e), pred.allOf(prepared.map((r) -> decide(r, l.items, e)))))
-              .filter((p) -> !(p.second is Boolean && p.second == false))
-        of = l.kind
-      }
+      new { residuals = presenceOf(l, l.items).filter((p) -> p.second != false); of = l.kind }
 
   /// The ids of the candidates present now, as a named input: a `list(string)`
   /// in CEL (`'light.kitchen' in lit`, `size(lit)`). Reads only `where`, as
@@ -455,13 +442,11 @@ open class EntitySet extends pred.TallyOf {
   function first(): FirstRef =
     let (l = this)
       let (ordering = foldOrder(l.items, l.specs))
-        let (prepared = l.filters.map((f) -> ready(l.items, f)))
-          new FirstRef {
-            residuals = ordering.entities.map((e) ->
-              Pair(pred.idOf(e), pred.allOf(prepared.map((r) -> decide(r, l.items, e)))))
-            terms = ordering.terms
-            of = l.kind
-          }
+        new FirstRef {
+          residuals = presenceOf(l, ordering.entities)
+          terms = ordering.terms
+          of = l.kind
+        }
 
   function fill(): pred.SetFill =
     throw("This set does not say what its members look like: end it with `.render((e) -> …)`.")
@@ -475,13 +460,18 @@ class RenderedSet extends EntitySet {
   function fill(): pred.SetFill =
     let (l = this)
       let (ordering = foldOrder(l.items, l.specs))
-        let (prepared = l.filters.map((f) -> ready(l.items, f)))
-          (buildSet(
-            ordering,
-            l.items,
-            l.branches,
-            l.cap,
-            (e) -> pred.allOf(prepared.map((r) -> decide(r, l.items, e))))) { of = l.kind }
+      let (here = holdsFor(l.items, l.filters))
+      let (shown = ordering.entities
+            .map((e) -> Pair(pred.idOf(e), clausesFor(e, here.apply(e), l.branches)))
+            .filter((p) -> !p.second.isEmpty)
+            .toMap((p) -> p.first, (p) -> pred.memberOf(p.second)))
+        new pred.SetFill {
+          candidates = shown.keys.toListing()
+          orderBy = ordering.terms.toListing()
+          limit = l.cap
+          members = shown.toMapping()
+          of = l.kind
+        }
 
   /// The layout node, for a set among other content: an element of its own
   /// (`.fh-group`, which lays its members out as the surrounding box's own
@@ -489,6 +479,17 @@ class RenderedSet extends EntitySet {
   /// placed as a node ends here.
   function build(): groupMod.Group = groupMod.group("div", "fh-group", fill())
 }
+
+/// `f` as a question asked of each candidate, its names resolved once.
+const local function holdsFor(items: List<Member>, f: Any): (Member) -> Boolean|slotMod.Expr =
+  let (prepared = ready(items, f)) (e) -> decide(prepared, items, e)
+
+/// Each of `xs` by id, with whether it is present: `false` where the build
+/// dropped it.
+const local function presenceOf(
+  l: EntitySet, xs: List<Member>
+): List<Pair<String, Boolean|slotMod.Expr>> =
+  let (here = holdsFor(l.items, l.filters)) xs.map((e) -> Pair(pred.idOf(e), here.apply(e)))
 
 const local function rendered(l: EntitySet, more: List<Branch>): RenderedSet =
   if (l is RenderedSet) (l) { branches = l.branches + more }
@@ -539,12 +540,9 @@ class CountRef extends pred.Tally {
     let (l = this)
       if (l.knownCount != null) pred.conditionOf(applyOp(cmpOp, l.knownCount!!, v))
       else
-        new pred.Count {
-          candidates = l.candidates
-          `when` = l.`when`
-          op = cmpOp
-          value = v
-          of = l.of
+        new slotMod.Expr {
+          source = l
+          steps { new simpleMod.CountStep {}; new simpleMod.CompareStep { op = cmpOp; to = v } }
         }
 }
 
@@ -561,28 +559,22 @@ class FirstRef {
   function eq(e: Member): slotMod.Expr =
     let (l = this)
       let (id = pred.idOf(e))
-      let (present = l.residuals.filter((p) -> p.second != false))
+      let (present = new CountRef { residuals = l.residuals.filter((p) -> p.second != false); of = l.of })
         if (!l.residuals.any((p) -> p.first == id))
           throw("""
             first().eq: '\(id)' is not one of the set's candidates, so
             it could never lead. Compare a member of the list given to `from`.
             """)
-        else if (!present.any((p) -> p.first == id)) pred.neverHolds
-        else if (l.terms.isEmpty && present.first.second == true)
-          pred.conditionOf(present.first.first == id)
+        else if (!present.residuals.any((p) -> p.first == id)) pred.neverHolds
+        else if (l.terms.isEmpty && present.residuals.first.second == true)
+          pred.conditionOf(present.residuals.first.first == id)
         else
-          new pred.First {
-            candidates = new Listing { for (p in present) { p.first } }
-            `when` = new Mapping {
-              for (p in present) {
-                when (p.second is slotMod.Expr) {
-                  [p.first] = p.second as slotMod.Expr
-                }
-              }
+          new slotMod.Expr {
+            source = present
+            steps {
+              new pred.FirstStep { orderBy = l.terms.toListing() }
+              new simpleMod.CompareStep { op = "eq"; to = id }
             }
-            orderBy = l.terms.toListing()
-            entity = id
-            of = l.of
           }
 
   function ne(e: Member): slotMod.Expr = eq(e).not()
@@ -652,56 +644,15 @@ const local function decide(
         else if (g.gop == "any") pred.anyOf(kids)
         else pred.notOf(kids.first)
 
-// The branches that can still win for one candidate, with their residual
-// guards. An unconditional branch ends the list: nothing after it can win.
-const local function liveBranches(
-  e: Member, branches: List<Branch>
-): List<Pair<Branch, slotMod.Expr?>> =
-  let (evaluated = branches
-        .map((b) -> Pair(b, b.key.apply(e)))
-        .filter((p) -> !(p.second is Boolean && p.second == false)))
-    let (firstUnconditional = evaluated.findIndexOrNull((p) -> p.second == true))
-      (if (firstUnconditional == null) evaluated else evaluated.take(firstUnconditional + 1))
-        .map((p) ->
-          Pair(p.first, if (p.second is slotMod.Expr) p.second as slotMod.Expr else null))
-
-// Through the fold, so a presence residual equal to the branch guard collapses.
-const local function conjoin(
-  presence: Boolean|slotMod.Expr, branch: slotMod.Expr?
-): slotMod.Expr? =
-  let (parts =
-        (if (presence is slotMod.Expr) List(presence as slotMod.Expr) else List()) +
-        (if (branch != null) List(branch) else List()))
-    if (parts.isEmpty) null else pred.allOf(parts) as slotMod.Expr
-
-// `items` is the UNSORTED list: sorting must not change whether a name is a
-// registry fact. Presence is folded into each clause's guard, so presence and
-// dispatch share one field.
-const local function buildSet(
-  ordering: Ordering,
-  items: List<Member>,
-  branches: List<Branch>,
-  cap: Int?,
-  presence: (Member) -> Boolean|slotMod.Expr
-): pred.SetFill =
-  let (kept = ordering.entities
-        .map((e) -> Pair(e, presence.apply(e)))
-        .filter((p) -> !(p.second is Boolean && p.second == false)))
-  let (dispatched = kept
-        .map((p) -> Pair(p.first, liveBranches(p.first, branches)))
-        .filter((p) -> !p.second.isEmpty))
-  let (presenceOf = kept.toMap((p) -> pred.idOf(p.first), (p) -> p.second))
-  let (rendered = dispatched.map((p) ->
-        Pair(p.first, p.second.map((b) ->
-          Pair(b.first.render.apply(p.first),
-               conjoin(presenceOf[pred.idOf(p.first)], b.second))))))
-    new pred.SetFill {
-      candidates = new Listing { for (p in dispatched) { pred.idOf(p.first) } }
-      orderBy = new Listing { for (t in ordering.terms) { t } }
-      limit = cap
-      members = new Mapping {
-        for (p in rendered) {
-          [pred.idOf(p.first)] = pred.memberOf(p.second.map((q) -> Pair(q.second, q.first)))
-        }
-      }
-    }
+// What one candidate renders, none if it is not `here`. A branch that always
+// holds ends the list: nothing after it can win. Presence is folded into each
+// guard, where one equal to the branch's own collapses.
+const local function clausesFor(
+  e: Member, here: Boolean|slotMod.Expr, branches: List<Branch>
+): List<Pair<slotMod.Expr|Boolean, nodeMod.Node>> =
+  if (here == false) List()
+  else
+    let (possible = branches.map((b) -> Pair(b.key.apply(e), b)).filter((p) -> p.first != false))
+    let (last = possible.findIndexOrNull((p) -> p.first == true))
+      (if (last == null) possible else possible.take(last + 1))
+        .map((p) -> Pair(pred.allOf(List(here, p.first)), p.second.render.apply(e)))

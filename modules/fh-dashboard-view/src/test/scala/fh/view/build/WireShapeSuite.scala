@@ -206,7 +206,7 @@ class WireShapeSuite extends munit.FunSuite {
     // What each class names is hidden; it writes `source` and `steps`, and a
     // condition has no default. Nor a `dependsOn`: a fetch it reads is an
     // input, which carries its own.
-    for (cls <- List("Cmp", "Count", "First", "PAnd", "POr", "PNot", "PConst"))
+    for (cls <- List("Cmp", "PAnd", "POr", "PNot", "PConst"))
       check(cls, Conds.always, scalaOnly = Set("default", "dependsOn"))
   }
 
