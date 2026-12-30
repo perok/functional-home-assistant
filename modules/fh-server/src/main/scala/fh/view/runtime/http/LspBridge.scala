@@ -1,7 +1,7 @@
 package fh.view.runtime.http
 
 import fh.view.telemetry.Logging
-import cats.effect.{Deferred, IO}
+import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*
 import fs2.{Chunk, Pipe, Pull, Stream}
@@ -27,6 +27,9 @@ object LspBridge {
   // reading a page sends nothing: the pongs are what it reads.
   private val Heartbeat = 20.seconds
 
+  // Lines of its stderr to tell of a server that stopped.
+  private val LastWords = 20
+
   def wsResponse(
       wsb: WebSocketBuilder2[IO],
       server: LanguageServer,
@@ -43,21 +46,42 @@ object LspBridge {
         Stream
           .fromQueueUnterminated(fromClient)
           .collect { case t: WebSocketFrame.Text => t.str }
-          .through(session(server, workspace, l => log.debug(l)))
+          .through(
+            session(
+              server,
+              workspace,
+              l => log.debug(l),
+              log.info(_),
+              log.warn(_)
+            )
+          )
           .map(WebSocketFrame.Text(_))
       wsb.withHeartbeat(heartbeat).build(send, receive)
     }
 
   /** One process for the length of the stream: the client's JSON messages in,
-    * the server's out. `PklEditorSupportSuite` drives this, not the socket.
+    * the server's out. `PklEditorSupportSuite` drives this, not the socket. The
+    * page knows only that its socket closed, so why is `failed`'s to tell.
     */
   private[view] def session(
       server: LanguageServer,
       workspace: os.Path,
-      stderr: String => IO[Unit]
+      stderr: String => IO[Unit],
+      started: String => IO[Unit] = _ => IO.unit,
+      failed: String => IO[Unit] = _ => IO.unit
   ): Pipe[IO, String, String] = fromClient =>
     for {
-      proc <- Stream.resource(server.process(workspace).spawn[IO])
+      spawned <- Stream.eval(IO.monotonic)
+      proc <- Stream.resource(
+        server
+          .process(workspace)
+          .spawn[IO]
+          .onError(e =>
+            Resource.eval(failed(s"${server.name} did not start: $e"))
+          )
+      )
+      said <- Stream.eval(Ref[IO].of(Vector.empty[String]))
+      saidAll <- Stream.eval(Deferred[IO, Unit])
       synced <- Stream.eval(Deferred[IO, Unit])
       sync = Stream.emits(server.sync.toList) ++
         Stream.exec(synced.get.whenA(server.sync.isDefined))
@@ -74,9 +98,25 @@ object LspBridge {
         .through(fs2.text.utf8.decode)
         .through(fs2.text.lines)
         .filter(_.nonEmpty)
-        .foreach(stderr)
-      message <- proc.stdout
-        .through(toFrames)
+        .foreach(l => said.update(_.takeRight(LastWords - 1) :+ l) *> stderr(l))
+        .onFinalize(saidAll.complete(()).void)
+      ended =
+        for {
+          code <- proc.exitValue
+          _ <- saidAll.get.timeoutTo(1.second, IO.unit)
+          last <- said.get
+          _ <- failed(
+            (s"${server.name} stopped with exit code $code" +: last)
+              .mkString("\n")
+          ).unlessA(code == 0)
+        } yield ()
+      answered = IO.monotonic.flatMap(now =>
+        started(s"${server.name} answered in ${(now - spawned).toMillis} ms")
+      )
+      message <- (proc.stdout.through(toFrames) ++ Stream.exec(
+        ended
+      )).zipWithIndex
+        .evalMap((m, n) => answered.whenA(n == 0).as(m))
         .evalFilterNot(m =>
           IO.pure(LanguageServer.synced(m))
             .flatTap(synced.complete(()).whenA(_))
