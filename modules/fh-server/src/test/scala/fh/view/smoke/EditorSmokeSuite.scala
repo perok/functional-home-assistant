@@ -99,6 +99,16 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("what is offered goes once the text is left") {
+    editing() { page =>
+      ready(page)
+      write(page, "local a = c.entityC")
+      assertThat(offered(page, "entityCard")).isVisible()
+      page.locator("#fh-preview-slug").focus()
+      assertThat(page.locator(".cm-tooltip-autocomplete")).hasCount(0)
+    }
+  }
+
   // pkl-lsp, which one can go back to, is a JVM, seconds in starting on a Pi.
   test("a language server that is slow to start still answers") {
     editing(Some { ws =>

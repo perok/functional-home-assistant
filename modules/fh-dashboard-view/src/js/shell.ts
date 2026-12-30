@@ -9,7 +9,7 @@
 //
 // IMPORTS NOTHING, and must not: the bundle is emitted as an `es` chunk and is
 // usable as a classic script only because rollup has no import to write into
-// it. One shared module between this and `editor/overlay.js` splits a chunk out
+// it. One shared module between this and `editor/overlay.ts` splits a chunk out
 // and breaks both. `EditorSuite` guards it; see vite.config.ts.
 
 declare global {
