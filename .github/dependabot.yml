@@ -9,9 +9,6 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
-    ignore:
-      # Pkl's, and `build.sbt` names the version Pkl asks for.
-      - dependency-name: "org.graalvm.truffle:*"
 
   - package-ecosystem: npm
     directory: /modules/fh-dashboard-view
