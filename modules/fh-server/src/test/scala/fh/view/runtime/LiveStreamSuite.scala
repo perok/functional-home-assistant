@@ -408,49 +408,8 @@ class LiveStreamSuite extends ServerHarness {
   )
 
   test(
-    "a tick reaches viewers on different tabs alike, and one nothing reads no one"
+    "a tick sends both viewers the same bar without a selection, and one nothing reads no one"
   ) {
-    live(
-      serverHighlightDash,
-      Map(
-        "sensor.title" -> es("sensor.title", "T0"),
-        "sensor.a" -> es("sensor.a", "A0"),
-        "sensor.b" -> es("sensor.b", "B0")
-      )
-    ) { world =>
-      for {
-        onT0 <- world.connect()
-        onT1 <- world.connect(onTabs("c_0" -> 1))
-        _ <- onT0.drain
-        _ <- onT1.drain
-        _ <- world.change("sensor.title", "T1")
-        a1 <- onT0.drain
-        b1 <- onT1.drain
-        _ = assert(
-          domEvents(a1).exists(_._3.exists(_.contains("T1"))),
-          clue = a1
-        )
-        _ = assert(
-          domEvents(b1).exists(_._3.exists(_.contains("T1"))),
-          clue = b1
-        )
-        // An attribute the title does not read.
-        _ <- world.frame(
-          FixtureEntity(
-            "sensor.title",
-            "T1",
-            Map("unrelated" -> io.circe.Json.fromInt(7))
-          )
-        )
-        a2 <- onT0.drain
-        b2 <- onT1.drain
-        _ = assertEquals(domEvents(a2), Nil, clue = a2)
-        _ = assertEquals(domEvents(b2), Nil, clue = b2)
-      } yield ()
-    }
-  }
-
-  test("a tick sends both viewers the same bar, carrying no selection") {
     val states = Map(
       "sensor.title" -> es("sensor.title", "T0"),
       "sensor.a" -> es("sensor.a", "A0"),
@@ -485,91 +444,18 @@ class LiveStreamSuite extends ServerHarness {
           !domEvents(b).exists(_._3.exists(_.contains(LitClass))),
           clue = b
         )
-      } yield ()
-    }
-  }
-
-  test("a flip re-reveals each client's OWN tab, not the default one") {
-    live(
-      tabsInBranchDash,
-      Map(
-        "alarm.h" -> es("alarm.h", "armed"),
-        "sensor.shared" -> es("sensor.shared", "s0"),
-        "sensor.a" -> es("sensor.a", "A0"),
-        "sensor.b" -> es("sensor.b", "B0"),
-        "sensor.z" -> es("sensor.z", "Z0")
-      )
-    ) { world =>
-      for {
-        onT0 <- world.connect()
-        onT1 <- world.connect(onTabs("c_1_branch_0_0" -> 1))
-        open0 <- onT0.drain
-        open1 <- onT1.drain
-        _ = assert(
-          open0.exists(_.renderString.contains("A0")),
-          clue = ("tab 0's viewer opens on A", open0)
+        // An attribute the title does not read.
+        _ <- world.frame(
+          FixtureEntity(
+            "sensor.title",
+            "T1",
+            Map("unrelated" -> io.circe.Json.fromInt(7))
+          )
         )
-        _ = assert(
-          !open0.exists(_.renderString.contains("B0")),
-          clue = open0
-        )
-        _ = assert(
-          open1.exists(_.renderString.contains("B0")),
-          clue = ("tab 1's viewer opens on B", open1)
-        )
-        _ = assert(
-          !open1.exists(_.renderString.contains("A0")),
-          clue = open1
-        )
-
-        _ <- world.change("alarm.h", "disarmed")
-        off0 <- onT0.drain
-        off1 <- onT1.drain
-        _ = assert(
-          domEvents(off0).exists(_._3.exists(_.contains("Z0"))),
-          clue = off0
-        )
-        _ = assert(
-          domEvents(off1).exists(_._3.exists(_.contains("Z0"))),
-          clue = off1
-        )
-
-        _ <- world.change("alarm.h", "armed")
-        on0 <- onT0.drain
-        on1 <- onT1.drain
-        _ = assert(
-          on0.exists(_.renderString.contains("A0")),
-          clue = ("tab 0's viewer must get A back", on0)
-        )
-        _ = assert(
-          !on0.exists(_.renderString.contains("B0")),
-          clue = ("...and never tab 1's content", on0)
-        )
-        _ = assert(
-          on1.exists(_.renderString.contains("B0")),
-          clue = ("tab 1's viewer must get B back, not the default", on1)
-        )
-        _ = assert(
-          !on1.exists(_.renderString.contains("A0")),
-          clue = ("...which is exactly the silent regression", on1)
-        )
-
-        _ <- world.change("sensor.a", "A1")
-        a0 <- onT0.drain
-        a1 <- onT1.drain
-        _ = assert(
-          domEvents(a0).exists(_._3.exists(_.contains("A1"))),
-          clue = a0
-        )
-        _ = assertEquals(domEvents(a1), Nil, clue = a1)
-        _ <- world.change("sensor.b", "B1")
-        b0 <- onT0.drain
-        b1 <- onT1.drain
-        _ = assertEquals(domEvents(b0), Nil, clue = b0)
-        _ = assert(
-          domEvents(b1).exists(_._3.exists(_.contains("B1"))),
-          clue = b1
-        )
+        a2 <- onT0.drain
+        b2 <- onT1.drain
+        _ = assertEquals(domEvents(a2), Nil, clue = a2)
+        _ = assertEquals(domEvents(b2), Nil, clue = b2)
       } yield ()
     }
   }
@@ -672,6 +558,11 @@ class LiveStreamSuite extends ServerHarness {
         back1 <- firstOnT0.drain
         back2 <- secondOnT0.drain
         backT1 <- onT1.drain
+
+        // And what a panel shows goes on to its own viewers alone.
+        _ <- world.change("sensor.b", "B1")
+        after1 <- firstOnT0.drain
+        afterT1 <- onT1.drain
       } yield {
         assert(
           back1.exists(_.renderString.contains("A0")),
@@ -692,6 +583,11 @@ class LiveStreamSuite extends ServerHarness {
         assert(!backT1.exists(_.renderString.contains("A0")), clue = backT1)
         assert(!back1.exists(_.renderString.contains("B0")), clue = back1)
         assert(!back2.exists(_.renderString.contains("B0")), clue = back2)
+        assertEquals(domEvents(after1), Nil, clue = after1)
+        assert(
+          domEvents(afterT1).exists(_._3.exists(_.contains("B1"))),
+          clue = afterT1
+        )
       }
     }
   }

@@ -760,8 +760,7 @@ top allocation site was the canonical input string itself.
 **Verdict.** A card's patch fragment is the smallest rendering in the system, so its canonical
 inputs are about as large as its bytes and cost more to build than the bytes cost to hash. The
 question has since gone: ADR 0012 keeps a node's byte-slot values in `holds` and compares them as
-they are, so nothing is hashed and the walk renders no second form. The property suite survives as
-`ByteValuesPropertySuite`.
+they are, so nothing is hashed and the walk renders no second form.
 
 **Worth asking again if** something must be fingerprinted whose rendering is large next to its
 inputs.

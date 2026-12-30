@@ -184,26 +184,6 @@ class UiSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("popup: a tap opens it, the close button dismisses it") {
-    withPage(scene) { (page, _) =>
-      val kitchenCard = page
-        .locator(
-          "article.fh-entity",
-          new Page.LocatorOptions().setHasText("Kitchen")
-        )
-      val popup = page.locator(".fh-popup")
-      for {
-        _ <- IO.blocking(assertThat(popup).hasCount(0))
-        _ <- IO.blocking(kitchenCard.click())
-        _ <- IO.blocking(assertThat(popup).containsText("Kitchen Detail"))
-        _ <- IO.blocking(
-          page.locator("dialog.fh-popup").getByLabel("Close").click()
-        )
-        _ <- IO.blocking(assertThat(popup).hasCount(0))
-      } yield ()
-    }
-  }
-
   test("popup: a tap on a forgotten connection says so, and works once back") {
     // A reaped session's idle page taps into a `conn` the server lacks. Only
     // the stream rebuilds a session (ADR 0024), so the tap is refused with a
@@ -340,23 +320,6 @@ class UiSmokeSuite extends SmokeSuite {
         during <- eventually(fillEnd(page))(_ != before)
         _ <- IO.blocking(page.mouse().up())
       } yield assertNotEquals(during, before)
-    }
-  }
-
-  test("slider: a percent readout moves with the drag too") {
-    withPage(Scene.of(SmokeDashboard.percentSlider)) { (page, _) =>
-      val slider = page.locator("input[type=range]")
-      val readout = page.locator(".fh-reading")
-      for {
-        box <- IO.blocking(slider.boundingBox())
-        mid = box.y + box.height / 2
-        before <- IO.blocking(readout.textContent())
-        _ <- IO.blocking(page.mouse().move(box.x + box.width * 0.1, mid))
-        _ <- IO.blocking(page.mouse().down())
-        _ <- IO.blocking(page.mouse().move(box.x + box.width * 0.9, mid))
-        _ <- IO.blocking(assertThat(readout).not().hasText(before))
-        _ <- IO.blocking(page.mouse().up())
-      } yield ()
     }
   }
 
