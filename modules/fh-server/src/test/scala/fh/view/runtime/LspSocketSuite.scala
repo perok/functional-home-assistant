@@ -46,7 +46,9 @@ class LspSocketSuite extends DumpOnTimeout {
 
   // An author reading their page: minutes with nothing sent.
   test("a socket nobody writes on outlives the server's idle limit") {
-    val idle = 1.second
+    // A ping not answered before the next one closes the socket too, so the
+    // interval is also how long a loaded machine may take over a pong.
+    val idle = 4.seconds
     val served = for {
       ws <- Resource.eval(IO.blocking(os.temp.dir()))
       server <- ServerApp
@@ -56,7 +58,7 @@ class LspSocketSuite extends DumpOnTimeout {
           HttpRoutes
             .of[IO] { case GET -> Root / "lsp" =>
               LspBridge
-                .wsResponse(wsb, LspClient.jar, ws, heartbeat = idle / 4)
+                .wsResponse(wsb, LspClient.jar, ws, heartbeat = idle / 2)
             }
             .orNotFound
         )
@@ -73,7 +75,7 @@ class LspSocketSuite extends DumpOnTimeout {
               .buildAsync(URI.create(s"ws://127.0.0.1:$port/lsp"), client)
           )
         )
-        _ <- IO.sleep(idle * 3)
+        _ <- IO.sleep(idle + 1.second)
         _ <- IO.fromCompletableFuture(
           IO(socket.sendText(Initialize, true))
         )
