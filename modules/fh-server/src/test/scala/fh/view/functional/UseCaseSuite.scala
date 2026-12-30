@@ -743,7 +743,7 @@ class UseCaseSuite extends DumpOnTimeout {
         |import "@fh-home/dump.pkl" as dump
         |// The kitchen light stays on once the sun is down.
         |local night = q.from(List(dump.entities.light_kitchen))
-        |  .where((e) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon"))
+        |  .where((e) -> dump.entities.sun_sun.state.eq("below_horizon"))
         |card = (c.column) { children {
         |  c.button("Loft av", c.tap.lights.off(dump.floors.loft).exclude(dump.areas.soverom).exclude(night))
         |} }
@@ -811,7 +811,7 @@ class UseCaseSuite extends DumpOnTimeout {
         |import "@fh-home/dump.pkl" as dump
         |// The bedroom, while the sun is down: the same set either way.
         |local bedroomAtNight = q.from(List(dump.areas.soverom))
-        |  .where((a) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon"))
+        |  .where((a) -> dump.entities.sun_sun.state.eq("below_horizon"))
         |card = (c.column) { children {
         |  c.button("Loft av", c.tap.lights.off(dump.floors.loft).exclude(bedroomAtNight))
         |  c.button("Soverom av", c.tap.lights.off(bedroomAtNight))
@@ -881,7 +881,7 @@ class UseCaseSuite extends DumpOnTimeout {
         |import "@fh-home/dump.pkl" as dump
         |card = (c.column) { children {
         |  q.from(List(dump.areas.soverom))
-        |    .where((a) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon"))
+        |    .where((a) -> dump.entities.sun_sun.state.eq("below_horizon"))
         |    .render((a) -> c.title("Room " + a.area_name))
         |    .build()
         |} }

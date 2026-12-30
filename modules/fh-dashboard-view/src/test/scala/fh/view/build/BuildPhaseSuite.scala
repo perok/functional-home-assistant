@@ -540,7 +540,7 @@ class BuildPhaseSuite extends munit.FunSuite {
 
   test("validate rejects a choice in a slot its card does not declare") {
     val library = PklFixture.snippet(
-      """card = c.iff(q.entity(dump.entities.alarm_h).stateIs("armed")).then(t.label("x"))""",
+      """card = c.iff(dump.entities.alarm_h.state.eq("armed")).then(t.label("x"))""",
       FixtureEntity("alarm.h", "armed")
     )
     // The shipped If with its card's regions dropped.

@@ -208,50 +208,6 @@ function gte(k: PropName, v: Scalar): Pending = cmp(k, "gte", v)
 function lt(k: PropName, v: Scalar): Pending = cmp(k, "lt", v)
 function lte(k: PropName, v: Scalar): Pending = cmp(k, "lte", v)
 
-// ---- naming another entity --------------------------------------------------
-
-/// A term about a DIFFERENT entity than the member, named at build time and
-/// tested live:
-///
-///     q.candidate((e) -> q.entity(motionSensorFor(e.area_id)).stateIs("on"))
-class EntityRef {
-  id: String
-  /// The dump entity the property is checked against; null for a computed id.
-  hidden source: hass.Entity?
-
-  function stateIs(s: String): pred.Cmp = cmpOn(id, source, stateProp, "eq", s)
-  function stateIsNot(s: String): pred.Cmp = cmpOn(id, source, stateProp, "ne", s)
-  function eq(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "eq", v)
-  function ne(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "ne", v)
-  function gt(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "gt", v)
-  function gte(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "gte", v)
-  function lt(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "lt", v)
-  function lte(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "lte", v)
-}
-
-/// Prefer the typed dump entity — `q.entity(dump.e_taklys)` — so a typo is a
-/// Pkl error and the property is checked against it. A String is accepted for
-/// computed ids.
-function entity(e: hass.Entity|String): EntityRef =
-  if (e is String) new { id = e; source = null }
-  else new { id = (e as hass.Entity).entity_id; source = e }
-
-// Always live: the build knows which entity, never its state. A name the given
-// entity does not carry only warns, until volatile attributes are checkable.
-const local function cmpOn(
-  who: String, src: hass.Entity?, k: PropName, cmpOp: pred.PredicateOp, v: Scalar
-): pred.Cmp =
-  let (_checked =
-        if (src != null && k.name != "state" && !src.hasProperty(k.name))
-          trace("fh: '\(k.name)' is not a property of \(who) — assuming a live attribute") != null
-        else true)
-    new {
-      entity = who
-      part = livePart(k.name)
-      op = cmpOp
-      value = v
-    }
-
 // ---- ordering ---------------------------------------------------------------
 //
 // A list of positions rather than a lambda: an ordering key is the same
@@ -504,7 +460,7 @@ const local function rendered(l: EntitySet, more: List<Branch>): RenderedSet =
 
 /// A set of entities, areas or floors, one kind per set. A set of areas or
 /// floors has no state of its own, so its terms name the entity they read
-/// (`(a) -> q.entity(e).stateIs("on")`); HA expands an area a call sends.
+/// (`(a) -> e.state.eq("on")`); HA expands an area a call sends.
 function from(xs: List<Member>): EntitySet =
   let (kinds = xs.map((x) -> pred.kindOf(x) ?? "entity").distinct)
     if (kinds.length > 1)

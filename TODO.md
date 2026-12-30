@@ -80,7 +80,7 @@
 - [x] ~~use valuevisitor to parse pkl jsonata to get correct positions for syntax error?~~
       JSONata is gone; the surviving wish is the positional-errors line above.
 - [x] ~~pkl syntax~~
-      `q.from(…)`, `q.entity(…).stateIs(…)`, `hass.lights(dump.areas.stue.all)`. The tap-carrying
+      `q.from(…)`, `door.state.eq(…)`, `hass.lights(dump.areas.stue.all)`. The tap-carrying
       button form exists too; what is still unrepresentable is covered by the compile-error test
       item above.
     - c.button(d.light_test) // with tap and verything

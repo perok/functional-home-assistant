@@ -1727,7 +1727,7 @@ class RendererSuite extends munit.FunSuite {
     */
   private def ifDashboard(withElse: Boolean = true): Dashboard =
     PklFixture.snippet(
-      s"""card = c.iff(q.entity(dump.entities.alarm_h).stateIs("armed")).then(t.state("sensor.a"))${
+      s"""card = c.iff(dump.entities.alarm_h.state.eq("armed")).then(t.state("sensor.a"))${
           if (withElse) """.`else`(t.state("sensor.b"))""" else ""
         }
          |""".stripMargin,
@@ -1840,7 +1840,7 @@ class RendererSuite extends munit.FunSuite {
     // A lone entity is a lookup, so an unrelated entity's state cannot decide
     // it.
     val oneR = TestRenderer(
-      dash("""q.entity(dump.entities.l_a).stateIs("on")""")
+      dash("""dump.entities.l_a.state.eq("on")""")
     )
     assertEquals(
       oneR.picks.decide("c", Shared.of(mixed)),

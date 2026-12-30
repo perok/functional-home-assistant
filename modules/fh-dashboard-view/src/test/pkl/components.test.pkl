@@ -188,17 +188,17 @@ facts {
 
   // The predicate vocabulary lives in `query.pkl` now: there are no free
   // constructors, so every term carries a binding by construction (a set's
-  // candidate, or the entity `q.entity` names). These pin the PROPERTY NAMES
+  // candidate, or the entity it is read from). These pin the PROPERTY NAMES
   // the runtime reads — `state`, `attr:<name>`, `domain` — which is the part
   // the two sides have to agree on.
   ["a term carries the property name the runtime reads"] {
-    local st = q.entity(kitchen).stateIs("on")
+    local st = kitchen.state.eq("on")
     st.part == null
     st.op == "eq"
     st.entity == "light.kitchen"
 
-    q.entity(kitchen).lt(q.prop("brightness"), 20).part?.name == "brightness"
-    q.entity(kitchen).lt(q.prop("brightness"), 20).op == "lt"
+    dimmer.attrs.brightness.lt(20).part?.name == "brightness"
+    dimmer.attrs.brightness.lt(20).op == "lt"
   }
 
   // `WireShapeSuite` holds each binding class to its `SignalBind` case; these
@@ -213,15 +213,15 @@ facts {
   }
 
   ["a numeric threshold stays a number, not a string"] {
-    q.entity(kitchen).lt(q.prop("brightness"), 20).value is Int
+    dimmer.attrs.brightness.lt(20).value is Int
   }
 
   ["combinators nest without rebinding `this` to the new object"] {
     // The Pkl trap this pins: a bare `this` inside a `new {}` body rebinds to
     // the object being built, so `and`/`or`/`not` must capture the receiver
     // first. Silent when broken — the term comes out referring to itself.
-    local a = q.entity(kitchen).stateIs("on")
-    local b = q.entity(kitchen).lt(q.prop("brightness"), 20)
+    local a = kitchen.state.eq("on")
+    local b = dimmer.attrs.brightness.lt(20)
     a.and(b).items.toList().length == 2
     a.and(b).items.toList()[0].part == null
     a.or(b) is pred.POr

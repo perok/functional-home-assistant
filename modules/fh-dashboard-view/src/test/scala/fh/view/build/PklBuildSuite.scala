@@ -1675,7 +1675,7 @@ class PklBuildSuite extends munit.FunSuite {
     // must learn it from there or the members are never woken.
     val set = probeSet(
       """node = q.from(hass.lights(dump.areas.stue.all) + hass.lights(dump.areas.bad.all))
-        |  .where(q.candidate((_e) -> q.entity(dump.areas.stue.sensor_motion).stateIs("on")))
+        |  .where(q.candidate((_e) -> dump.areas.stue.sensor_motion.state.eq("on")))
         |  .render((e) -> c.entityCard(e))
         |  .build()""".stripMargin
     )
@@ -1946,12 +1946,12 @@ class PklBuildSuite extends munit.FunSuite {
         |
         |local lamp: hass.LightEntity = new { entity_id = "light.kitchen" }
         |
-        |builder = c.iff(q.entity(lamp).stateIs("on"))
+        |builder = c.iff(lamp.state.eq("on"))
         |  .then(c.title("a"))
         |  .then(c.title("b"))
         |  .`else`(c.title("q"))
         |
-        |amend = (c.iff(q.entity(lamp).stateIs("on"))) {
+        |amend = (c.iff(lamp.state.eq("on"))) {
         |  `then` {
         |    c.title("a")
         |    c.title("b")
@@ -1971,7 +1971,7 @@ class PklBuildSuite extends munit.FunSuite {
     assertEquals(builder, amend, clue = (builder, amend))
   }
 
-  test("q.entity names the entity on the term, not as a property test") {
+  test("a comparison names its entity on the term, not as a property test") {
     val tmp = os.temp.dir()
     copyLib(tmp)
     os.write(
@@ -1981,7 +1981,7 @@ class PklBuildSuite extends munit.FunSuite {
         |import "@fh-dashboard/query.pkl" as q
         |import "@fh-dashboard/hass.pkl"
         |local lamp: hass.LightEntity = new { entity_id = "light.kitchen" }
-        |p = q.entity(lamp).stateIs("on")
+        |p = lamp.state.eq("on")
         |""".stripMargin
     )
     val result = evalProj(tmp, "probe.pkl")

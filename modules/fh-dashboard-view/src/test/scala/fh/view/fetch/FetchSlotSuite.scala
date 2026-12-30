@@ -335,7 +335,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       """card = (c.column) {
         |  children {
         |    (c.tabs) { id = "tabs"; tabs { ["A"] { t.hole("1h") } ["B"] { t.hole("7d") } } }
-        |    (c.iff(q.entity(dump.entities.light_a).stateIs("on"))
+        |    (c.iff(dump.entities.light_a.state.eq("on"))
         |      .then(t.hole("24h")).`else`(t.hole("30d"))) { id = "branch" }
         |  }
         |}

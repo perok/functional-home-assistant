@@ -218,7 +218,7 @@ facts {
     // The motion-gated room: the reference is build-time (derived from
     // `area_id`), the state test is live.
     local s = q.from(stue)
-      .where(q.candidate((_e) -> q.entity(motion).stateIs("on")))
+      .where(q.candidate((_e) -> motion.state.eq("on")))
       .render((e) -> c.entityCard(e))
       .fill()
     guards.apply(s).every((g) -> g.entity == "binary_sensor.stue_motion")
@@ -362,7 +362,7 @@ facts {
   ["every condition combines, whatever the build made of it"] {
     local e: hass.Entity = stue[0]
     local on = q.from(stue).where(q.eq(q.stateProp, "on"))
-    local stateOn = q.entity(e).stateIs("on")
+    local stateOn = e.state.eq("on")
     // What a home has decides which of these the build settles, never whether
     // the next one can follow.
     q.from(List()).any().and(stateOn) == pred.neverHolds
@@ -388,12 +388,12 @@ facts {
   }
 
   ["at least and at most, wherever more and less are"] {
-    local stateAt = q.entity(stue[0])
+    local level = stue[0].live("brightness")
     q.from(stue).count().gte(stue.length) == pred.alwaysHolds
     q.from(stue).count().lte(0) == pred.neverHolds
     comparesTo.apply(q.from(stue).where(q.eq(q.stateProp, "on")).count().gte(2)) == Pair("gte", 2)
-    stateAt.gte(q.prop("brightness"), 20).op == "gte"
-    stateAt.lte(q.prop("brightness"), 20).op == "lte"
+    level.gte(20).op == "gte"
+    level.lte(20).op == "lte"
     q.gte(q.attr("brightness"), 20).op == "gte"
     q.lte(q.attr("brightness"), 20).op == "lte"
   }
@@ -506,8 +506,8 @@ facts {
     ids.apply(s) == List("light.taklys", "light.lampe")
   }
 
-  ["S14 `q.entity(x).stateIs(...)` is the one-entity shorthand"] {
-    local t = q.entity(motion).stateIs("on")
+  ["S14 a named entity's state is one comparison"] {
+    local t = motion.state.eq("on")
     t.entity == "binary_sensor.stue_motion"
     t.part == null
     t.op == "eq"
@@ -679,7 +679,7 @@ facts {
   // it reads. These pin the three ways it can.
 
   ["an `If` over one entity names it, so the runtime looks it up"] {
-    local branch = c.iff(q.entity(taklys).stateIs("on")).then(c.title("on"))
+    local branch = c.iff(taklys.state.eq("on")).then(c.title("on"))
     local cond = chosenOf(branch).by
     cond.part == null
     cond.entity == "light.taklys"
@@ -695,7 +695,7 @@ facts {
   }
 
   ["the `else` is the otherwise: no condition of its own"] {
-    local branch = c.iff(q.entity(taklys).stateIs("on"))
+    local branch = c.iff(taklys.state.eq("on"))
       .then(c.title("on"))
       .`else`(c.title("off"))
     // It holds where no case does, so only the `then`'s condition is read.
@@ -832,10 +832,15 @@ facts {
 
   ["a comparison is one condition however it is written"] {
     local a: hass.LightEntity = new { entity_id = "light.a" }
-    a.state.eq("on") == q.entity(a).eq(q.stateProp, "on")
-    a.state.gt(0) == q.entity(a).gt(q.stateProp, 0)
-    a.live("brightness").lt(20) == q.entity(a).lt(q.prop("brightness"), 20)
-    a.state.eq("on").and(q.entity(a).eq(q.stateProp, "on")) == a.state.eq("on")
+    // What a member answers a set's term with: a condition on its own card's entity.
+    local ofMember = (term) -> guards.apply(q.from(List(a)).where(term).render((e) -> c.entityCard(e)).fill()).single
+    c.state.eq("on") == ofMember.apply(q.eq(q.stateProp, "on"))
+    c.state.gt(0) == ofMember.apply(q.gt(q.stateProp, 0))
+    c.attr("brightness").lt(20) == ofMember.apply(q.lt(q.attr("brightness"), 20))
+    c.state.eq("on").and(ofMember.apply(q.eq(q.stateProp, "on"))) == c.state.eq("on")
+    // And of an entity by name.
+    a.live("brightness").lt(20) == c.attr("brightness").of(a.entity_id).lt(20)
+    a.state.eq("on").and(c.state.of(a.entity_id).eq("on")) == a.state.eq("on")
   }
 
   ["a condition refuses a slot's fields rather than ignoring them"] {

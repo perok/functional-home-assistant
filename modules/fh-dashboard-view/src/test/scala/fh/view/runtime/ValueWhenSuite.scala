@@ -22,11 +22,10 @@ class ValueWhenSuite extends munit.FunSuite {
     "value-when",
     s"""amends "@fh-dashboard/entry.pkl"
        |import "@fh-dashboard/components.pkl" as c
-       |import "@fh-dashboard/query.pkl" as q
        |import "@fh-home/dump.pkl" as dump
        |local b = dump.entities.${battery("1").dumpKey}
        |card = c.entityCard(b).value(c.value.valueWhen(new {
-       |  [q.entity(dump.entities.${door.dumpKey}).stateIs("on")] = "door"
+       |  [dump.entities.${door.dumpKey}.state.eq("on")] = "door"
        |  [b.state.isIn(List("charging", "full"))] = "charging"
        |  [c.state.gte(90)] = "full"
        |  [c.state.lt(20).and(b.live("low_at").eq(20))] = "low"

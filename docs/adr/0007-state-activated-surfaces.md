@@ -77,7 +77,7 @@ card's whole template. The condition comes from `query.pkl`, which is what makes
 entities:
 
 ```pkl
-c.iff(q.entity(dump.e_alarm).stateIs("armed_away"))          // one entity
+c.iff(dump.e_alarm.state.eq("armed_away"))                    // one entity
   .then(c.title("⚠ Alarm armed"))
   .`else`(c.title("All quiet"))
 

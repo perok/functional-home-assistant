@@ -53,8 +53,7 @@ class Variable {
   /// may mix it with conditions over state, one `elif` each; a set's `where` may
   /// combine it with one inside `q.any`/`q.all` (`q.any(List(window.valueIs("30d"),
   /// q.eq(q.stateProp, "on")))`), and `orderBy` takes it as a key. Either is then
-  /// decided per viewer. Named beside `q`'s `stateIs`, since `is` is a Pkl
-  /// keyword.
+  /// decided per viewer. `is` is a Pkl keyword.
   function valueIs(at: Value): ValueIs = let (self = this) new ValueIs { variable = self; value = at }
 
   /// Its declaration, at `value` until a viewer chooses: an entry in the

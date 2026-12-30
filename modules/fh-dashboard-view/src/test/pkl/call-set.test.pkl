@@ -23,7 +23,7 @@ local sun: hass.GenericEntity = new { entity_id = "sun.sun"; domain = "sun" }
 local lit = q.from(List(taklys, lampe)).where(q.eq(q.stateProp, "on"))
 // The lamp stays on while the sun is down.
 local litByDay = lit.where((e) ->
-  if (e == lampe) q.not(q.entity(sun).stateIs("below_horizon")) else true)
+  if (e == lampe) q.not(sun.state.eq("below_horizon")) else true)
 
 // The tally a set call targets, as the wire writes it.
 local function setOf(n: nodeMod.Node): Mapping =
@@ -115,5 +115,5 @@ local class Room extends hass.Area
 local class Level extends hass.Floor
 local soverom: Room = new { area_id = "soverom"; area_name = "Soverom" }
 local etasje: Level = new { floor_id = "loft"; floor_name = "Loft" }
-local night = (a) -> q.entity(sun).stateIs("below_horizon")
+local night = (a) -> sun.state.eq("below_horizon")
 local soveromWhileNight = q.from(List(soverom)).where(night)

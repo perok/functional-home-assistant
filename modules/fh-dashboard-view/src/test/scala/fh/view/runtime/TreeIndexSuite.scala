@@ -28,7 +28,7 @@ class TreeIndexSuite extends munit.FunSuite {
       |    .render((e) -> (c.column) { children {
       |      q.from(List(dump.entities.light_kitchen, dump.entities.light_living_room))
       |        .where(q.eq(q.stateProp, "on")).render((f) -> t.dot(f.entity_id)).build()
-      |      c.iff(q.entity(dump.entities.light_kitchen).stateIs("on")).then(t.label("on"))
+      |      c.iff(dump.entities.light_kitchen.state.eq("on")).then(t.label("on"))
       |    } })
       |    .build()
       |} }

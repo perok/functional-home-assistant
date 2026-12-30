@@ -95,7 +95,7 @@ class FetchDriftSuite extends munit.FunSuite {
         |    t.dot("light.a")
         |    t.hole("main")
         |    (c.tabs) { id = "tabs"; tabs { ["A"] { t.hole("tab0") } ["B"] { t.hole("tab1") } } }
-        |    (c.iff(q.entity(dump.entities.light_a).stateIs("on"))
+        |    (c.iff(dump.entities.light_a.state.eq("on"))
         |      .then((c.column) {
         |        children {
         |          t.dot("light.a")
