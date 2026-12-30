@@ -269,7 +269,7 @@ class EditorSuite extends munit.FunSuite {
           .run(
             Request[IO](
               Method.PUT,
-              Uri(path = Uri.Path.unsafeFromString("/edit/file/") / name)
+              Uri(path = path"/edit/file/" / name)
             ).withEntity("// mine")
           )
           .unsafeRunSync()
