@@ -269,6 +269,9 @@ private[runtime] class LiveSite(
   /** The renderers serving, at each change: of the slug set, or of one slug's.
     */
   def renderers: Stream[IO, List[Renderer]] =
+    states.map(_.flatMap(_.rendererOf))
+
+  private def states: Stream[IO, List[RendererState]] =
     changes.switchMap { slugs =>
       NonEmptyList.fromList(slugs.values.toList) match {
         case None       => Stream.emit(Nil)
@@ -276,9 +279,22 @@ private[runtime] class LiveSite(
           live
             .traverse[[A] =>> Signal[IO, A], RendererState](_.renderer)
             .discrete
-            .map(_.toList.flatMap(_.rendererOf))
+            .map(_.toList)
       }
     }
+
+  /** Why the site on disk is not what is served whole: the edit [[held]], or
+    * what a boot had no version of to serve instead.
+    */
+  def problem: Stream[IO, Option[String]] =
+    held.discrete.switchMap {
+      case None =>
+        states.map(
+          _.collect { case RendererState.Failed(why) => why }.distinct
+            .reduceOption(_ + "\n" + _)
+        )
+      case why => Stream.emit(why)
+    }.changes
 
   /** The entity set the upstream subscription is narrowed to ([[HaFeed]]).
     * Empty means nothing is owed, not "unfiltered" (that is `None` one layer

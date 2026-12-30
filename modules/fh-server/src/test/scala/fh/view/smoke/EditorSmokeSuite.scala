@@ -8,6 +8,8 @@ import fh.view.auth.AuthSessions
 import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, LspClient}
 
+import scala.jdk.CollectionConverters.*
+
 /** `/edit` as an author has it: the page's own client, its socket and the
   * pkl-lsp the image ships. What pkl-lsp knows of the library is
   * `PklEditorSupportSuite`'s; here, that its answers reach the page.
@@ -26,6 +28,11 @@ class EditorSmokeSuite extends SmokeSuite {
   private def editing(
       route: Option[WebSocketRoute => Unit] = None
   )(f: Page => Unit): IO[Unit] =
+    editingOn(route)((page, _) => f(page))
+
+  private def editingOn(
+      route: Option[WebSocketRoute => Unit] = None
+  )(f: (Page, TestServer) => Unit): IO[Unit] =
     withPageOn(
       TestServer.servedWorkspace(
         "home",
@@ -47,7 +54,7 @@ class EditorSmokeSuite extends SmokeSuite {
         route.foreach(r => page.routeWebSocket("**/lsp/pkl", ws => r(ws)))
         page.navigate(s"$origin/edit?file=home-entry.pkl")
         assertThat(page.locator(".cm-content")).containsText("light_kitchen")
-        f(page)
+        f(page, ts)
       }
     }
 
@@ -207,6 +214,16 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a long file scrolls in the editor, not the page") {
+    editing() { page =>
+      page.locator(".cm-content").click()
+      page.keyboard().press("Control+End")
+      page.keyboard().insertText("// more\n" * 200)
+      assertThat(page.locator("#fh-status")).isInViewport()
+      assertThat(page.locator(".cm-activeLine")).isInViewport()
+    }
+  }
+
   test("a word is found, and replaced, from the keyboard") {
     editing() { page =>
       page.locator(".cm-content").click()
@@ -218,6 +235,60 @@ class EditorSmokeSuite extends SmokeSuite {
       page.keyboard().press("Escape")
       assertThat(page.locator(".cm-search")).hasCount(0)
       assertThat(page.locator(".cm-content")).containsText("light_hall")
+    }
+  }
+
+  test("why the site does not compile stands under the line, until it does") {
+    editingOn() { (page, ts) =>
+      val message = page.locator(".fh-build-message")
+      val status = page.locator("#fh-status-build")
+
+      /** Ctrl+S, and the server told of the file as its watcher would be. */
+      def save(): Unit = {
+        val _ = page.waitForResponse(
+          "**/edit/file/home-entry.pkl",
+          () => page.keyboard().press("Control+s")
+        )
+        val file = os.Path(
+          page
+            .evaluate(
+              """() => fetch("edit/files").then(r => r.json())
+                |  .then(fs => fs.find(f => f.name == "home-entry.pkl").path)""".stripMargin
+            )
+            .toString
+        )
+        ts.edit(file, os.read(file)).unsafeRunSync()
+      }
+
+      assertThat(status).isHidden()
+      page.locator(".cm-content").click()
+      page.keyboard().press("Control+End")
+      page.keyboard().insertText("title = c.nope(1)\n")
+      save()
+      assertThat(message).containsText("Cannot find method `nope`")
+      // A run to each colour.
+      assertEquals(
+        page.locator(".fh-build-at").allTextContents().asScala.mkString,
+        "c.nope(1)"
+      )
+      assertThat(status).hasText("The site does not compile: home-entry.pkl:6")
+
+      // From another file, its line is a click away.
+      page.locator("#fh-file-list li[data-name='site.pkl']").click()
+      assertThat(message).hasCount(0)
+      status.click()
+      assertThat(message).hasCount(1)
+      assertThat(page.locator(".cm-activeLine")).hasText("title = c.nope(1)")
+
+      page.keyboard().press("Control+Home")
+      page.keyboard().insertText("// above\n")
+      assertThat(message).hasCount(1)
+      page.keyboard().press("Control+End")
+      page.keyboard().press("Shift+ArrowUp")
+      page.keyboard().press("Delete")
+      save()
+      assertThat(status).isHidden()
+      assertThat(message).hasCount(0)
     }
   }
 }

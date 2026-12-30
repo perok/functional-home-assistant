@@ -880,6 +880,22 @@ and 125 ms the second, 2.3 and 11.6 ms after 60 rounds.
 **Verdict: no.** 98 % of the first decode is the cold JVM, which another library would pay too, and
 it happens beside an evaluation of several seconds. The per-frame paths are a separate entry above.
 
+## A language server for CEL
+
+2026-12-30. **Not worth doing.**
+
+**Question.** `/edit` colours the CEL in a Pkl string. Would a CEL language server complete in it too?
+
+**How.** Read the packages and their repositories; nothing was built. The one that runs in a browser is
+`codemirror-cel` 0.1.1, a fork of `celsp` (Rust) as WASM in a worker.
+
+**Verdict.** It takes a whole document per expression and variables of primitive, list or map types, so
+it would know nothing of `value.state`, an entity's attributes or our own functions, which is what an
+author would want completed; the string inside Pkl would be ours to map both ways. It is ~720 kB, has
+had two releases, both in March 2026, and nobody else uses it.
+
+**Reopen if** it takes typed declarations as cel-java does, or one is made by the CEL project itself.
+
 ## A class archive kept across restarts (AppCDS)
 
 **Question (2026-12-23).** Class metadata is the largest part of the add-on outside the heap (144 MB

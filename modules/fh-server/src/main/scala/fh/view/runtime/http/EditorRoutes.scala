@@ -2,9 +2,11 @@ package fh.view.runtime.http
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{PklBuild, Site}
-import fh.view.model.PagePath
+import fh.view.build.{BuildError, PklBuild, Site}
+import fh.view.model.{Access, PagePath}
+import fs2.Stream
 import io.circe.Json
+import io.circe.syntax.*
 import org.http4s.*
 import org.http4s.dsl.io.*
 import org.http4s.headers.`Content-Type`
@@ -23,7 +25,8 @@ final class EditorRoutes(
     pklLspJar: Option[os.Path],
     // Per request: both change while the entrypoint is edited.
     defaultPath: IO[PagePath],
-    paths: IO[List[PagePath]]
+    paths: IO[List[PagePath]],
+    problem: Stream[IO, Option[String]]
 ) {
 
   /** Admin over the whole group, so a route added later inherits it (ADR 0023).
@@ -59,6 +62,8 @@ final class EditorRoutes(
             )
         )
 
+      case req @ GET -> Root / "edit" / "build" => Ok(buildErrors(req))
+
       case req @ GET -> "edit" /: "file" /: rest =>
         (resolveEditable(rest) match {
           case None => NotFound()
@@ -91,6 +96,26 @@ final class EditorRoutes(
             ServiceUnavailable("""{"error":"pkl-lsp jar not available"}""")
         })
     }
+
+  /** A [[BuildError]], or null, now and at each change, for as long as who
+    * asked may see it: it quotes the source.
+    */
+  private def buildErrors(req: Request[IO]): Stream[IO, ServerSentEvent] =
+    problem
+      .evalMap(why =>
+        gate.of(req).map(Access.Admin.permits).map(Option.when(_)(why))
+      )
+      .unNoneTerminate
+      .map(why =>
+        ServerSentEvent(
+          Some(why.map(BuildError.of(_, dashboardsDir)).asJson.noSpaces)
+        )
+      )
+      .mergeHaltL(
+        Stream
+          .awakeEvery[IO](Server.KeepAliveInterval)
+          .as(ServerSentEvent(comment = Some("keepalive")))
+      )
 
   // The JavaScript is content-hashed and served from `/web`.
   private val staticAssets = Set("app.css", "overlay.css")
