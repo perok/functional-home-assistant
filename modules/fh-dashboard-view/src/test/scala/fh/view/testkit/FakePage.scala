@@ -2,8 +2,8 @@ package fh.view.testkit
 
 import cats.effect.{IO, Resource}
 import fh.view.runtime.render.SseFrame
-import io.circe.{Json, JsonObject}
-import org.graalvm.polyglot.{Context, Engine, HostAccess, Source, Value}
+import io.circe.{Decoder, Json, JsonObject}
+import io.circe.syntax.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{DataNode, Document, Element, Node, TextNode}
 
@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
 /** A page for the model-based oracle, run by the page's own shell and the
-  * vendored Datastar on a linkedom document in a GraalJS context
+  * vendored Datastar on a linkedom document in a [[JsHost]] context
   * (`src/test/js/oracle`): the page GET loaded, then every frame the stream
   * sent applied in order, each handler, seed, binding and URL mirror doing what
   * it does in a browser.
@@ -25,20 +25,15 @@ import scala.util.control.NonFatal
   * [[view]] is what the oracle compares: the page card's root as the page shows
   * it, in canonical form.
   */
-final class FakePage private (context: Context, page: Value)
-    extends AutoCloseable {
+final class FakePage private (context: JsHost#Context) extends AutoCloseable {
 
-  private def call(name: String, args: AnyRef*): Value =
-    page.getMember(name).execute(args*)
+  private def call(name: String, args: Json*): Json =
+    context.call("__page", name, args*)
 
-  private def settle(): Unit = {
-    var steps = 0
-    while (call("step").asBoolean) {
-      steps += 1
-      if (steps > FakePage.MaxSteps)
-        throw IllegalStateException("the page's timers never settle")
-    }
-  }
+  private def ask[A: Decoder](name: String, args: Json*): A =
+    call(name, args*).as[A].fold(throw _, identity)
+
+  private def settle(): Unit = context.exhaust("__page", "step")
 
   private val badFrames = List.newBuilder[String]
 
@@ -49,13 +44,12 @@ final class FakePage private (context: Context, page: Value)
     */
   def misses: List[String] =
     badFrames.result() ++ io.circe.parser
-      .decode[List[String]](call("problems").asString)
+      .decode[List[String]](ask("problems"))
       .fold(throw _, identity)
 
   def signal(path: String): Option[Json] =
-    Option(call("signal", path))
-      .filterNot(_.isNull)
-      .map(v => io.circe.parser.parse(v.asString).fold(throw _, identity))
+    ask[Option[String]]("signal", path.asJson)
+      .map(io.circe.parser.parse(_).fold(throw _, identity))
 
   def apply(frame: SseFrame): Unit =
     apply(frame.eventType.getOrElse(""), frame.data.getOrElse(""))
@@ -75,11 +69,11 @@ final class FakePage private (context: Context, page: Value)
         )
     else if (data.contains(" data-signals=\""))
       badFrames += s"a value in the HTML of a send: $data"
-    val _ = call("apply", eventType, data)
+    val _ = call("apply", eventType.asJson, data.asJson)
     settle()
   }
 
-  def html: String = call("html").asString
+  def html: String = ask("html")
 
   private def doc: Document = Jsoup.parse(html)
 
@@ -101,14 +95,14 @@ final class FakePage private (context: Context, page: Value)
 
   /** Clicks the first element whose click handler posts to `path`. */
   def press(path: String): Unit = {
-    if (!call("press", path).asBoolean)
+    if (!ask[Boolean]("press", path.asJson))
       throw IllegalArgumentException(s"nothing on the page posts to $path")
     settle()
   }
 
   /** Back (-1) or Forward (1), if the tab has that entry; whether it had. */
   def go(by: Int): Boolean = {
-    val went = call("go", Int.box(by)).asBoolean
+    val went = ask[Boolean]("go", by.asJson)
     settle()
     went
   }
@@ -116,16 +110,16 @@ final class FakePage private (context: Context, page: Value)
   /** The views from the dashboard's first entry up to the current one. */
   def views: List[String] =
     io.circe.parser
-      .decode[List[String]](call("views").asString)
+      .decode[List[String]](ask("views"))
       .fold(throw _, identity)
 
   /** The tab's entries, which a page loaded in this one's place takes on. */
-  def history: String = call("history").asString
+  def history: String = ask("history")
 
   /** The requests the page made that wait for an answer. */
   def requests: List[FakePage.Request] =
     io.circe.parser
-      .parse(call("requests").asString)
+      .parse(ask("requests"))
       .flatMap(_.as[List[JsonObject]])
       .fold(throw _, identity)
       .map(o =>
@@ -139,13 +133,19 @@ final class FakePage private (context: Context, page: Value)
       )
 
   def answer(id: Int, status: Int, mediaType: String, body: String): Unit = {
-    val _ = call("answer", Int.box(id), Int.box(status), mediaType, body)
+    val _ = call(
+      "answer",
+      id.asJson,
+      status.asJson,
+      mediaType.asJson,
+      body.asJson
+    )
     settle()
   }
 
   /** The request finds no server: its fetch rejects. */
   def unreachable(id: Int): Unit = {
-    val _ = call("unreachable", Int.box(id))
+    val _ = call("unreachable", id.asJson)
     settle()
   }
 
@@ -156,14 +156,14 @@ final class FakePage private (context: Context, page: Value)
       .getOrElse(throw IllegalStateException("no conn signal"))
 
   /** A handler asked the browser to reload: it does, at [[query]]. */
-  def reloadAsked: Boolean = call("reloaded").asBoolean
+  def reloadAsked: Boolean = ask("reloaded")
 
   /** The stream request the page makes next, as Datastar builds it from the
     * signals its `filterSignals` lets through: the load's own, or, once that is
     * taken, the retry the stream's end makes. What a reconnect carries.
     */
   def streamRequest: String = {
-    def take = Option(call("takeStream")).filterNot(_.isNull).map(_.asString)
+    def take = ask[Option[String]]("takeStream")
     take.getOrElse {
       val _ = call("endStreams")
       settle()
@@ -173,7 +173,7 @@ final class FakePage private (context: Context, page: Value)
 
   /** The query a refresh of this page sends: what its URL mirrors wrote. */
   def query: String =
-    Option(java.net.URI.create(call("url").asString).getRawQuery)
+    Option(java.net.URI.create(ask("url")).getRawQuery)
       .filter(_.nonEmpty)
       .fold("")("?" + _)
 
@@ -182,7 +182,7 @@ final class FakePage private (context: Context, page: Value)
     */
   def entries: List[(String, Boolean)] =
     io.circe.parser
-      .parse(call("entries").asString)
+      .parse(ask("entries"))
       .flatMap(_.as[List[JsonObject]])
       .fold(throw _, identity)
       .map(o =>
@@ -251,11 +251,10 @@ object FakePage {
       back: Option[String]
   )
 
-  /** One engine and the parsed page script, for every page a suite loads. A
-    * context per page keeps no state between pages; against a shared engine it
-    * costs tens of milliseconds.
+  /** The page's script, compiled once for every page a suite loads. A context
+    * per page keeps no state between pages.
     */
-  final class Loader private[FakePage] (engine: Engine, source: Source) {
+  final class Loader private[FakePage] (js: JsHost, script: JsHost.Script) {
 
     /** The page `html`, as served at `url` (absolute), settled: in a new tab of
       * a browser of `kind`, or in the tab whose [[FakePage.history]] is given.
@@ -265,18 +264,13 @@ object FakePage {
         url: String,
         history: Option[String] = None
     ): FakePage = {
-      val context = Context
-        .newBuilder("js")
-        .engine(engine)
-        .allowHostAccess(HostAccess.SCOPED)
-        .build()
+      val context = js.open(
+        List("__html" -> html, "__url" -> url) ++
+          history.map("__history" -> _)*
+      )
       try {
-        val bindings = context.getBindings("js")
-        bindings.putMember("__html", html)
-        bindings.putMember("__url", url)
-        history.foreach(bindings.putMember("__history", _))
-        context.eval(source)
-        val page = new FakePage(context, bindings.getMember("__page"))
+        context.run(script)
+        val page = new FakePage(context)
         page.settle()
         page
       } catch {
@@ -285,30 +279,18 @@ object FakePage {
     }
   }
 
-  /** One engine for the test JVM, shared and never closed. */
-  val runtime: Resource[IO, Loader] = Resource.eval(IO.blocking(shared))
-
-  private lazy val shared: Loader = {
-    val text = Option(getClass.getResourceAsStream("/fh/oracle-page.js"))
-      .map(in =>
-        try new String(in.readAllBytes, "UTF-8")
-        finally in.close()
-      )
-      .getOrElse(
-        throw IllegalStateException(
-          "fh/oracle-page.js is not on the test classpath (frontendTestBundle)"
+  val runtime: Resource[IO, Loader] =
+    JsHost.start.evalMap(js =>
+      IO.blocking(
+        Loader(
+          js,
+          js.compile(
+            "oracle-page.js",
+            JsHost.resource("/fh/oracle-page.js")
+          )
         )
       )
-    Loader(
-      Engine
-        .newBuilder("js")
-        .option("engine.WarnInterpreterOnly", "false")
-        .build(),
-      Source.newBuilder("js", text, "oracle-page.js").cached(true).build()
     )
-  }
-
-  private val MaxSteps = 100000
 
   /** The oracle's equality: nothing sent missed its target, and the page is the
     * one `fresh`, a new GET at its [[query]], gives.

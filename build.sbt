@@ -11,9 +11,6 @@ val hedgehodVersion = "0.15.0"
 // separate repo and are still marked experimental.
 val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
-// Truffle under `pkl-core`, and the GraalJS only tests run: one version, so
-// tests evaluate Pkl on what production does.
-val graalVmVersion = "25.6.5.1"
 // Also in `project/plugins.sbt`: the classes and what runs them go together.
 val endiveVersion = "1.3.1"
 
@@ -281,8 +278,8 @@ lazy val `fh-pkl` = project
       "com.lihaoyi" %% "os-lib" % "0.11.10",
       // pkl evaluation for the build phase (pure Java, needs JDK 17+)
       "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // Newer than pkl-core asks for: GraalJS would raise it in tests alone.
-      "org.graalvm.truffle" % "truffle-api" % graalVmVersion,
+      // Newer than the 25.2.4 pkl-core asks for.
+      "org.graalvm.truffle" % "truffle-api" % "25.6.5.1",
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
       "org.pkl-lang" % "pkl-parser" % "0.33.2",
@@ -329,8 +326,6 @@ lazy val `fh-dashboard-view` = project
       // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
       "run.endive" % "runtime" % endiveVersion,
       "run.endive" % "wasi" % endiveVersion,
-      // The oracle's fake page and the card scripts' suite run JavaScript.
-      "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
       // A binding for the suites alone: `fh-server` brings the application's.
       "ch.qos.logback" % "logback-classic" % "1.6.10" % Test,

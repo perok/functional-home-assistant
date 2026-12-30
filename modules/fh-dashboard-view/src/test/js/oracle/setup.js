@@ -1,4 +1,5 @@
-// The browser the page's own scripts expect, inside a GraalJS context: a
+// The browser the page's own scripts expect, inside a context with only the
+// language's own globals: a
 // linkedom document parsed from `globalThis.__html` at `globalThis.__url`,
 // set up before Datastar evaluates (it reads `document` at module load).
 //
