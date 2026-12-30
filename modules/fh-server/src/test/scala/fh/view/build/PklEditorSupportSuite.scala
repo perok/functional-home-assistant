@@ -205,6 +205,13 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       Status.Works
     ),
     Case(
+      "what a slider's axis can be amended to",
+      "card = (c.entitySlider(light)) { axis { ‸ } }",
+      "max = 200",
+      Ask.Completion(Set("attr = ", "service = ", "key = ", "min = ")),
+      Status.Works
+    ),
+    Case(
       "an entity's fields inside a CEL string",
       """card = c.entityCard(light).secondary(c.expr("value.‸"))""",
       "state",

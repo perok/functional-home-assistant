@@ -35,17 +35,15 @@ class EntitySlider extends sliderBase.Slider {
   hidden on: axisMod.SlideAxis = entity
   hidden entity: hass.Entity = axisMod.entityOf(on)
   local ownAxis: hass.Axis = axisMod.axisOf(on, "c.entitySlider")
-  // What the axis says, which an author's amend overrides.
-  hidden action: String = ownAxis.service
-  hidden key: String = ownAxis.key
   hidden min: Number = ownAxis.min
   hidden max: Number = ownAxis.max
-  /// The attribute holding the live position; null is the state.
-  hidden valueAttr: String? = ownAxis.attr
-  /// The axis it sets, with those.
+  /// The axis it sets. Amend it where the entity's own is not the one to drive:
+  ///
+  ///     (c.entitySlider(blind)) {
+  ///       axis { attr = "current_tilt_position"; service = "cover/set_cover_tilt_position"; key = "tilt_position" }
+  ///     }
   hidden axis: hass.Axis =
-    let (s = action) let (k = key) let (lo = min) let (hi = max) let (a = valueAttr)
-      (ownAxis) { service = s; key = k; min = lo; max = hi; attr = a }
+    let (lo = min) let (hi = max) (ownAxis) { min = lo; max = hi }
   /// Its readings and its call.
   hidden control: axisMod.AxisControl = let (e = entity) let (a = axis) new { entity = e; axis = a }
   /// The hue's track and marker, a look of this card's.
@@ -187,11 +185,8 @@ class EntitySlider extends sliderBase.Slider {
       controlHead(offeredControls[0], false, true)
     else super.headNode
 
-  function action(a: String): this = (this) { action = a }
-  function key(k: String): this = (this) { key = k }
   function min(m: Number): this = (this) { min = m }
   function max(m: Number): this = (this) { max = m }
-  function valueAttr(a: String): this = (this) { valueAttr = a }
   /// No switch of its own: it shows the control chosen by the nearest switch
   /// above it, a group head's or [[controlChooser]]'s, greyed on one its light
   /// lacks. One press, the whole group on colour. A light with no main
