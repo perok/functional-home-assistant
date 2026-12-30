@@ -1,9 +1,10 @@
-package fh.view.runtime.http
+package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.build.{BuildError, CardMoves, CardPlaces, PklBuild, Site}
 import fh.view.model.{Access, PagePath}
+import fh.view.runtime.http.{FrontendAssets, Server}
 import fs2.Stream
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*

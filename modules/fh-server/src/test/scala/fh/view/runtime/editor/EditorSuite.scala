@@ -1,9 +1,9 @@
-package fh.view.runtime
+package fh.view.runtime.editor
 
 import api.homeassistant.ws.domain.HaUser
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.model.PagePath
-import fh.view.runtime.http.{EditorRoutes, FrontendAssets}
+import fh.view.runtime.http.FrontendAssets
 import fh.view.testkit.TestAuth
 
 import cats.effect.IO

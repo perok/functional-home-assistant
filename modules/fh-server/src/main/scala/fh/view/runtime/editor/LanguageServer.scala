@@ -1,4 +1,4 @@
-package fh.view.runtime.http
+package fh.view.runtime.editor
 
 import fh.view.build.{PklBuild, PklLspProject}
 
@@ -51,7 +51,7 @@ private[view] enum LanguageServer {
   }
 
   /** What `initialize` says besides the client's own. */
-  private[http] def options(workspace: os.Path): Json = this match
+  private[editor] def options(workspace: os.Path): Json = this match
     case Pkls(_) =>
       val cli = PklLspProject.cli(PklBuild.workspaceCacheDir(workspace))
       Json.obj(
@@ -65,7 +65,7 @@ private[view] enum LanguageServer {
     * what it learnt of a project until `PklProject` changes, which a new dump
     * does not do, and answers without the packages while it is learning.
     */
-  private[http] def sync: Option[String] = this match
+  private[editor] def sync: Option[String] = this match
     case Pkls(_) =>
       Some(
         Json
@@ -84,7 +84,7 @@ private[view] object LanguageServer {
   private val SyncId = "fh-sync"
 
   /** Whether this is the answer to [[LanguageServer.sync]]. */
-  private[http] def synced(message: String): Boolean =
+  private[editor] def synced(message: String): Boolean =
     message.contains(SyncId) &&
       parse(message).toOption
         .exists(_.hcursor.get[String]("id").contains(SyncId))

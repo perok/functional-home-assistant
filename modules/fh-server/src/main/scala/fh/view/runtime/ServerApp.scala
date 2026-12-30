@@ -8,14 +8,8 @@ import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
-import fh.view.runtime.http.{
-  AssetCache,
-  Draft,
-  DraftRoutes,
-  EditorRoutes,
-  LanguageServer,
-  Server
-}
+import fh.view.runtime.http.{AssetCache, Server}
+import fh.view.runtime.editor.{Draft, DraftRoutes, EditorRoutes, LanguageServer}
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
 import fh.view.FHError
