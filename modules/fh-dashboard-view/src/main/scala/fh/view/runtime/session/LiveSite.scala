@@ -316,9 +316,12 @@ private[runtime] class LiveSite(
     }.changes
 
   /** Where the author wrote the card `id`, or else the nearest around it, of
-    * `slug`'s island or one it stands in.
+    * `slug`'s island or one it stands in; and which card that is.
     */
-  def placeOf(slug: String, id: NodeId): IO[Option[CardPlaces.Place]] =
+  def placeOf(
+      slug: String,
+      id: NodeId
+  ): IO[Option[(NodeId, CardPlaces.Place)]] =
     (serving, places.get).mapN((served, written) =>
       (served.get(slug).map(slug -> _).iterator ++ served.iterator)
         .flatMap { (name, v) =>
@@ -330,8 +333,27 @@ private[runtime] class LiveSite(
               Iterator.unfold(Option(ix))(_.map(at => at -> index.parent(at)))
             )
             .flatMap(ix =>
-              written.get(CardPlaces.keyOf(name, index.wirePath(ix)))
+              written
+                .get(CardPlaces.keyOf(name, index.wirePath(ix)))
+                .map(index.id(ix) -> _)
             )
+        }
+        .nextOption()
+    )
+
+  /** The card that is `item` of a list the author wrote. */
+  def cardAt(item: CardPlaces.Item): IO[Option[NodeId]] =
+    (serving, places.get).mapN((served, written) =>
+      served.iterator
+        .flatMap { (name, v) =>
+          val index = v.dashboard.index
+          index.all.iterator
+            .filter(ix =>
+              written
+                .get(CardPlaces.keyOf(name, index.wirePath(ix)))
+                .exists(_.item.contains(item))
+            )
+            .map(index.id)
         }
         .nextOption()
     )

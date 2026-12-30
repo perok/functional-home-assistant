@@ -26,10 +26,21 @@ import scala.util.control.NonFatal
 object CardPlaces {
 
   /** `file` as `/edit` lists it. `text` is its line as it was evaluated,
-    * unindented, for finding it again in a text edited since.
+    * unindented, for finding it again in a text edited since. `item` is where
+    * it stands in a list the author wrote, which for one given a name first is
+    * not where it is made; none where that is no list, or several.
     */
-  final case class Place(file: String, line: Int, text: String)
-      derives Codec.AsObject
+  final case class Place(
+      file: String,
+      line: Int,
+      text: String,
+      item: Option[Item] = None
+  ) derives Codec.AsObject
+
+  /** The first character of an item of a list, both counted from 1. */
+  final case class Item(file: String, line: Int, column: Int)
+      derives Codec.AsObject,
+        CanEqual
 
   type Places = Map[String, Place]
 
@@ -85,13 +96,22 @@ object CardPlaces {
     /** The member of the workspace's sources each card is the value of. */
     private val written = new IdentityHashMap[VmObject, ObjectMember]
 
+    /** The items of the author's lists that are that card. */
+    private val items = new IdentityHashMap[VmObject, Set[Item]]
+
     def of(site: VmTyped): Places = {
       findWritten(site)
       val places = Map.newBuilder[String, Place]
       def at(path: String, v: Any): Unit = {
         v match {
           case c: VmTyped if isCard(c) =>
-            writtenAs(c).foreach(m => places += path -> placeOf(m))
+            writtenAs(c).foreach((card, m) =>
+              places += path -> placeOf(m).copy(item =
+                Option(items.get(card))
+                  .filter(_.size == 1)
+                  .flatMap(_.headOption)
+              )
+            )
           case m: VmTyped if m.isModuleObject =>
             fileIn(m.getModuleInfo.getModuleKey.getUri)
               .foreach(file => places += path -> Place(file, 1, ""))
@@ -132,6 +152,9 @@ object CardPlaces {
                 // longer text of the two.
                 val _ =
                   written.merge(c, m, (a, b) => if (longer(b, a)) b else a)
+                if (m.isElement) {
+                  val _ = items.merge(c, Set(itemOf(m)), _ ++ _)
+                }
               case _ => ()
             }
             left.push(part)
@@ -143,8 +166,9 @@ object CardPlaces {
     /** Its own, else that of the card it amends: the library amends the
       * author's to place it.
       */
-    private def writtenAs(card: VmObject): Option[ObjectMember] =
+    private def writtenAs(card: VmObject): Option[(VmObject, ObjectMember)] =
       Option(written.get(card))
+        .map(card -> _)
         .orElse(Option(card.getParent).flatMap(writtenAs))
 
     private def shown(v: Any): Iterator[(String, Any)] = v match {
@@ -217,13 +241,21 @@ object CardPlaces {
     private def placeOf(m: ObjectMember): Place = {
       val line = m.getHeaderSection.getStartLine
       Place(
-        PklBuild
-          .fileOf(m.getSourceSection.getSource.getURI)
-          .relativeTo(dashboardsDir)
-          .toString,
+        fileOf(m),
         line,
         m.getSourceSection.getSource.getCharacters(line).toString.trim
       )
     }
+
+    private def itemOf(m: ObjectMember): Item = {
+      val at = m.getSourceSection
+      Item(fileOf(m), at.getStartLine, at.getStartColumn)
+    }
+
+    private def fileOf(m: ObjectMember): String =
+      PklBuild
+        .fileOf(m.getSourceSection.getSource.getURI)
+        .relativeTo(dashboardsDir)
+        .toString
   }
 }

@@ -271,7 +271,7 @@ class DraftSuite extends CatsEffectSuite {
             val index = r.validated.dashboard.index
             index.all.toList
               .traverse(ix => draft.shown.placeOf("home", index.id(ix)))
-              .map(_.flatten.map(_.line).minOption)
+              .map(_.flatten.map(_._2.line).minOption)
           }
           for {
             _ <- draft.show(home)

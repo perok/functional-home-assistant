@@ -34,6 +34,13 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-preview-slug { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px }
 #fh-pick { margin-left: 8px; padding: 2px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 #fh-pick[aria-pressed=true] { color: #fff; background: #3b82f6 }
+#fh-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #333 }
+#fh-card[hidden] { display: none }
+#fh-card button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
+#fh-card button:disabled { opacity: .4; cursor: default }
+#fh-card-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#fh-card-why { flex-basis: 100%; color: #aaa }
+#fh-card-why:empty { display: none }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
 #fh-bar [data-pane] { display: none }
 #fh-save { flex: 1; margin: 4px 10px; padding: 3px 8px; font: inherit; font-size: 13px; color: #fff; background: #007acc; border: 0; border-radius: 3px; cursor: pointer }
@@ -49,5 +56,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
   #fh-bar { border: 0 }
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
   #fh-bar [aria-pressed=true] { color: #fff; border-color: #4daafc }
+  #fh-card-text { flex-basis: 100%; order: -1 }
+  #fh-card button { min-width: 44px; min-height: 40px }
   #fh-save { flex: 0 0 88px; margin: 6px; font-size: 14px }
 }
