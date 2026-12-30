@@ -58,7 +58,7 @@ object BuildError {
     """(\d+) \| (.*)\n( *)(\^+)\nat [^\n]*\((file:[^\n]*)\)\s*""".r
 
   private def fileIn(uri: String, workspace: os.Path): Option[String] =
-    Option(os.Path(java.nio.file.Path.of(java.net.URI.create(uri))))
+    Option(PklBuild.fileOf(java.net.URI.create(uri)))
       .filter(_.startsWith(workspace))
       .map(_.relativeTo(workspace).toString)
 

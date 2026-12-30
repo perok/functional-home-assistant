@@ -262,6 +262,32 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
+  test("a file is read and written by any name that stays in its directory") {
+    workspace { ws =>
+      def put(name: String) =
+        routes(ws).orNotFound
+          .run(
+            Request[IO](
+              Method.PUT,
+              Uri(path = Uri.Path.unsafeFromString("/edit/file/") / name)
+            ).withEntity("// mine")
+          )
+          .unsafeRunSync()
+          .status
+
+      List("første etasje.pkl", "gång-2.pkl").foreach { name =>
+        assertEquals(put(name), Status.Ok, clue = name)
+        assertEquals(os.read(ws / name), "// mine")
+        assertEquals(
+          get(ws, s"/edit/file/${Uri.encode(name)}"),
+          (Status.Ok, "// mine")
+        )
+      }
+      List("..", "../up.pkl", ".hidden.pkl", "a/../../up.pkl", "a\\b.pkl")
+        .foreach(name => assertEquals(put(name), Status.Forbidden, clue = name))
+    }
+  }
+
   test("PklProject is readable and writable; its lockfile is neither") {
     workspace { ws =>
       assertEquals(get(ws, "/edit/file/PklProject")._1, Status.Ok)
