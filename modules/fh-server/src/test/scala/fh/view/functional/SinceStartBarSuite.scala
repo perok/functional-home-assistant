@@ -7,6 +7,7 @@ import cats.effect.{IO, Ref}
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FakeConfig, HouseFixture}
 
+import java.time.Instant
 import scala.concurrent.duration.*
 
 /** A countdown with nothing to divide it by gets a bar out of where it started:
@@ -26,6 +27,9 @@ class SinceStartBarSuite extends DumpOnTimeout {
        |local left = dump.entities.${left.dumpKey}
        |card = (c.column) { children { $card } }
        |""".stripMargin
+
+  // A minute passing between two reads would be one more fetch.
+  private val stopped = Instant.now()
 
   /** Idle at 0, then a wash that started at 101 minutes. */
   private def served[A](
@@ -50,7 +54,8 @@ class SinceStartBarSuite extends DumpOnTimeout {
                   )
                 )
             )
-          )
+          ),
+          historyClock = IO.pure(stopped)
         )
         .use(ts => f(ts, asked.get))
         .timeout(60.seconds)
