@@ -400,6 +400,15 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(page.locator("#fh-card-text")).containsText("c.column(new {")
       assertThat(why).containsText("not written in a list")
 
+      tap("two")
+      page.locator("#fh-card-remove").click()
+      assertThat(preview.getByText("two")).hasCount(0)
+      assertThat(text).not().containsText("of two")
+      assertThat(page.locator("#fh-card")).isHidden()
+      page.locator("#fh-undo").click()
+      assertThat(preview.getByText("two").first).isVisible()
+      assertThat(text).containsText("c.title(\"two\") // of two")
+
       // The text changed by hand: what was picked may be anywhere.
       tap("two")
       assertThat(down).isEnabled()
@@ -408,11 +417,11 @@ class EditorSmokeSuite extends SmokeSuite {
 
       // Nor is what the server says of a text that is written on meanwhile.
       var asked = Option.empty[Route]
-      page.route("**/edit/moves", r => asked = Some(r))
+      page.route("**/edit/card", r => asked = Some(r))
       tap("two")
       page.waitForCondition(() => asked.isDefined)
       write(page, "// more")
-      val _ = page.waitForResponse("**/edit/moves", () => asked.get.resume())
+      val _ = page.waitForResponse("**/edit/card", () => asked.get.resume())
       assertThat(page.locator("#fh-card")).isHidden()
     }
   }

@@ -6,10 +6,10 @@ import org.pkl.parser.syntax.generic.{Node, NodeType}
 
 import scala.jdk.CollectionConverters.*
 
-/** Where `/edit` lets a card go, and what is left of the text round it: `‸` is
-  * where the card starts, before and after.
+/** What `/edit` lets be done to a card, and what is left of the text round it:
+  * `‸` is where the card starts, before and after.
   */
-class CardMovesSuite extends munit.FunSuite {
+class CardEditsSuite extends munit.FunSuite {
 
   private case class Moved(
       up: Option[String],
@@ -17,21 +17,39 @@ class CardMovesSuite extends munit.FunSuite {
       why: Option[String]
   )
 
-  private def moves(marked: String): Moved = {
-    val before = marked.takeWhile(_ != '‸')
-    val lines = before.split("\n", -1).nn
-    val text = marked.replace("‸", "").nn
-    val item = Item("a.pkl", lines.length, lines.last.length + 1)
-    def done(edit: CardMoves.Edit): String = {
-      val moved = text.patch(edit.from, edit.insert, edit.to - edit.from)
-      val at =
-        moved.linesWithSeparators.take(edit.item.line - 1).mkString.length +
-          edit.item.column - 1
-      assertEquals(CardMoves.of(moved, edit.item).why, None, clue = moved)
+  /** The text, and the item that starts at its `‸`. */
+  private def marked(text: String): (String, Item) = {
+    val lines = text.takeWhile(_ != '‸').split("\n", -1).nn
+    (
+      text.replace("‸", "").nn,
+      Item("a.pkl", lines.length, lines.last.length + 1)
+    )
+  }
+
+  private def made(text: String, edit: CardEdits.Edit): String =
+    edit.changes.foldRight(text)((c, t) =>
+      t.patch(c.from, c.insert, c.to - c.from)
+    )
+
+  private def moves(before: String): Moved = {
+    val (text, item) = marked(before)
+    def done(edit: CardEdits.Edit): String = {
+      val moved = made(text, edit)
+      val now = edit.item.get
+      val at = moved.linesWithSeparators.take(now.line - 1).mkString.length +
+        now.column - 1
+      assertEquals(CardEdits.of(moved, now).why, None, clue = moved)
       moved.patch(at, "‸", 0)
     }
-    val found = CardMoves.of(text, item)
+    val found = CardEdits.of(text, item)
     Moved(found.up.map(done), found.down.map(done), found.why)
+  }
+
+  private def removed(before: String): String = {
+    val (text, item) = marked(before)
+    val after = made(text, CardEdits.of(text, item).remove.get)
+    val _ = GenericParser().parseModule(after)
+    after
   }
 
   private def check(text: String)(
@@ -128,28 +146,88 @@ class CardMovesSuite extends munit.FunSuite {
     )
   }
 
-  test("moving back gives the text there was, in all of the library") {
-    val lib =
+  private def itemsOf(node: Node): List[Item] =
+    Option
+      .when(node.`type` == NodeType.OBJECT_ELEMENT)(
+        Item("a.pkl", node.span.lineBegin, node.span.colBegin)
+      )
+      .toList ++ node.children.asScala.flatMap(itemsOf)
+
+  private def itemsOf(text: String): List[Item] =
+    itemsOf(GenericParser().parseModule(text))
+
+  private val library: List[String] =
+    os.walk(
       os.pwd / "modules" / "fh-dashboard-view" / "src" / "main" / "resources" / "dashboards" / "lib" / "components"
-    def itemsOf(file: String, node: Node): List[Item] =
-      Option
-        .when(node.`type` == NodeType.OBJECT_ELEMENT)(
-          Item(file, node.span.lineBegin, node.span.colBegin)
-        )
-        .toList ++ node.children.asScala.flatMap(itemsOf(file, _))
-    def made(text: String, edit: CardMoves.Edit): String =
-      text.patch(edit.from, edit.insert, edit.to - edit.from)
+    ).filter(_.ext == "pkl")
+      .map(os.read(_))
+      .toList
+
+  test("moving back gives the text there was, in all of the library") {
     val back = for {
-      file <- os.walk(lib).filter(_.ext == "pkl").toList
-      text = os.read(file)
-      item <- itemsOf(file.last, GenericParser().parseModule(text))
-      down <- CardMoves.of(text, item).down
+      text <- library
+      item <- itemsOf(text)
+      down <- CardEdits.of(text, item).down
       moved = made(text, down)
     } yield {
-      val up = CardMoves.of(moved, down.item).up
+      val up = CardEdits.of(moved, down.item.get).up
       assertEquals(up.map(made(moved, _)), Some(text), clue = item)
     }
     assert(back.sizeIs > 50, clue = back.size)
+  }
+
+  test("a card is removed with its comments, and the others stand as before") {
+    val gone = for {
+      text <- library
+      items = itemsOf(text)
+      item <- items
+      edit <- CardEdits.of(text, item).remove
+    } yield {
+      val after = made(text, edit)
+      val left = itemsOf(after).size
+      assert(left < items.size, clue = (item, after))
+      assert(edit.changes.forall(_.insert.isEmpty), clue = edit)
+    }
+    assert(gone.sizeIs > 50, clue = gone.size)
+
+    assertEquals(
+      removed("""card = c.column(new {
+        |  // Of no card.
+        |
+        |  // About a.
+        |  ‸c.title("a") // and more
+        |
+        |  c.title("b")
+        |})""".stripMargin),
+      """card = c.column(new {
+        |  // Of no card.
+        |
+        |  c.title("b")
+        |})""".stripMargin
+    )
+    assertEquals(
+      removed("a = new {\n  ‸b();\n\n  d()\n}"),
+      "a = new {\n  d()\n}"
+    )
+    assertEquals(
+      removed("a = new {\n  b()\n  ‸d(new {\n    e()\n  })\n}"),
+      "a = new {\n  b()\n}"
+    )
+  }
+
+  test("what shares a line with a card stays on it") {
+    List(
+      "a = new { ‸b(); d(); e() }" -> "a = new { d(); e() }",
+      "a = new { b(); ‸d(); e() }" -> "a = new { b(); e() }",
+      "a = new { b(); d(); ‸e() }" -> "a = new { b(); d() }",
+      "a = new { ‸b() }" -> "a = new { }",
+      "a = new { for (x in y) { z(x) } ‸b() }" ->
+        "a = new { for (x in y) { z(x) } }",
+      "a = new {\n  // of both\n  ‸b(); d() // too\n}" ->
+        "a = new {\n  // of both\n  d() // too\n}",
+      "a = new {\n  b(); ‸d() // of both\n}" ->
+        "a = new {\n  b(); // of both\n}"
+    ).foreach((before, after) => assertEquals(removed(before), after))
   }
 
   test("the ends of a list are as far as a card goes") {
@@ -174,8 +252,10 @@ class CardMovesSuite extends munit.FunSuite {
       "a = new { b = 1; ‸d() }" -> "only one",
       "a = new { ‸b(); d(; }" -> "not finished"
     ).foreach { (text, why) =>
-      val moved = moves(text)
+      val (plain, item) = marked(text)
+      val moved = CardEdits.of(plain, item)
       assertEquals((moved.up, moved.down), (None, None), clue = text)
+      assertEquals(moved.remove.isDefined, why == "only one", clue = text)
       assert(moved.why.exists(_.contains(why)), clue = (text, moved.why))
     }
   }

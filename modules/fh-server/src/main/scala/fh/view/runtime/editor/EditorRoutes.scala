@@ -2,7 +2,7 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{BuildError, CardMoves, CardPlaces, PklBuild, Site}
+import fh.view.build.{BuildError, CardEdits, CardPlaces, PklBuild, Site}
 import fh.view.model.{Access, PagePath}
 import fh.view.runtime.http.{FrontendAssets, Server}
 import fs2.Stream
@@ -92,10 +92,10 @@ final class EditorRoutes(
         })
 
       // Of the text as sent: what is typed is on no disk.
-      case req @ POST -> Root / "edit" / "moves" =>
+      case req @ POST -> Root / "edit" / "card" =>
         req
           .asJsonDecode[EditorRoutes.Written]
-          .flatMap(w => Ok(CardMoves.of(w.text, w.item).asJson))
+          .flatMap(w => Ok(CardEdits.of(w.text, w.item).asJson))
 
       case GET -> Root / "lsp" / "pkl" =>
         (languageServer match {
