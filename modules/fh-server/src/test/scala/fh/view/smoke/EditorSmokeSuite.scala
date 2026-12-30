@@ -398,6 +398,65 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test(
+    "a file saved by another program is taken over, and unsaved text is kept"
+  ) {
+    editingOn() { (page, ts) =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val unsaved = page.locator("#fh-file-list li.unsaved")
+      val file = os.Path(
+        page
+          .evaluate(
+            "() => fetch('edit/files').then(r => r.json()).then(fs => fs.find(f => f.name === 'home-entry.pkl').path)"
+          )
+          .toString
+      )
+
+      def elsewhere(titles: String*): Unit = {
+        val cards = titles.map(t => s"  c.title(\"$t\")\n").mkString
+        ts.edit(
+          file,
+          s"""amends "@fh-dashboard/entry.pkl"
+             |import "@fh-dashboard/components.pkl" as c
+             |access = c.access.public
+             |card = c.column(new {
+             |$cards})
+             |""".stripMargin
+        ).unsafeRunSync()
+        assertThat(preview.getByText(titles.head).first).isVisible()
+      }
+
+      elsewhere("first", "second")
+      assertThat(text).not().containsText("second")
+      page.locator("#fh-pick").click()
+      assertThat(preview.locator("html.fh-picking")).hasCount(1)
+      preview
+        .getByText("second")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      assertThat(page.locator("#fh-card-text")).hasText("c.title(\"second\")")
+      assertThat(page.locator("#fh-card-up")).isEnabled()
+      assertThat(text).containsText("c.title(\"second\")")
+      assertThat(unsaved).hasCount(0)
+
+      def back(): Unit = {
+        val _ = page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+      }
+      elsewhere("third", "second")
+      back()
+      assertThat(text).containsText("c.title(\"third\")")
+
+      write(page, "// mine")
+      elsewhere("fourth", "second")
+      val _ = page.waitForResponse("**/edit/file/home-entry.pkl", () => back())
+      page.waitForTimeout(200)
+      assertThat(text).containsText("// mine")
+      assertThat(text).not().containsText("fourth")
+      assertThat(unsaved).hasCount(1)
+    }
+  }
+
   test("a narrow page shows one pane at a time, and saves from any") {
     editing() { page =>
       val panes = Map(
