@@ -53,6 +53,28 @@ class HassVocabularySuite extends munit.FunSuite {
     )
   }
 
+  // Our two copies agreed on "co", which Home Assistant has never sent. Its own
+  // answer, recorded in the fixture, names the device classes it draws.
+  test("every device class Home Assistant has an icon for is one of ours") {
+    val icons = io.circe.parser
+      .parse(
+        String(
+          getClass.getResourceAsStream("/ha-icons.json").nn.readAllBytes,
+          "UTF-8"
+        )
+      )
+      .fold(throw _, identity)
+    def drawn(domain: String): Set[String] =
+      icons.hcursor.downField(domain).keys.toList.flatten.toSet - "_"
+    List(
+      "sensor" -> HassVocabulary.SensorDeviceClasses,
+      "binary_sensor" -> HassVocabulary.BinarySensorDeviceClasses
+    ).foreach { (domain, ours) =>
+      assert(drawn(domain).nonEmpty, domain)
+      assertEquals(drawn(domain) -- ours, Set.empty[String], domain)
+    }
+  }
+
   test("ColorMode agrees with the vendored union") {
     assertEquals(
       HassVocabulary.ColorModes,
