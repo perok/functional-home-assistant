@@ -68,6 +68,7 @@ server at once.
 | a set with no `render`, flagged before the build | diagnostic | `card = q.from(dump.lights.all).bui‸ld()` | works |  |
 | a misspelled theme token, flagged before the build | diagnostic | `card = c.title((new themeMod.Theme { tokens { ["primry‸-color"] = "red" } }).tokens["primary-color"])` | works |  |
 | a card's name as what a set renders, not flagged | no diagnostic | `card = q.from(dump.lights.all).render(c.entity‸Card).build()` | works |  |
+| an empty comment that ends a container, not flagged | no diagnostic | `card = c.column(new {⏎  c.title("Hall")⏎  //‸⏎})` | **gap** | an error on the call, from Apple's grammar (tree-sitter-pkl 0.22.0); any text after the `//`, or no such line, avoids it |
 <!-- end of cases -->
 
 The module every case is pasted into imports `@fh-dashboard/components.pkl` as `c`,

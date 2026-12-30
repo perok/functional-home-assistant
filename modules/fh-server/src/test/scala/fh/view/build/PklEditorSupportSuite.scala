@@ -300,6 +300,15 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       "",
       Ask.Clean,
       Status.Works
+    ),
+    Case(
+      "an empty comment that ends a container, not flagged",
+      "card = c.column(new {\n  c.title(\"Hall\")\n  //‸\n})",
+      "",
+      Ask.Clean,
+      Status.Gap(
+        "an error on the call, from Apple's grammar (tree-sitter-pkl 0.22.0); any text after the `//`, or no such line, avoids it"
+      )
     )
   )
 
@@ -436,7 +445,7 @@ object PklEditorSupportSuite {
         case Status.Works          => ("works", "")
         case Status.Gap(why)       => ("**gap**", why)
         case Status.PklLspGap(why) => ("works", s"not in pkl-lsp: $why")
-      s"| ${k.name} | $ask | `${k.source.replace("|", "\\|")}` | $status | $why |"
+      s"| ${k.name} | $ask | `${k.source.replace("|", "\\|").replace("\n", "⏎")}` | $status | $why |"
     }
     ("| Case | Asks | Source (`‸` the cursor) | `/edit` | Why |" ::
       "|---|---|---|---|---|" :: rows).mkString("\n")
