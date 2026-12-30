@@ -1,6 +1,6 @@
 // Edit-mode overlay for the dashboard preview: hovering a live node
-// (.fh-cell[id]) reveals a Focus/Debug toolbar. Focus outlines it and messages
-// the parent editor; Debug fetches the node's live entity data into a tooltip.
+// (.fh-cell[id]) reveals a toolbar. "Go to line" asks the parent editor for the
+// line that makes it; "debug" fetches its live entity data into a tooltip.
 // Injected into the dashboard page only under ?edit=1, reading window.__FH_EDIT__.
 (function () {
   const cfg = window.__FH_EDIT__
@@ -8,7 +8,7 @@
 
   const bar = document.createElement("div")
   bar.id = "fh-edit-bar"
-  bar.innerHTML = '<button data-a="focus">focus</button><button data-a="debug">debug</button>'
+  bar.innerHTML = '<button data-a="source">go to line</button><button data-a="debug">debug</button>'
   const tip = document.createElement("pre")
   tip.id = "fh-edit-tip"
   document.body.appendChild(bar)
@@ -17,9 +17,11 @@
   let cur = null
   function anchor(el) {
     const r = el.getBoundingClientRect()
-    bar.style.left = (r.left + scrollX) + "px"
-    bar.style.top = (r.top + scrollY) + "px"
     bar.style.display = "flex"
+    bar.style.left = (r.left + scrollX) + "px"
+    // Over the card, or under one that has no room above it.
+    const foot = r.top < bar.offsetHeight ? r.bottom + bar.offsetHeight : r.top
+    bar.style.top = (foot + scrollY) + "px"
   }
 
   document.addEventListener("mouseover", (e) => {
@@ -31,13 +33,19 @@
     anchor(cell)
   })
 
+  document.documentElement.addEventListener("mouseleave", () => {
+    if (cur) cur.classList.remove("fh-edit-hl")
+    cur = null
+    bar.style.display = "none"
+  })
+
   bar.addEventListener("mousedown", (e) => e.preventDefault())
   bar.addEventListener("click", (e) => {
     const a = e.target.getAttribute && e.target.getAttribute("data-a")
     if (!a || !cur) return
     const id = cur.id
-    if (a === "focus") {
-      try { parent.postMessage({ type: "fh-focus", nodeId: id, slug: cfg.slug }, "*") } catch (_) {}
+    if (a === "source") {
+      parent.postMessage({ type: "fh-source", nodeId: id, slug: cfg.slug }, location.origin)
     } else if (a === "debug") {
       fetch(cfg.base + "edit/node/" + cfg.slug + "/" + encodeURIComponent(id) + "/debug")
         .then((r) => r.json())

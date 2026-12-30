@@ -46,6 +46,38 @@ final class TreeIndex private (entries: Vector[TreeIndex.Entry]) {
 
   def within(ix: Ix): Dashboard.Within = entries(ix.toInt).within
 
+  /** Where it is in the island's JSON, which is how an evaluation names a card
+    * (`CardPlaces`).
+    */
+  def wirePath(ix: Ix): List[String] = {
+    def one(c: Choice[?], fixed: List[String]): List[List[String]] = c match
+      case Choice.Fixed(ns: List[?]) =>
+        ns.indices.toList.map(i => fixed :+ i.toString)
+      case Choice.Fixed(_)                => List(fixed)
+      case Choice.Chosen(_, cases, other) =>
+        def values(at: List[String], v: Any) = v match
+          case ns: List[?] => ns.indices.toList.map(i => at :+ i.toString)
+          case _           => List(at)
+        cases.zipWithIndex.flatMap((k, i) =>
+          values(fixed ++ List("cases", i.toString, "value"), k.value)
+        ) ++ other.toList.flatMap(values(fixed :+ "otherwise", _))
+    parent(ix).fold(List("root")) { p =>
+      val host = node(p)
+      def fill(slot: String) =
+        wirePath(p) ++ List(Strict.wireName("slots"), slot, "fill")
+      (step(ix), within(ix), host.set) match
+        case (Some(st), _, _) =>
+          host.fills(st.region) match
+            case Fill.Nodes(c) => one(c, fill(st.region) :+ "choice")(st.index)
+            case _: Fill.Set   => Nil
+        case (None, Some((_, clause, _)), Some((slot, s))) =>
+          entries(ix.toInt).candidate.toList.flatMap(k =>
+            one(s.members(k), fill(slot) ++ List("members", k))(clause)
+          )
+        case _ => Nil
+    }
+  }
+
   /** The pick it hosts ([[Dashboard.pickId]], a clause's own); else its id. */
   def group(ix: Ix): NodeId = {
     val e = entries(ix.toInt)
