@@ -138,7 +138,7 @@ local function barOf(card: c.ProgressCard): barBaseMod.ProgressBar =
   let (f = card.bottom[0]) (if (f is iffMod.If) f.`then`[0] else f) as barBaseMod.ProgressBar
 
 // Methods whose result is another node or condition by design, not the receiver amended.
-local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode", "Expr.and", "Expr.or", "Expr.not", "Term.and", "Term.or", "Term.not",
+local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode", "VarSelect.optionNode", "EntitySelect.optionNode", "Expr.and", "Expr.or", "Expr.not", "Term.and", "Term.or", "Term.not",
   "Reading.eq", "Reading.ne", "Reading.gt", "Reading.gte", "Reading.lt", "Reading.lte", "Reading.isIn")
 
 facts {

@@ -37,10 +37,6 @@ typealias SelectStyle = "buttons"|"dropdown"|"cycle"
 /// options.
 typealias Target = varMod.Variable|hass.Options|hass.SelectLike
 
-/// What a select chooses for, once `c.select` has resolved an entity to its
-/// options.
-typealias Over = varMod.Variable|hass.Options
-
 /// One option. A node variable's value travels in a route segment, so there it
 /// must be a [[varMod.Value]]; an entity's travels in a JSON body.
 class Choice {
@@ -53,14 +49,6 @@ class Choice {
 /// A choice from a bare value, labelled by itself.
 const function choiceOf(v: String|Choice): Choice =
   if (v is Choice) v else new Choice { value = v }
-
-const local function targetName(t: Over): String =
-  if (t is hass.Options) t.owner.entity_id + (if (t.name != null) " " + t.name!! else "")
-  else t.name
-
-/// What the target itself offers: an entity's own list, none for a variable.
-const local function offered(t: Over): List<String> =
-  if (t is hass.Options) t.list.toList() else List()
 
 const local function entityCall(o: hass.Options, v: String): tapMod.Call =
   tapMod.call(o.service, o.owner).with(o.key, v)
@@ -77,89 +65,114 @@ const local function panelsOf(v: varMod.Variable, nodesFor: List<nodeMod.LayoutN
     for (i, ch in cs) { [ch.value] = nodesFor[i] }
   })
 
-/// The options as buttons, a menu or one button stepping round. Each look is a
-/// card, and a menu's label or a cycle's face is another over a variable, which
-/// the client follows, than over an entity, which the server marks.
-class Select extends nodeMod.Node {
-  variants = new Mapping {
-    ["selectButtons"] = buttonsDef
-    ["selectDropdown"] = menuDef("<span \(chosenSlot.bind)>\(chosenSlot)</span>")
-    ["selectVarDropdown"] = menuDef(panelSlot.toString())
-    ["selectCycle"] = cycleDef
-    ["selectVarCycle"] = varCycleDef
-  }
-  card =
-    if (look == "buttons") "selectButtons"
-    else "select\(if (target is varMod.Variable) "Var" else "")\(if (look == "dropdown") "Dropdown" else "Cycle")"
-  cardDef = variants!![card]
-  hidden target: Over
+/// The options as buttons, a menu or one button stepping round. A menu's label
+/// and a cycle's face follow a variable in the client, and an entity from the
+/// server, so each target has a class ([[VarSelect]], [[EntitySelect]]) and
+/// cards of its own.
+abstract class Select extends nodeMod.Node {
+  hidden target: varMod.Variable|hass.Options
   hidden look: SelectStyle = "buttons"
-  hidden choices: List<Choice> = offered(target).map((v) -> choiceOf(v))
+  hidden choices: List<Choice> = List()
+  /// The target, for a message.
+  hidden targetName: String
   /// Whether a press chooses the NEXT option rather than its own.
   hidden cycling: Boolean = look == "cycle"
+  cardDef = variants!![card]
 
   /// These options, in this order. On an entity, a subset of what it offers,
   /// relabelled or with icons; a value it does not offer names itself.
   function options(os: List<String|Choice>): this =
-    let (self = this) let (cs = os.map((o) -> choiceOf(o))) let (have = offered(self.target))
-      let (stray = if (self.target is varMod.Variable) List() else cs.filter((ch) -> !have.contains(ch.value)))
-        if (!stray.isEmpty)
-          throw("c.select(\(targetName(self.target))) offers no \(stray.map((ch) -> ch.value).join(", ")): it has \(have.join(", ")).")
-        else (self) { choices = cs }
+    let (self = this) let (cs = os.map((o) -> choiceOf(o))) (self) { choices = cs }
 
   function style(s: SelectStyle): this = (this) { look = s }
 
   /// One option's node: choosing `pick` on a press, lit while `ch` is chosen.
   /// A cycle's face is a pill in the option's look, as a slider's buttons are.
-  function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
-    let (t = target) let (cyc = cycling)
-      if (t is varMod.Variable)
-        if (cyc)
-          // A view switch answers too fast for a spinner to mean anything.
-          buttonMod.pill((t.choose(pick.value)) { icon = ch.icon; label = ch.label; busyVisual = false })
-        else tabsMod.tabButton(t, ch.value, ch.label)
-      else if (cyc)
-        buttonMod.pill((entityCall(t, pick.value)) { icon = ch.icon; label = ch.label })
-          .cellClassWhen("fh-chosen", t.current.eq(ch.value))
-      else
-        new EntityOption {
-          label = ch.label
-          icon = ch.icon
-          tapAction = entityCall(t, pick.value)
-        }.cellClassWhen("fh-chosen", t.current.eq(ch.value))
+  abstract function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode
 
   /// Each option's node, in order.
   hidden optionNodes: List<nodeMod.LayoutNode> =
     let (self = this) let (cs = choices)
-      if (cs.isEmpty)
-        throw("c.select(\(targetName(target))) has no options\(if (target is varMod.Variable) ": give them with .options(…)" else "").")
+      if (cs.isEmpty) throw("c.select(\(targetName)) has no options: give them with .options(…).")
       else cs.mapIndexed((i, ch) -> self.optionNode(ch, if (self.cycling) cs[(i + 1) % cs.length] else ch))
 
-  // An entity's value, as its option's label. One outside the options shows as
+  children = optionNodes.toListing()
+}
+
+/// A select over a node variable.
+class VarSelect extends Select {
+  hidden target: varMod.Variable
+  variants = new Mapping {
+    ["selectButtons"] = buttonsDef
+    ["selectVarDropdown"] = menuDef(panelSlot.toString())
+    ["selectVarCycle"] = varCycleDef
+  }
+  card =
+    if (look == "buttons") "selectButtons"
+    else if (look == "dropdown") "selectVarDropdown"
+    else "selectVarCycle"
+  hidden targetName = target.name
+
+  function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
+    // A view switch answers too fast for a spinner to mean anything.
+    if (cycling) buttonMod.pill((target.choose(pick.value)) { icon = ch.icon; label = ch.label; busyVisual = false })
+    else tabsMod.tabButton(target, ch.value, ch.label)
+
+  // The chosen option's label or button: only that one is sent.
+  hidden panel: nodeMod.LayoutNode =
+    if (cycling) groupMod.inner("div", "fh-select-cycles", panelsOf(target, optionNodes, choices))
+    else groupMod.inner("span", "", panelsOf(target, choices.map((ch) -> new ChoiceLabel { label = ch.label; icon = ch.icon }), choices))
+
+  children = if (cycling) new Listing {} else optionNodes.toListing()
+  slots {
+    when (look != "buttons") { panelSlot.of(new Listing { panel }) }
+  }
+}
+
+/// A select over what an entity offers.
+class EntitySelect extends Select {
+  hidden target: hass.Options
+  variants = new Mapping {
+    ["selectButtons"] = buttonsDef
+    ["selectDropdown"] = menuDef("<span \(chosenSlot.bind)>\(chosenSlot)</span>")
+    ["selectCycle"] = cycleDef
+  }
+  card =
+    if (look == "buttons") "selectButtons"
+    else if (look == "dropdown") "selectDropdown"
+    else "selectCycle"
+  hidden choices = target.list.toList().map((v) -> choiceOf(v))
+  hidden targetName = target.owner.entity_id + (if (target.name != null) " " + target.name!! else "")
+
+  function options(os: List<String|Choice>): this =
+    let (self = this) let (cs = os.map((o) -> choiceOf(o))) let (have = target.list.toList())
+      let (stray = cs.filter((ch) -> !have.contains(ch.value)))
+        if (!stray.isEmpty)
+          throw("c.select(\(targetName)) offers no \(stray.map((ch) -> ch.value).join(", ")): it has \(have.join(", ")).")
+        else (self) { choices = cs }
+
+  function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
+    let (press = entityCall(target, pick.value))
+      (if (cycling) buttonMod.pill((press) { icon = ch.icon; label = ch.label })
+      else new EntityOption { label = ch.label; icon = ch.icon; tapAction = press })
+        .cellClassWhen("fh-chosen", target.current.eq(ch.value))
+
+  // The entity's value, as its option's label. One outside the options shows as
   // itself, and none at all (a player with no source) as a dash.
   hidden chosen: slotMod.Reading =
-    let (o = target as hass.Options) let (cs = choices)
-      (o.current) {
+    let (now = target.current) let (cs = choices)
+      (now) {
         default = "–"
         steps {
           new simpleMod.Match {
             cases { for (ch in cs) { [ch.value] = ch.label } }
-            otherwise = new slotMod.EntityRead { part = (o.current.source as slotMod.EntityRead).part }
+            otherwise = new slotMod.EntityRead { part = (now.source as slotMod.EntityRead).part }
           }
         }
       }
 
-  // A variable's value, as its option's label or button: only the chosen one is
-  // sent.
-  hidden panel: nodeMod.LayoutNode =
-    let (v = target as varMod.Variable) let (cs = choices)
-      if (cycling) groupMod.inner("div", "fh-select-cycles", panelsOf(v, optionNodes, cs))
-      else groupMod.inner("span", "", panelsOf(v, cs.map((ch) -> new ChoiceLabel { label = ch.label; icon = ch.icon }), cs))
-
-  children = if (card == "selectVarCycle") new Listing {} else optionNodes.toListing()
   slots {
-    when (card == "selectDropdown") { slotMod.signalled(chosenSlot, chosen, slotMod.asText) }
-    when (card.startsWith("selectVar")) { panelSlot.of(new Listing { panel }) }
+    when (look == "dropdown") { slotMod.signalled(chosenSlot, chosen, slotMod.asText) }
   }
 }
 
@@ -278,7 +291,8 @@ class EntityOption extends nodeMod.Node {
 
 /// `c.select(target)`: buttons until `.style(…)` says otherwise.
 function select(t: Target): Select =
-  new Select { target = if (t is hass.SelectLike) t.choices else t }
+  if (t is varMod.Variable) new VarSelect { target = t }
+  else new EntitySelect { target = if (t is hass.SelectLike) t.choices else t as hass.Options }
 
 /// A select over a node variable, above the cards beneath it: it declares the
 /// variable at its first option, or at [[defaultingTo]], so its readers below
@@ -288,14 +302,14 @@ function select(t: Target): Select =
 ///       c.iff(view.valueIs("detail")).then(…)
 ///     })
 class Chooser extends nodeMod.Node {
-  hidden bar: Select(target is varMod.Variable)
+  hidden bar: VarSelect
   hidden defaultValue: varMod.Value = bar.choices.first.value
   card = "chooser"
   cardDef = new nodeMod.CardDef {
     classes = "fh-col"
     template = "\(barSlot)\(slotMod.childrenSlot)"
   }
-  vars { (bar.target as varMod.Variable).defaultingTo(defaultValue) }
+  vars { bar.target.defaultingTo(defaultValue) }
   slots {
     let (b = bar) barSlot.of(new Listing { b })
   }
