@@ -952,6 +952,16 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText("// mine")
       assertThat(text).not().containsText("fourth")
       assertThat(unsaved).hasCount(1)
+
+      val said = page.locator("#fh-status-msg")
+      page.keyboard().press("Control+s")
+      assertThat(said).containsText("was changed elsewhere since")
+      assertThat(unsaved).hasCount(1)
+      assert(os.read(file).contains("fourth"))
+      page.keyboard().press("Control+s")
+      assertThat(said).containsText("saved ✓")
+      assertThat(unsaved).hasCount(0)
+      assert(os.read(file).contains("// mine"))
     }
   }
 

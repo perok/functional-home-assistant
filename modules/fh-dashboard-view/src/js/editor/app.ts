@@ -215,7 +215,15 @@ async function save() {
   const file = current
   const doc = view.state.doc
   setMsg("saving…")
-  const res = await fetch(base.pathname + "edit/file/" + file.name, { method: "PUT", body: doc.toString() })
+  const body = JSON.stringify({ text: doc.toString(), replaces: file.saved.toString() })
+  const res = await fetch(base.pathname + "edit/file/" + file.name, { method: "POST", body, headers: { "Content-Type": "application/json" } })
+  if (res.status === 409) {
+    // The next save is over what is there now, unless that moves again.
+    file.saved = stateOf(await res.text(), []).doc
+    mark(file)
+    setMsg("not saved: " + file.name + " was changed elsewhere since. Save again to replace that with yours")
+    return
+  }
   if (!res.ok) { setMsg("save failed"); return }
   file.saved = doc
   mark(file)

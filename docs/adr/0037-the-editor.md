@@ -98,6 +98,8 @@ then have had to know to leave it out.
   leaves the next question waiting for ever.
 - **What is unsaved is the browser's to keep.** Told of another draft than before, as after those
   minutes or a restart, it sends its text again.
+- **A save says which text it replaces** and is refused where the file is another by then, with the text
+  that is there, so the next save is over that one. `fh push --write` replaces whatever is there.
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
 

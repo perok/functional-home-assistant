@@ -79,21 +79,31 @@ final class EditorRoutes(
             ).apply(req).getOrElseF(NotFound())
         })
 
+      // Whatever is there: `fh push --write` sends what is on another disk.
       case req @ PUT -> "edit" /: "file" /: rest =>
-        (resolveEditable(rest) match {
-          case None =>
-            Forbidden("""{"error":"not an editable dashboard source"}""")
-          case Some(p) =>
-            req.bodyText.compile.string.flatMap { body =>
-              // Identical bytes are skipped: touching the file re-evaluates the
-              // site and repaints every connected browser.
+        editable(rest)(p =>
+          req.bodyText.compile.string
+            .flatMap(body => IO.blocking(write(p, body)))
+            .flatMap(saved(p, _))
+        )
+
+      // The editor's save: of the text it had, or it is told what is there now.
+      case req @ POST -> "edit" /: "file" /: rest =>
+        editable(rest)(p =>
+          req
+            .asJsonDecode[EditorRoutes.Save]
+            .flatMap(save =>
               IO.blocking {
-                val same = os.exists(p) && os.read(p) == body
-                if (!same) os.write.over(p, body)
-                !same
-              }.flatMap(saved(p, _))
-            }
-        })
+                val now = if (os.exists(p)) os.read(p) else ""
+                Either.cond(
+                  EditorRoutes.sameText(now, save.replaces) ||
+                    now == save.text,
+                  write(p, save.text),
+                  now
+                )
+              }.flatMap(_.fold(Conflict(_), saved(p, _)))
+            )
+        )
 
       // Of the text as sent: what is typed is on no disk.
       case req @ POST -> Root / "edit" / "card" =>
@@ -161,6 +171,22 @@ final class EditorRoutes(
 
   private val ownComponents: IO[Boolean] =
     IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
+
+  private def editable(path: Uri.Path)(
+      f: os.Path => IO[Response[IO]]
+  ): IO[Response[IO]] =
+    resolveEditable(path).fold(
+      Forbidden("""{"error":"not an editable dashboard source"}""")
+    )(f)
+
+  /** Whether it was another text. Identical bytes are skipped: touching the
+    * file re-evaluates the site and repaints every connected browser.
+    */
+  private def write(p: os.Path, text: String): Boolean = {
+    val same = os.exists(p) && os.read(p) == text
+    if (!same) os.write.over(p, text)
+    !same
+  }
 
   /** `used`: whether the entrypoint reads this file ([[PklBuild.fileImports]],
     * from disk now, not the running site). A note, not a gate: a gate would
@@ -293,6 +319,14 @@ object EditorRoutes {
       to: CardPlaces.Item,
       where: CardEdits.Where
   ) derives Decoder
+
+  /** `replaces`: the text of the file as the editor last had it. */
+  private final case class Save(text: String, replaces: String) derives Decoder
+
+  /** As CodeMirror has a text, whose lines end in `\n` whatever the file's do.
+    */
+  private def sameText(a: String, b: String): Boolean =
+    a.replaceAll("\r\n?", "\n") == b.replaceAll("\r\n?", "\n")
 
   // Named because it has no `.pkl` extension.
   val Manifest: String = "PklProject"
