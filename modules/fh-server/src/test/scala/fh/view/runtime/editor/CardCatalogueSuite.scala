@@ -125,4 +125,22 @@ class CardCatalogueSuite extends CatsEffectSuite {
       assert(card(all, "title").isDefined)
     }
   }
+
+  test("only what it is made of makes it another: no page is") {
+    DraftFixture.workspace.use(ws =>
+      IO.blocking {
+        val all = PklDraft.sourcesOf(ws.dir)
+        def key(more: (String, String)*) =
+          CardCatalogue.key(ws.dir, all ++ more)
+        val before = key()
+        assertEquals(key("home.pkl" -> DraftFixture.island("other")), before)
+        assertEquals(key("site.pkl" -> DraftFixture.site("other")), before)
+        assertNotEquals(key("own.pkl" -> own), before)
+        assertNotEquals(key("own.pkl" -> own), key("own.pkl" -> s"$own\n"))
+        // What a refreshed dump, or another library, is resolved to.
+        os.write.append(ws.dir / "PklProject.deps.json", "\n")
+        assertNotEquals(key(), before)
+      }
+    )
+  }
 }

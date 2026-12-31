@@ -94,8 +94,12 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
 - **The call is written as the file would**: by its own names for the library and the dump, with an
   import where one is missing, which is the workspace's `components.pkl` if there is one. A function
   that returns several is written with `...`.
-- **The draft's evaluator makes the list**, in some 0.3 s on a development machine and 0.05 once it has the
-  library, so it is made anew each time and never stale.
+- **The list is kept, and shown while a new one is made** (`CardCatalogue.Kept`). It is made anew when
+  what it depends on has changed: the library, the dump, or a file of the author's that amends nothing.
+  Those are compared, with no evaluation, when `/edit` opens, when *Add…* does and after the dump is
+  refreshed, so an edit of a page never makes one. The status bar says while one is made. What is picked
+  from the old one meanwhile may be gone; the text then does not compile, and says where. A list with
+  unsaved functions is its own draft's, and not written to disk.
 - **Options of a card that is there (`.icon(…)`, `.columns(…)`) are the text's**, with completion.
 
 ### `/edit` runs a language server beside itself

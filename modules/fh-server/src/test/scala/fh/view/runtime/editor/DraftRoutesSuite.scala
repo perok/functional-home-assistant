@@ -221,4 +221,51 @@ class DraftRoutesSuite extends CatsEffectSuite {
       }
     )
   }
+
+  test("what can be added is there at once the next time, saved text's alone") {
+    val mine = """import "@fh-dashboard/components.pkl" as c
+                 |word = "helped"
+                 |function mine(): c.LayoutNode = c.title("x")
+                 |""".stripMargin
+    routes.use { r =>
+      def kept(id: String) =
+        r.get(s"/edit/draft/$id/catalogue/kept").flatMap(_.as[Json]).map { k =>
+          (
+            k.hcursor
+              .downField("catalogue")
+              .get[List[Json]]("cards")
+              .toOption
+              .map(_.flatMap(_.hcursor.get[String]("name").toOption)),
+            k.hcursor.get[Boolean]("holds")
+          )
+        }
+      def look(id: String) =
+        r.get(s"/edit/draft/$id/catalogue").map(_.status)
+      def write(id: String, texts: (String, String)*) =
+        r.run(
+          Request[IO](Method.PUT, Uri.unsafeFromString(s"/edit/draft/$id"))
+            .withEntity(texts.toMap.asJson),
+          Some(r.auth.defaultSession)
+        )
+      for {
+        saved <- r.opened.use { (id, _) =>
+          for {
+            _ <- assertIO(kept(id), (None, Right(false)))
+            _ <- assertIO(look(id), Status.Ok)
+            first <- kept(id)
+            _ = assertEquals(first._2, Right(true))
+            _ <- write(id, "home.pkl" -> island("other"))
+            _ <- assertIO(kept(id), first)
+            _ <- write(id, "helper.pkl" -> mine)
+            _ <- assertIO(kept(id), (first._1, Right(false)))
+            _ <- assertIO(look(id), Status.Ok)
+            now <- kept(id)
+            _ = assert(now._1.exists(_.contains("mine")), clue = now)
+            _ = assertEquals(now._2, Right(true))
+          } yield first
+        }
+        _ <- r.opened.use((id, _) => assertIO(kept(id), saved))
+      } yield ()
+    }
+  }
 }

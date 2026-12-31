@@ -94,8 +94,7 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
 
 /** The form a card is chosen in, and given what it shows. */
 export function addForm(on: {
-  /** Or why there is none. */
-  catalogue: () => Promise<Catalogue | string>
+  refresh: () => void
   pages: () => Option[]
   put: (card: NewCard, where: Where) => void
 }) {
@@ -171,17 +170,20 @@ export function addForm(on: {
     })
 
   return {
-    async open() {
+    open() {
       form.hidden = false
-      all = null
       find.value = ""
       browse()
-      cards.textContent = "Looking up what there is…"
-      const found = await on.catalogue()
+      if (!all) cards.textContent = "Looking up what there is…"
+      on.refresh()
+    },
+    /** What can be added, or why that is not known. */
+    offer(found: Catalogue | string) {
       if (typeof found === "string") cards.textContent = found
       else {
         all = found
-        browse()
+        // Not from under a card being given what it takes.
+        if (!chosen) browse()
       }
     },
     close: () => { form.hidden = true },

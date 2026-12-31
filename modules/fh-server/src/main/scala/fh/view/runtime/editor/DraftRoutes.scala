@@ -57,6 +57,18 @@ private[runtime] final class DraftRoutes(
     case GET -> Root / "edit" / "draft" / id / "catalogue" =>
       drafted(id)(_.draft.catalogue.flatMap(Ok(_)))
 
+    case GET -> Root / "edit" / "draft" / id / "catalogue" / "kept" =>
+      drafted(id)(
+        _.draft.catalogueKept.flatMap(kept =>
+          Ok(
+            Json.obj(
+              "catalogue" -> kept.last.asJson,
+              "holds" -> kept.holds.asJson
+            )
+          )
+        )
+      )
+
     case req @ _ -> "edit" /: "draft" /: id /: rest =>
       drafted(id)(served(_, req, rest))
   }
