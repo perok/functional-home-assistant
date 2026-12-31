@@ -48,7 +48,7 @@ class PklLspProjectSuite extends munit.FunSuite {
     assertEquals(said.out.text(), os.read(described))
 
     val first = file
-    os.mtime.set(cli, 0)
+    val _ = os.mtime.set(cli, 0)
     refresh(workspace(root, "two"))
     assertEquals(os.mtime(cli), 0L)
 
