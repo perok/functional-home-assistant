@@ -399,7 +399,7 @@ class EditorSmokeSuite extends SmokeSuite {
         "**/catalogue/kept",
         answer(_, s"""{"catalogue":${list("before")},"holds":false}""")
       )
-      page.route("**/catalogue", r => waiting.add(r))
+      page.route("**/catalogue", waiting.put(_))
       card(page, "c.column(new {\n  c.title(\"one\")\n})")
       page.locator("#fh-pick").click()
       page
