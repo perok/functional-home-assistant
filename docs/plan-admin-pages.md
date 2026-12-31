@@ -66,7 +66,7 @@ that waits is said in a toast (ADR 0011).
 **A save of a file changed elsewhere, built:** it is refused once (ADR 0037).
 
 **Left: what the editor still asks by requests of its own.** They become fetches and commands of the
-`draft` provider, on the page's stream or as a press, so what is said of a slow or lost connection is said
+`editor` provider, on the page's stream or as a press, so what is said of a slow or lost connection is said
 of these too.
 
 ### 6. A provider has fetches and commands
@@ -91,7 +91,10 @@ which finds the instance and keeps the drawn charts, becomes `Providers`.
 | Provider | Instances | State | Fetches | Commands |
 |---|---|---|---|---|
 | `history` | one, shared | cached series, when each is due | `of` | none |
-| `draft` | one per session that uses it | unsaved text, last build, card list | `card`, `build`, `files`, `cards` | `move`, `add`, `set`, `option`, `write`, `save` |
+| `editor` | one per session that uses it | unsaved text, last build, card list | `card`, `build`, `files`, `cards` | `move`, `add`, `set`, `option`, `write`, `save` |
+
+The `draft` provider becomes `editor`, `p.editor`, since it has the files and saving too: what the card
+`c.admin.editor` talks to. A draft is the site with what is unsaved, which the provider holds.
 
 An instance per session closes by its own clock, as now (ADR 0031, decision 6); a command counts as use.
 
@@ -102,7 +105,7 @@ the add-on's code.
 
 A PR each:
 
-1. *The shape*, with today's three fetches moved over. Nothing an author sees changes.
+1. *The shape*, and the name `editor`, with today's three fetches moved over. Nothing an author sees changes.
 2. *Picking and changing a card*: `move`, `add`, `set`, `option`, the first commands. A pick is one press,
    where it is five or six requests today.
 3. *The card list, the files, the unsaved text and saving.* The list is asked for while *Add…* is open. The
