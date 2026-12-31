@@ -71,15 +71,26 @@ private[view] object PklLspProject {
     }
   }
 
-  private def writeCli(cache: os.Path): Unit =
-    os.write.over(
-      cli(cache),
+  /** Never written in place, nor for nothing: a file open for writing cannot be
+    * run, and another workspace's language server may be running it.
+    */
+  private def writeCli(cache: os.Path): Unit = {
+    val script =
       s"""#!/bin/sh
          |[ "$$1" != eval ] || cat "$$$DescribedEnv"
-         |""".stripMargin,
-      perms = "rwxr-xr-x",
-      createFolders = true
-    )
+         |""".stripMargin
+    val at = cli(cache)
+    if (!os.exists(at) || os.read(at) != script) {
+      os.makeDir.all(at / os.up)
+      val next = os.temp(
+        script,
+        dir = at / os.up,
+        perms = "rwxr-xr-x",
+        deleteOnExit = false
+      )
+      os.move(next, at, replaceExisting = true, atomicMove = true)
+    }
+  }
 
   private def write(
       dashboardsDir: os.Path,
