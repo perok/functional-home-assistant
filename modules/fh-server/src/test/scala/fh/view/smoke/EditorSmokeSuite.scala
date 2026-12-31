@@ -167,18 +167,25 @@ class EditorSmokeSuite extends SmokeSuite {
 
   /** `text` as the card of the entry, which ends with it. */
   private def card(page: Page, text: String): Unit = {
-    page.locator(".cm-content").click()
-    page.keyboard().press("Control+End")
+    atEnd(page)
     page.keyboard().press("Shift+ArrowUp")
     page.keyboard().insertText(s"card = $text\n")
   }
 
   /** Types `text` on a line of its own at the end of the file. */
   private def write(page: Page, text: String): Unit = {
-    page.locator(".cm-content").click()
-    page.keyboard().press("Control+End")
+    atEnd(page)
     page.keyboard().press("Enter")
     page.keyboard().`type`(text)
+  }
+
+  /** The preview can be there before the file is, and what is typed then is
+    * lost.
+    */
+  private def atEnd(page: Page): Unit = {
+    assertThat(page.locator("#fh-status-file")).not().isEmpty()
+    page.locator(".cm-content").click()
+    page.keyboard().press("Control+End")
   }
 
   private def offered(page: Page, label: String): Locator =
