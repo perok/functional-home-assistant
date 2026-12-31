@@ -227,7 +227,7 @@ another. ADR 0016, 0023, 0024.
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
 every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, written
-down or posted, or none to clear it), or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+down or posted, or none to clear it), a **command**, or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -666,6 +666,10 @@ neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **ans
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a
 forecast or a camera.
+
+**Command** — what a provider does once, at a press, where a fetch is asked again whenever the server
+needs to: a kind of declared call (`CallDecl.Command`), with an input the page posts and an **output**
+in the answer to that press, which the card that pressed reads as a signal. ADR 0031.
 
 **Answer** — what a provider answers with: DATA plus a **version**, travelling together so a version
 with no content cannot be written. The version says AS OF WHEN this content became current, must be

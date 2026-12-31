@@ -2,7 +2,14 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, EditorFetch, FetchKey, SessionProvider, TextPlace}
+import fh.view.fetch.{
+  Answer,
+  EditorCommand,
+  EditorFetch,
+  FetchKey,
+  SessionProvider,
+  TextPlace
+}
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
 import io.circe.Json
@@ -34,11 +41,17 @@ class EditorFetchSuite extends DumpOnTimeout {
       |const local at: slotMod.PostedRead = new { key = "at"; type = "text"; js = "evt.detail" }
       |const local answer = slotMod.slot("answer")
       |
+      |const local posted: slotMod.PostedJson = new { key = "input"; js = "evt.detail" }
+      |const local moves: slotMod.CallSlot = new {
+      |  name = "moves"
+      |  declares = new slotMod.CommandCall { command = p.editor.move; input = posted }
+      |}
+      |
       |local class Peek extends nodeMod.Node {
       |  card = "peek"
       |  cardDef = new nodeMod.CardDef {
       |    attrs = "data-on:pick=\"\(tapMod.post(tapMod.tapCall, List(at)))\""
-      |    template = "<code>\(answer)</code>"
+      |    template = "<code>\(answer)</code><b data-on:move=\"\(tapMod.post(moves, List(posted)))\"></b>"
       |  }
       |  slots {
       |    answer.of(new slotMod.Reading {
@@ -46,6 +59,7 @@ class EditorFetchSuite extends DumpOnTimeout {
       |      steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
       |    })
       |    ...tapMod.tapRoute(picked.choosePosted(at))
+      |    moves
       |  }
       |}
       |
@@ -67,7 +81,7 @@ class EditorFetchSuite extends DumpOnTimeout {
       // Moves the text of each instance there is.
       tellings: Ref[IO, Map[Int, IO[Unit]]]
   ) {
-    val of: SessionProvider.Open[EditorFetch] = rolled =>
+    val of: SessionProvider.Open[EditorFetch, EditorCommand] = rolled =>
       for {
         n <- Resource.make(
           opened.updateAndGet(_ + 1).flatTap(n => open.update(_ + n))
@@ -82,10 +96,19 @@ class EditorFetchSuite extends DumpOnTimeout {
             )
           )
           .toResource
-      } yield new SessionProvider[EditorFetch] {
+      } yield new SessionProvider[EditorFetch, EditorCommand] {
         def answer(q: EditorFetch, keys: Iterable[FetchKey]) =
           asked.update(_ ++ keys) *> moves.get.map(m =>
             Answer(m, Json.fromString(s"draft $n, $q, text $m"))
+          )
+        def run(command: EditorCommand, input: Json) =
+          IO.pure(
+            Json.obj(
+              "from" -> n.asJson,
+              "did" -> command.name.asJson,
+              "with" -> input,
+              "none" -> Json.Null
+            )
           )
       }
 
@@ -137,6 +160,17 @@ class EditorFetchSuite extends DumpOnTimeout {
         body = body(Json.obj("at" -> Json.fromString(place)))
       ).map(_._2)
 
+    /** What its card has the provider do with `input`; what is answered. */
+    def move(input: (String, Json)*): IO[String] =
+      ts.postResult(
+        // Its second press, so not the first in the page.
+        TestDashboard
+          .pressIn(doc.html.split("data-on:move").last, "d_c_0_branch_0_0")
+          .getOrElse(sys.error(s"no command: ${doc.html}")),
+        as = Some(as),
+        body = body(Json.obj(input*))
+      ).map(_._2)
+
     def leave: IO[Unit] =
       ts.postResult(press("d_c_1"), as = Some(as), body = body(Json.obj())).void
 
@@ -186,6 +220,58 @@ class EditorFetchSuite extends DumpOnTimeout {
           _ <- p.hears("draft 1, Card(TextPlace(site.pkl,3,1)), text 1")
         } yield assertEquals(none, Set.empty)
       )
+    }
+  }
+
+  test("a command is done by the page's own provider, for its card alone") {
+    val input = Json.obj("text" -> "a".asJson, "line" -> 1.asJson)
+    served() { (ts, _) =>
+      (
+        page(ts, ts.auth.defaultSession),
+        page(ts, ts.auth.defaultSession)
+      ).tupled
+        .use((one, other) =>
+          for {
+            _ <- one.pick(at("site.pkl", 1, 1))
+            _ <- one.hears("draft 1,")
+            _ <- other.pick(at("site.pkl", 1, 1))
+            _ <- other.hears("draft 2,")
+            told <- other.move("input" -> input)
+            none <- other.move()
+            heard <- one.allHeard
+          } yield {
+            // Text: a signal's object would lose what is null.
+            assertEquals(
+              io.circe.parser.parse(told),
+              Right(
+                Json.obj(
+                  "_d_c_0_branch_0_0__output" ->
+                    s"""{"from":2,"did":"move","with":${input.noSpaces},"none":null}""".asJson
+                )
+              )
+            )
+            assert(none.contains("the press posted no 'input'"), clue = none)
+            assert(!heard.contains("did"), clue = heard)
+          }
+        )
+    }
+  }
+
+  test("nobody but an admin has a command done") {
+    served() { (ts, drafts) =>
+      ts.auth
+        .sessionFor(TestAuth.guest)
+        .flatMap(
+          page(ts, _).use(p =>
+            for {
+              why <- p.move("input" -> Json.obj())
+              open <- drafts.open.get
+            } yield {
+              assert(why.contains("only an admin may do that"), clue = why)
+              assertEquals(open, Set.empty)
+            }
+          )
+        )
     }
   }
 

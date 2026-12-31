@@ -138,6 +138,22 @@ two admins have one role, and a draft each.
 
 A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.
 
+### A provider has commands beside its fetches
+
+A fetch gets something, and the server asks again whenever it needs to. A **command**
+(`CallDecl.Command`, `ProviderCommand`) is done once, at a press, and never repeated. It is a kind of
+declared call, so `.then(…)`, the busy state and a refusal are a tap's (ADR 0019, 0024).
+
+- **It has an output**, in the answer to that press, for the card that pressed: the signal
+  `_<node>__output`, as JSON text. Merged as an object, a second output would keep what the first had and
+  it has not, and a `null` in it would be taken out.
+- **The same instance does it**, so a fetch can see what a command did, and it counts as use for the
+  clock. Its input is one value of any shape (`PostedJson`), which the command reads as its own type.
+- **An admin's alone**, as the editor's answers are.
+
+Rejected: **a command as a fetch whose parameter is what to do**. The server asks a fetch again on its own,
+so a change of a text would be given for the text it had changed, and be done twice.
+
 Rejected: **the session holding the draft** for a provider to find there, since each thing a provider
 remembers would become a member of the session; **closing with the session**, which going to another
 page in the same tab does not end; **one shared provider keyed by session**, whose answers go as soon as

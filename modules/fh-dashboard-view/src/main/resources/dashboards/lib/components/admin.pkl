@@ -6,6 +6,7 @@ module components.admin
 import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
 import "../providers/editor.pkl" as editorMod
 
 /// The editor of the dashboards' files, with its preview. It fills what the page
@@ -17,13 +18,31 @@ hidden editor: Editor = new Editor {}.grow()
 
 const local told: slotMod.Slot = slotMod.slot("told")
 
+/// What the element asks for by an event `fh-<name>`, whose detail is the input.
+const local commands: Map<String, slotMod.Command> = Map(
+  "move", editorMod.move,
+  "add", editorMod.add,
+  "set", editorMod.set,
+  "option", editorMod.option)
+
+const local posted: slotMod.PostedJson = new { key = "input"; js = "evt.detail" }
+
+const local calls: Map<String, slotMod.CallSlot> =
+  commands.map((n, c) -> Pair(n, new slotMod.CallSlot {
+    name = n
+    declares = new slotMod.CommandCall { command = c; input = posted }
+  }))
+
+const local presses: String =
+  calls.values.map((s) -> #" data-on:fh-\#(s.name)="$\#(tapMod.outputSig) = ''; \#(tapMod.post(s, List(posted)))""#).join("")
+
 class Editor extends nodeMod.Node {
   card = "editor"
   cardDef = new nodeMod.CardDef {
     classes = "fh-editor-card"
     // The element is in the page's own script, and loads the editor
     // (`src/js/editor/element.ts`).
-    template = "<fh-editor told=\"\(told)\"></fh-editor>"
+    template = #"<fh-editor told="\#(told)" data-signals:\#(tapMod.outputSig)="''" data-attr:output="$\#(tapMod.outputSig)"\#(presses)></fh-editor>"#
     css = """
       .fh-editor-card{position:relative;min-block-size:28rem}
       .fh-editor-card>fh-editor{position:absolute;inset:0}
@@ -31,6 +50,7 @@ class Editor extends nodeMod.Node {
       """
   }
   slots {
+    ...calls.values
     told.of(new slotMod.Reading {
       source = new slotMod.FetchRead { fetch = editorMod.build }
       steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }

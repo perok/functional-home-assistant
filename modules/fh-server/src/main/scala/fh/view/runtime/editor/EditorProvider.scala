@@ -1,8 +1,15 @@
 package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
-import fh.view.fetch.{Answer, EditorFetch, FetchKey, SessionProvider}
+import fh.view.fetch.{
+  Answer,
+  EditorCommand,
+  EditorFetch,
+  FetchKey,
+  SessionProvider
+}
 import fs2.concurrent.Signal
+import io.circe.Json
 
 /** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
   * its own. An answer that moves is told of once: whoever still shows it asks
@@ -10,14 +17,17 @@ import fs2.concurrent.Signal
   */
 private[runtime] object EditorProvider {
 
-  def open(draft: Resource[IO, Draft]): SessionProvider.Open[EditorFetch] =
+  def open(
+      draft: Resource[IO, Draft],
+      commands: EditorCommands
+  ): SessionProvider.Open[EditorFetch, EditorCommand] =
     rolled =>
       for {
         of <- draft
         build <- of.build
         ofText <- telling(of.numbered, rolled)
         ofBuild <- telling(build, rolled)
-      } yield new SessionProvider[EditorFetch] {
+      } yield new SessionProvider[EditorFetch, EditorCommand] {
         // Before the answer is read, or a change in between is told to nobody.
         def answer(
             fetch: EditorFetch,
@@ -26,6 +36,9 @@ private[runtime] object EditorProvider {
           case EditorFetch.Card(at) => ofText(keys) *> of.card(at)
           case EditorFetch.Build    => ofBuild(keys) *> build.get
         }
+
+        def run(command: EditorCommand, input: Json): IO[Json] =
+          commands.run(command, input)
       }
 
   /** Takes the keys to tell `rolled` of once `answer` next moves. */

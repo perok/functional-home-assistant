@@ -7,7 +7,7 @@ import fh.view.history.{ChartDraw, ChartStage, History, Window}
 import fh.view.model.{NodeId, Step}
 
 import io.circe.parser.decode
-import io.circe.{Codec, Json}
+import io.circe.{Codec, Decoder, DecodingFailure, Json}
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -98,6 +98,57 @@ enum EditorFetch derives CanEqual {
   case Build
 }
 
+/** What the editor's provider does at a press. Each gives back a change of the
+  * text it was sent, or why there is none (ADR 0037).
+  */
+enum EditorCommand(val name: String) derives CanEqual {
+
+  /** A card put by another. */
+  case Move extends EditorCommand("move")
+
+  /** A card written by another. */
+  case Add extends EditorCommand("add")
+
+  /** Another argument for a card, or for one of its options. */
+  case Set extends EditorCommand("set")
+
+  /** An option called on a card. */
+  case Option extends EditorCommand("option")
+}
+
+/** A command as a call declares it, by its provider: a closed sum, as
+  * [[FetchRequest]] is.
+  */
+enum ProviderCommand derives CanEqual {
+  case Editor(command: EditorCommand)
+
+  def key: String = this match
+    case Editor(command) => s"${Provider.Editor.name}.${command.name}"
+}
+
+object ProviderCommand {
+
+  given Decoder[ProviderCommand] = Decoder.instance { c =>
+    (c.get[String]("provider"), c.get[String]("name")).flatMapN {
+      (provider, name) =>
+        val all = provider match
+          case Provider.Editor.name =>
+            EditorCommand.values.toList.map(e => e.name -> Editor(e))
+          case _ => Nil
+        all
+          .collectFirst { case (`name`, command) => command }
+          .toRight(
+            DecodingFailure(
+              s"the provider '$provider' has no command '$name'" +
+                (if (all.isEmpty) ""
+                 else s" — one of ${all.map(_._1).mkString(", ")}"),
+              c.history
+            )
+          )
+    }
+  }
+}
+
 /** A character of a file of the workspace, both counted from 1. */
 final case class TextPlace(file: String, line: Int, column: Int)
     derives Codec.AsObject,
@@ -150,12 +201,14 @@ final class Providers private (
     history: History,
     chart: ChartDraw,
     staged: SharedCache[Providers.StageKey, String],
-    editor: Option[SessionProvider[EditorFetch]]
+    editor: Option[SessionProvider[EditorFetch, EditorCommand]]
 ) {
   import Providers.StageKey
 
   /** As one session asks: what is shared, and its own `editor`. */
-  def withEditor(editor: SessionProvider[EditorFetch]): Providers =
+  def withEditor(
+      editor: SessionProvider[EditorFetch, EditorCommand]
+  ): Providers =
     new Providers(history, chart, staged, Some(editor))
 
   /** `keys` are the declarations closed into `request`, which its provider
@@ -170,12 +223,17 @@ final class Providers private (
       case FetchRequest.History(entityId, window) =>
         history.answer(identity, entityId, window, keys)
       case FetchRequest.Editor(fetch) =>
-        editor
-          .liftTo[IO](
-            FHError(403, "the editor is an admin's")
-          )
-          .flatMap(_.answer(fetch, keys))
+        editors.flatMap(_.answer(fetch, keys))
     }
+
+  /** Runs `command` once, for the session these are; what it gives back. */
+  def run(command: ProviderCommand, input: Json): IO[Json] =
+    command match {
+      case ProviderCommand.Editor(c) => editors.flatMap(_.run(c, input))
+    }
+
+  private def editors: IO[SessionProvider[EditorFetch, EditorCommand]] =
+    editor.liftTo[IO](FHError(403, "the editor is an admin's"))
 
   /** Tells `rolled` of each key asked under as its answer is about to move, for
     * the providers' lives. A key nobody asks for again is not told of again

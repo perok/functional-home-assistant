@@ -119,16 +119,19 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
   after them; what stands between them stays. So moving back gives the text there was.
 - **Removing takes what is about the card alone**: those comments, and the blank line or the `;` that set
   it apart. A comment on a line it shares is left.
-- **A card is put after another, or last inside one that holds cards** (`POST /edit/card/move`), as two
+- **A card is put after another, or last inside one that holds cards** (the command `move`), as two
   changes of one text. What holds cards is told by how it is written: a `new { … }` of items given to the
   function that makes the card, or a `children { … }`. It takes the indentation of where it comes, but
   for a text of several lines (`"""`), whose own is part of it.
 - **Within one file.** A name a card uses is one of its file's.
+- **What is asked of the server is a command** of the editor's provider (`EditorCommands`, ADR 0031), pressed as
+  any card presses: the element sends an event, the card's template posts it, and the answer is an attribute
+  the element reads. One at a time, since a second press of an element ends the first's request.
 
 ### A card is added from what the site can make
 
 *Add…* lists the functions that return a card, asks for what the chosen one takes, and writes the call
-after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
+after the picked card or last inside it (`NewCard`, the command `add`).
 
 - **The list is read off the types**, with `pkl:reflect` (`catalogue.pkl`, `CardCatalogue`): the
   library's `components.pkl`, and each of the author's files that amends nothing, with what is unsaved. So
@@ -154,14 +157,14 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
 
 The editor's place shows the *Text* or the picked card's *Form*. The form has a field for each argument of the call that
 makes it, the same as *Add…* has, and for each option it is given; each change is an edit of that argument alone
-(`CardCall`, `POST /edit/card/set`).
+(`CardCall`, the command `set`).
 
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
   number. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
-- **An option is written as a call** (`.icon(…)`, `POST /edit/card/option`), which needs no parentheses round the card. One set in
+- **An option is written as a call** (`.icon(…)`, the command `option`), which needs no parentheses round the card. One set in
   the card's braces is changed there and not moved: both say the same, and the form is not there to
   restyle a text. Taking the last one out of the braces takes them too.
 - **What can be called on a card is read off its class** (`optionsOf` in `catalogue.pkl`): the methods

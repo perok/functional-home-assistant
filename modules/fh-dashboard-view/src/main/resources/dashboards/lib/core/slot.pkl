@@ -203,6 +203,13 @@ class PostedRead extends Value {
   hidden js: String
 }
 
+/// What the press posts under [[key]], of whatever shape the command it is for
+/// takes.
+class PostedJson {
+  key: String
+  hidden js: String
+}
+
 /// A call a tap declares (`fh.view.model.CallDecl`), one kind per call.
 abstract class CallDecl {
   kind: String
@@ -227,11 +234,26 @@ class SetVarCall extends CallDecl {
   value: (String|PostedRead)?
 }
 
+/// What a named provider does, once, at a press. Each provider's module declares
+/// its own, as it does its [[Fetch]]es.
+class Command {
+  provider: String
+  name: String
+}
+
+/// [[command]], given what the press posts as [[input]]. What it gives back is
+/// for the card that pressed (`tapMod.outputSig`).
+class CommandCall extends CallDecl {
+  kind: "Command" = "Command"
+  command: Command
+  input: PostedJson
+}
+
 /// Each of [[steps]] once the one before it is done, a refused one ending the
 /// press.
 class SequenceCall extends CallDecl {
   kind: "Sequence" = "Sequence"
-  steps: List<ServiceCall|SetVarCall>(length > 1)
+  steps: List<ServiceCall|SetVarCall|CommandCall>(length > 1)
 }
 
 /// A call a node places under [[name]], which its template posts with

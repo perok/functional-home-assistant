@@ -4,7 +4,13 @@ import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{CardEdits, Minifier}
-import fh.view.fetch.{EditorFetch, FetchKey, SessionProvider, TextPlace}
+import fh.view.fetch.{
+  EditorCommand,
+  EditorFetch,
+  FetchKey,
+  SessionProvider,
+  TextPlace
+}
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import io.circe.Json
@@ -26,7 +32,7 @@ class EditorProviderSuite extends CatsEffectSuite {
   private final class Asking(
       val ws: Workspace,
       val draft: Draft,
-      provider: SessionProvider[EditorFetch],
+      provider: SessionProvider[EditorFetch, EditorCommand],
       val told: Queue[IO, List[FetchKey]]
   ) {
     def answer(question: EditorFetch): IO[Json] =
@@ -55,7 +61,12 @@ class EditorProviderSuite extends CatsEffectSuite {
         Logging.console.getLoggerFromName("draft")
       )
       told <- Queue.unbounded[IO, List[FetchKey]].toResource
-      provider <- EditorProvider.open(Resource.pure(draft))(told.offer)
+      provider <- EditorProvider.open(
+        Resource.pure(draft),
+        EditorCommands(ws.dir)
+      )(
+        told.offer
+      )
     } yield Asking(ws, draft, provider, told)).use(f)
 
   // `c.title("at home")`, the first of two in home.pkl.
@@ -135,7 +146,7 @@ class EditorProviderSuite extends CatsEffectSuite {
     asking(a =>
       a.card("home.pkl", line, column) *> (1 to 200).toList.traverse_(_ =>
         EditorProvider
-          .open(Resource.pure(a.draft))(a.told.offer)
+          .open(Resource.pure(a.draft), EditorCommands(os.pwd))(a.told.offer)
           .use(p =>
             p.answer(EditorFetch.Build, List(key)) *>
               p.answer(

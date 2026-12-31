@@ -24,6 +24,22 @@ class BuildFetch extends slotMod.Fetch {
   name: "build" = "build"
 }
 
+const local function command(n: String): slotMod.Command =
+  new { provider = "editor"; name = n }
+
+/// Each takes the text it is about, and gives back `{"edit": …}`, a change of
+/// that text, or `{"why": …}`, why there is none. The text is the page's to
+/// change, so nothing is on the server.
+///
+/// A card put by another.
+const hidden move: slotMod.Command = command("move")
+/// A card written by another.
+const hidden add: slotMod.Command = command("add")
+/// Another argument for a card, or for one of its options.
+const hidden set: slotMod.Command = command("set")
+/// An option called on a card.
+const hidden option: slotMod.Command = command("option")
+
 /// `{"draft": …, "site": …, "text": …}`: the draft's name, under which the
 /// editor writes to it, and what is wrong with each, `null` for nothing. Given
 /// again when a build ends otherwise than the last.

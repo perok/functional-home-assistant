@@ -1,5 +1,6 @@
 package fh.view.model
 
+import fh.view.fetch.ProviderCommand
 import io.circe.{Decoder, DecodingFailure}
 import io.circe.derivation.ConfiguredDecoder
 
@@ -29,6 +30,11 @@ enum CallDecl derives CanEqual:
     */
   case SetVar(variable: String, value: Option[Choosing])
 
+  /** What a provider does, given what the press posts as `input`: typed by the
+    * command, which reads it (ADR 0031).
+    */
+  case Command(command: ProviderCommand, input: PostedJson)
+
   /** Each of `steps` in turn, a refused one ending the press (ADR 0019). */
   case Sequence(steps: List[CallDecl])
 
@@ -36,6 +42,7 @@ enum CallDecl derives CanEqual:
   def each: List[CallDecl.Step] = this match
     case s: Service      => List(s)
     case v: SetVar       => List(v)
+    case c: Command      => List(c)
     case Sequence(steps) => steps.flatMap(_.each)
 
   def all: List[ValueExpr] = each.flatMap {
@@ -46,6 +53,8 @@ enum CallDecl derives CanEqual:
       value.toList.collect { case Choosing.Posted(key) =>
         ValueExpr(Value.Posted(key, ValueType.Text))
       }
+    case Command(_, input) =>
+      List(ValueExpr(Value.Posted(input.key, ValueType.Json)))
   }
 
   /** What it does, besides what it reaches: the fields a node can see. */
@@ -55,7 +64,7 @@ enum CallDecl derives CanEqual:
         ((CallField.Service -> s.service) ::
           s.data.toList.map((k, e) => CallField.Data(k) -> e))
           .map((f, e) => (if (i == 0) f else CallField.Later(i + 1, f)) -> e)
-      case (_: SetVar, _) => Nil
+      case (_: SetVar | _: Command, _) => Nil
     }
 
   lazy val id: CallId = CallId.of(this)
@@ -64,7 +73,13 @@ enum CallDecl derives CanEqual:
   def named: String = this match
     case s: Service   => s"the call ${s.service.literal.getOrElse(id)}"
     case SetVar(v, _) => s"the choice of '$v'"
+    case c: Command   => s"the command ${c.command.key}"
     case s: Sequence  => s.each.map(_.named).mkString(", then ")
+
+/** The key a press posts a value of any shape under. A service takes none: what
+  * Home Assistant is sent has a type of its own per field.
+  */
+final case class PostedJson(key: String) derives CanEqual, Decoder
 
 /** What a choice sets its variable to. */
 enum Choosing derives CanEqual:
@@ -108,7 +123,7 @@ enum CallField derives CanEqual:
     case Later(step, field) => s"$step.${field.name}"
 
 object CallDecl:
-  type Step = Service | SetVar
+  type Step = Service | SetVar | Command
 
   import Strict.listMap
 
@@ -154,6 +169,8 @@ object CallId:
           case Choosing.Written(v) => sized(v)
           case Choosing.Posted(k)  => "posted" + sized(k)
         }
+      case CallDecl.Command(command, input) =>
+        "Command" + sized(command.key) + sized(input.key)
       case s: CallDecl.Sequence =>
         "Sequence" + s.each.map(step => sized(canonical(step))).mkString
 

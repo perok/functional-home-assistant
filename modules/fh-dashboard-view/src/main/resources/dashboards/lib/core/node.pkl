@@ -493,6 +493,7 @@ const local function wireCall(c: slotMod.CallDecl): Map<String, Any> =
   if (c is slotMod.SequenceCall) Map("kind", c.kind, "steps", c.steps.map((s) -> wireCall(s)))
   else if (c is slotMod.SetVarCall)
     Map("kind", c.kind, "variable", c.variable) + (if (c.value == null) Map() else Map("value", c.value))
+  else if (c is slotMod.CommandCall) Map("kind", c.kind, "command", c.command, "input", c.input)
   else
   let (d = c as slotMod.ServiceCall)
   Map(

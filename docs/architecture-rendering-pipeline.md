@@ -440,10 +440,12 @@ POST /sse/call/<slug>/<callId>?node=<id>   {conn, posted, seen}
     a SetVar  -> this viewer's choice (`PageActions.choose`), committed last (ADR 0025, 0033)
     a Service -> checked against the call on the node as it stands NOW; `posted` decoded by its
                  declared type; `seen` compared with the server's own values; then HA is called
+    a Command -> done by the page's own provider (`PageActions.run`), outside the session's steps; its
+                 output is in the answer, as `_<node>__output` (ADR 0031)
     a Sequence -> every step checked so first, then each run once the one before it is done; a
                  refused one ends it (`PageActions.inTurn`, ADR 0019)
 answer: 204, and the new state arrives over the stream
-        or 200 with signals, when it is refused: the control's error, the ask cleared, a toast
+        or 200 with signals: a command's output, or when it is refused: the control's error, the ask cleared, a toast
         (ADR 0024; the bundle reads a body only on exactly 200)
         or, 10 s into a call, 200 with a toast saying HA is still working; if the call then fails within
         5 min, the page is told over its stream, outside the session's numbering (ADR 0019)
@@ -867,7 +869,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | the member graph | `runtime/decide/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/decide/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| what one page alone is answered, and for how long | `fetch/SessionProvider.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the draft's, `runtime/editor/EditorProvider.scala` |
+| what one page alone is answered, and for how long | `fetch/SessionProvider.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the editor's, `runtime/editor/EditorProvider.scala`, and what it does at a press, `runtime/editor/EditorCommands.scala` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |
