@@ -117,6 +117,10 @@ has to remember between two questions is its own. A session knows nothing of tha
 answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
 the session's.
 
+A fetch says whose it is (`FetchProvider.ofSession`), and what reads one of the session's is per viewer
+for that alone, as what reads a variable is (`ValueExpr.perViewer`). Not by reading who the viewer is:
+two admins have one role, and a draft each.
+
 - **It opens at the first question and closes by a clock of its own**: every two minutes
   (`LingerWindow`), unless it was asked since the last time or a card on the page reads its answers. A
   closed tab and a page left are then one case, and neither has to say so. The next question has a new

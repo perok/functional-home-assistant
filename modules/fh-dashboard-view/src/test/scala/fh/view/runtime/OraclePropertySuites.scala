@@ -62,6 +62,10 @@ class OracleLightControlsSuite
 /** A window chooser's variable picking a fetch. */
 class OracleChartsSuite extends OracleProperties(FixtureEntries.charts)
 
+/** A signal of the viewer's own beside ones every viewer shares. */
+class OracleViewerSignalsSuite
+    extends OracleProperties(OracleHarness.viewerSignals)
+
 class OracleNestedSuite extends OracleProperties(OracleHarness.nested)
 
 /** Every card that reads an unavailable entity raises. The first reload is what

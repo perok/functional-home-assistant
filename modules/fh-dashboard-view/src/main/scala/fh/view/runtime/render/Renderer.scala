@@ -1499,7 +1499,11 @@ class Renderer(val validated: Dashboard.Validated) {
               id,
               SlotKey.label(slot),
               src.entityId,
-              src.valueKey,
+              // Two choosers on a page have a value each.
+              src.valueKey + src.bound.variables.sorted
+                .flatMap(vars.keyAt(id, _))
+                .map(k => s"|${k.committedSignal}")
+                .mkString,
               kind
             )
           )
@@ -1547,6 +1551,8 @@ class Renderer(val validated: Dashboard.Validated) {
       signalNameBySlot = named.map { case (slot, _, signal) =>
         slot -> signal
       }.toMap,
+      signalsShared =
+        !named.exists((slot, _, _) => c.slots(slot).bound.perViewer),
       id = id,
       besideHole = besideHole(id),
       signalSeed = Datastar.seedFor(named.map(_._3)),
@@ -1652,9 +1658,10 @@ class Renderer(val validated: Dashboard.Validated) {
     // Not gated on own rendering: structure's signal slots would be seeded
     // once and then never move.
     node match {
-      // A fetch's answer is the viewer's; a variable cannot reach a signal
-      // (validate refuses it).
-      case c: Ready.Component if c.fetching.isEmpty =>
+      // An answer has a version of its own, so two viewers at one version of the
+      // store may hold different ones.
+      case c: Ready.Component
+          if c.fetching.isEmpty && planOf(id, c, shared).signalsShared =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }

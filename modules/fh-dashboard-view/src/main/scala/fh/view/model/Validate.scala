@@ -502,13 +502,9 @@ private[model] object Validate:
         s.expr.unnamedComparison(s"$nodeId: slot '$n'", s.typed)
       )
 
-    /** A variable's value is the viewer's, so it is read only where bytes are
-      * rendered per viewer: a leaf's value slot. A signal is named by what it
-      * reads and shared by every viewer, and structure is never re-rendered.
-      * The exception is a test the browser can make off the variable's own
-      * signals ([[ValueExpr.varTest]]), on any card. A `valueWhile` is read as
-      * part of its slot: decided at the viewer's values, it makes the slot the
-      * viewer's too.
+    /** A variable read is declared above, and stands anywhere but in the bytes
+      * of a card holding regions, which are never rendered again. What a fetch
+      * asks by is checked for a declarer with it ([[askErrors]]).
       */
     def slotVarErrors(
         nodeId: String,
@@ -520,26 +516,22 @@ private[model] object Validate:
       slots.flatMap { (_, name, s) =>
         val read = s.variables.sorted
         val where = read.map(v => s"'$v'").mkString(", ")
+        // A chart's bytes are the card's, whatever it asks for.
+        val asSignal =
+          s.signal.isDefined && s.fetch.isEmpty && s.reads == Reads.Live
         read
+          .diff(s.fetches.flatMap(_.fetch.variables))
           .filterNot(scope.contains)
           .map(v =>
             s"$nodeId: slot '$name' reads the variable '$v', which no " +
               "ancestor declares — declare it on the node that owns the choice"
           ) ++ (
-          if (read.isEmpty || s.chosenSignal.isDefined) None
-          else if (structural)
-            Some(
-              s"$nodeId: slot '$name' reads the variable $where, but card " +
-                s"'$cardName' holds regions, so its bytes are never re-rendered " +
-                "for a viewer — read it in a leaf below it"
-            )
-          else if (s.signal.isDefined)
-            Some(
-              s"$nodeId: slot '$name' reads the variable $where, but it is a " +
-                "signal, which every viewer shares — read it in a slot that " +
-                "is not a signal, or as `v.valueIs(x)` in a bool one"
-            )
-          else None
+          Option.when(read.nonEmpty && structural && !asSignal)(
+            s"$nodeId: slot '$name' reads the variable $where, but card " +
+              s"'$cardName' holds regions, so its bytes are never re-rendered " +
+              "for a viewer — read it in a leaf below it, or make the slot " +
+              "a signal slot"
+          )
         )
       }
 
@@ -1317,10 +1309,10 @@ private[model] object Validate:
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>
         f match
-          case FetchTemplate.Card(_) =>
+          case _ if f.provider.ofSession =>
             List(
-              s"$where reads the draft, whose answer is one page's own: a " +
-                "decision's is the same for every viewer"
+              s"$where reads the ${f.provider.name}, whose answer is one " +
+                "page's own: a decision asks what is the same for every viewer"
             )
           case FetchTemplate.History(_, Choice.Chosen(by, _, _))
               if by.variables.nonEmpty =>
@@ -1333,7 +1325,7 @@ private[model] object Validate:
               s"$where reads the fetch '${f.key}', whose window is chosen: a " +
                 "decision's window is written down"
             )
-          case FetchTemplate.History(_, Choice.Fixed(_)) => Nil
+          case _ => Nil
       )
 
     // The page keys a script by its card, so a shared one would run twice.

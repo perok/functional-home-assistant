@@ -330,10 +330,9 @@ Each viewer sees their own value, and a pick redraws the card for that viewer
 alone. A node above the card, or around the island it is in, must declare the
 variable, or the build fails.
 
-Because the value is the viewer's, only a plain value slot of a card that holds
-no other cards may read one. The build refuses it in a signal slot (and so in
-`cellStyle`), which every viewer shares. To show a different branch per viewer,
-use `c.iff(v.valueIs(x))`; to show a different set of members, or the same ones
+Any slot may read one, a signal slot and `cellStyle` included, but for a plain
+value slot of a card that holds other cards: that card is never drawn again, so
+the build refuses it. To show a different branch per viewer, use `c.iff(v.valueIs(x))`; to show a different set of members, or the same ones
 in another order, read it in the set (below); to give a slot a value only for
 some viewers, read it in its `valueWhile`.
 

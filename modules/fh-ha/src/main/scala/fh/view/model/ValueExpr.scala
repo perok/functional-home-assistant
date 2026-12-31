@@ -449,9 +449,26 @@ final case class ValueExpr(
       (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields)
     )
 
-  /** Every node variable it reads, at any depth: what makes it per viewer. */
+  /** Every node variable it reads, at any depth, those a fetch asks by
+    * included.
+    */
   def variables: List[String] =
-    all.map(_.source).collect { case Value.Var(n) => n }.distinct
+    all
+      .map(_.source)
+      .flatMap {
+        case Value.Var(n)   => List(n)
+        case Value.Fetch(f) => f.variables
+        case _              => Nil
+      }
+      .distinct
+
+  /** Whether each viewer has a value of their own, rather than one for all at a
+    * state version: it reads a variable, or a fetch of the session's.
+    */
+  def perViewer: Boolean = all.exists(_.source match
+    case _: Value.Var   => true
+    case Value.Fetch(f) => f.perViewer
+    case _              => false)
 
   /** Whether it reads what a press posts, at any depth. */
   def readsPosted: Boolean = all.exists(_.source match
