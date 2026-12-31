@@ -1,6 +1,6 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight; steps 1 and 2 are built.
+- **Status:** in flight; steps 1 and 2 are built, and of step 3 the element.
 - **Touches:** ADR 0002 (sites), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
@@ -19,7 +19,7 @@
    nothing checks it.
 2. **The editor's own principles stand** (ADR 0037). The text is in the browser's editor and the server
    answers with changes of it.
-3. **Today's `/edit` works until the last step.**
+3. **`/edit` works after every step.**
 
 ## Steps, a PR each
 
@@ -36,7 +36,7 @@ first of the second kind, asked with `p.draft.card(picked)`: what can be done to
 `<file>:<line>:<column>`. A pick made while another is asked about takes its place, as a variable has one
 value.
 
-Step 3 adds the draft's other questions beside it, each as the card that needs it is written:
+Step 5 adds the draft's other questions beside it, each as the card that needs it is written:
 
 | Question | Parameter | Moves when |
 |---|---|---|
@@ -49,12 +49,27 @@ write, so it is a call; it says which text it replaces, and is refused where the
 
 ### 3. The editor is a card
 
-`c.admin.editor`, with CodeMirror as a client module as `apex` is for a chart, in an element morphs
-leave alone. The preview stays an iframe on the draft.
+**The element, built:** `<fh-editor>` holds the editor's markup, CSS and script in a shadow root, where
+neither a morph nor a theme's CSS reaches. A page has one editor, whichever element shows it, so the text
+and its undo stay while the page shows another; what it holds open to the server does not.
 
-Its script and style come the way a card's do, and nothing of it is loaded by a page without the card.
+**The card:** `c.admin.editor`, with that element. It loads the rest itself, when it is on a page: what a
+card names as a client module every page of the site loads, once it is there. The preview stays an iframe
+on the draft.
 
-Every answer comes on the page's one stream, in place of `edit/build` and `edit/draft`. Those two stay
+### 4. The built-in site
+
+An `admin/site.pkl` in the sources, evaluated at build time to JSON in the jar, read with `Site.decode`
+and served for admins as a second site over the same home, as a draft is (`Server.drafting`). `edit` is
+its first page and it has no bar. `/edit` redirects to `/admin/edit`, and `edit/file/…`, which `fh`
+uses, stays.
+
+Before step 5, so that the editor is always on a page of the runtime's, and its questions have one way to
+the server and not two.
+
+### 5. The editor's answers come on the page's stream
+
+In place of `edit/build` and `edit/draft`. Those two stay
 open in a hidden tab and count against the six connections a browser has for a server over plain HTTP:
 with a few tabs open, a pick waited for ever. A question is a short request of its own, as a tap is,
 and the language server keeps its socket.
@@ -66,19 +81,11 @@ and the language server keeps its socket.
 - an answer says which draft it is of. Where it is another than the page had, as after two minutes with
   the editor on no page, the browser sends its unsaved text again.
 
-### 4. The built-in site
-
-An `admin/site.pkl` in the sources, evaluated at build time to JSON in the jar, read with `Site.decode`
-and served for admins as a second site over the same home, as a draft is (`Server.drafting`). `edit` is
-its first page and it has no bar. `/edit` redirects to `/admin/edit`, and `edit/file/…`, which `fh`
-uses, stays.
-
 ## To find out first
 
-- Step 3: whether CodeMirror and its language server's socket live through a page swap.
 - Step 4: whether the page is served while Home Assistant is down, and before a first dump.
 
-- Step 3: whether the page's connection banner shows when the browser has no connection left for the
+- Step 5: whether the page's connection banner shows when the browser has no connection left for the
   stream, or for a question. Where it does not, that is mended in the banner, for every page.
 
 ## Settled elsewhere

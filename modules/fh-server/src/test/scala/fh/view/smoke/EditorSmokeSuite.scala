@@ -167,9 +167,9 @@ class EditorSmokeSuite extends SmokeSuite {
   /** Each coloured run on screen, as `class text`. */
   private def coloured(page: Page): List[String] =
     page
-      .evaluate(
-        """() => [...document.querySelectorAll(".cm-line [class^=hl-]")]
-          |  .map(e => e.className + " " + e.textContent).join("\n")""".stripMargin
+      .locator(".cm-line [class^=hl-]")
+      .evaluateAll(
+        "runs => runs.map(e => e.className + ' ' + e.textContent).join('\\n')"
       )
       .toString
       .linesIterator

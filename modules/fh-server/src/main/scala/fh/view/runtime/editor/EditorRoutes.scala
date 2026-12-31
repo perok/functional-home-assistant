@@ -11,7 +11,7 @@ import fh.view.build.{
   Site
 }
 import fh.view.model.{Access, PagePath}
-import fh.view.runtime.http.{FrontendAssets, Server}
+import fh.view.runtime.http.{PageShell, Server}
 import fs2.Stream
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
@@ -48,6 +48,16 @@ final class EditorRoutes(
 
       case req @ GET -> Root / "edit" / asset if staticAssets(asset) =>
         (serveAsset(req, asset))
+
+      case GET -> Root / "edit" / "about" =>
+        defaultPath.flatMap(home =>
+          Ok(
+            Json.obj(
+              "home" -> home.text.asJson,
+              "lsp" -> languageServer.isDefined.asJson
+            )
+          )
+        )
 
       case GET -> Root / "edit" / "files" =>
         (
@@ -174,7 +184,7 @@ final class EditorRoutes(
     )
 
   // The JavaScript is content-hashed and served from `/web`.
-  private val staticAssets = Set("app.css", EditorRoutes.OverlayCss)
+  private val staticAssets = Set(EditorRoutes.OverlayCss)
 
   private def serveAsset(req: Request[IO], name: String): IO[Response[IO]] =
     StaticFile
@@ -183,25 +193,14 @@ final class EditorRoutes(
         case resp if name.endsWith(".html") =>
           val base = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
 
-          (for {
-            home <- defaultPath
-            body <- resp.bodyText.compile.string
-          } yield {
-            val config = Json
-              .obj(
-                "defaultPath" -> Json.fromString(home.text),
-                "basePath" -> Json.fromString(base),
-                "lsp" -> Json.fromBoolean(languageServer.isDefined)
-              )
-              .noSpaces
-            body
-              .replace("__BASE__", base)
-              .replace("__CONFIG__", config)
-              // Content-hashed, so the markup cannot spell it.
-              .replace("__APP_JS__", FrontendAssets.url("app"))
-          }).map(s =>
+          resp.bodyText.compile.string.map(body =>
             resp
-              .withEntity(s)
+              .withEntity(
+                body
+                  .replace("__BASE__", base)
+                  // Content-hashed, so the markup cannot spell it.
+                  .replace("__DATASTAR_JS__", PageShell.DatastarScript)
+              )
               .withContentType(`Content-Type`(MediaType.text.html))
           )
         case resp => IO.pure(resp)
