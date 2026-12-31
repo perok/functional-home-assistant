@@ -109,6 +109,8 @@ static node parameters, never a live value (phase discipline, ADR 0001).
 - Lambdas are invoked with `.apply(x)`; `Listing` → `List` with `.toList()`.
 - `reflect.Property.defaultValue` returns the **evaluated** class-level default, so a reflected
   default like `cardDef` must be self-contained.
+- **No object `local` in a method that amends `this`**: the second call in a chain reads the first
+  one's, so `.end(a).end(b)` held `a` twice. The parameter, or a `let` round the amend, is right.
 - **Amending any parent that is not a `new` expression needs outer parens** — a call result
   `(c.entityCard(e)) { … }`, a qualified read `(c.row) { … }`. `|>` binds looser than call and
   amend.

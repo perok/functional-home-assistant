@@ -3,7 +3,14 @@ package fh.view.build
 import io.circe.Codec
 import org.pkl.core.ast.member.ObjectMember
 import org.pkl.core.{Evaluator, EvaluatorImpl, ModuleSource}
-import org.pkl.core.runtime.{Identifier, VmCollection, VmMap, VmObject, VmTyped}
+import org.pkl.core.runtime.{
+  Identifier,
+  VmCollection,
+  VmListing,
+  VmMap,
+  VmObject,
+  VmTyped
+}
 
 import java.net.URI
 import java.util.{ArrayDeque, IdentityHashMap}
@@ -142,8 +149,10 @@ object CardPlaces {
         if (holds(v) && !seen.containsKey(v)) {
           val _ = seen.put(v, true)
           v match {
-            case o: VmObject => Option(o.getParent).foreach(left.push)
-            case _           => ()
+            case o: VmObject =>
+              Option(o.getParent).foreach(left.push)
+              argumentsOf(o).foreach(left.push)
+            case _ => ()
           }
           members(v).foreach { (_, member, part) =>
             (member, part) match {
@@ -162,6 +171,14 @@ object CardPlaces {
         }
       }
     }
+
+    /** The lists of the call that made `o`: `.end(new { … })` spreads its own
+      * over the card's, and the result has none of the author's members.
+      */
+    private def argumentsOf(o: VmObject): Iterator[VmListing] =
+      Option(o.getEnclosingFrame).iterator
+        .flatMap(_.getArguments.iterator)
+        .collect { case l: VmListing => l }
 
     /** Its own, else that of the card it amends: the library amends the
       * author's to place it.

@@ -204,6 +204,8 @@ brings the new one without touching your files.
   `"a" + b`, is shown and left to the text, and so are options like
   `.icon(…)` and what stands in its braces. *Text* goes back, to the line. *Form*
   is greyed where a card has none, such as one in a loop, and the line below says why.
+  A card that stands alone in a place, `.end(card)`, is picked as the card it is
+  in; in a `new { … }` it is picked itself.
 - **Add a card without writing it**: pick one in the preview, press *Add…*, choose
   a card and what it shows, and put it *After it* or *Inside it*. A row or a
   column is added empty; it is then the one picked, so add into it with *Inside
@@ -320,19 +322,21 @@ Cards have named places for more:
 | `bottom` | under the text, the card's full width | an entity card, a slider |
 
 ```pkl
-(c.entityCard(dump.entities.printer)) {
-  end { c.tap.toggle(dump.switches.printer) }
-  bottom { c.bar.percent(dump.entities.sensor_printer_progress) }
-}
+c.entityCard(dump.entities.printer)
+  .end(c.tap.toggle(dump.switches.printer))
+  .bottom(c.bar.percent(dump.entities.sensor_printer_progress))
 ```
 
+- Several go in a `new { … }`: `.end(new { c.its.toggle; c.stepper(heater) })`.
+- In a card's braces a place is written `end { … }`, which does the same:
+  `(c.title("Stue")) { align = "center"; end { c.tap.toggle(lamp) } }`.
 - A place takes any card, and a tap, which shows as a round button.
 - `c.its.toggle`, `c.its.colourWheel` and `c.its.mainControl` mean the card's own
   entity, so one line serves a whole list of lights. What the entity cannot do
   shows nothing.
-- **`end { x }` adds** to what the card has there already, and
-  **`end = new Listing { x }` replaces it**. A light's slider has the switch
-  between brightness and colour in its `end`: the first keeps it, the second
+- **`.end(x)` and `end { x }` add** to what the card has there already, and
+  **`end = new Listing { x }`**, in braces, **replaces it**. A light's slider has the switch
+  between brightness and colour in its `end`: the first two keep it, the last
   leaves it out, and `bottom { c.its.mainControl.style("buttons") }` then puts it
   under the slider instead. `c.lock.controls(l)` has its buttons in its `bottom`.
 - What is in a place is pressed by itself, and does not change what a tap on the
@@ -346,10 +350,9 @@ Cards have named places for more:
 
 ```pkl
 c.card(new {
-  (c.title("Heating")) {
-    start { c.icon("mdi:radiator").active(c.isOn(heater)) }
-    end { c.tap.toggle(heater) }
-  }
+  c.title("Heating")
+    .start(c.icon("mdi:radiator").active(c.isOn(heater)))
+    .end(c.tap.toggle(heater))
   c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'"))
   c.entitySlider(lamp)
   c.entityCard(dump.sensors.stue_temp)
@@ -693,13 +696,11 @@ A room's lights off, lit while any is on, else on, in the section title's `end`:
 
 ```pkl
 local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.stateProp.eq("on"))
-(c.title("Stue")) {
-  end {
-    c.iff(lit.any())
-      .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
-      .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
-  }
-}
+c.title("Stue").end(
+  c.iff(lit.any())
+    .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
+    .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
+)
 ```
 
 The text sits at the left. `align = "center"` or `"right"` in the same braces
@@ -780,13 +781,11 @@ it is an error when the dashboard builds.
 Two smaller controls set the same numbers, inside another card:
 
 ```pkl
-(c.entityCard(heater)) { end { c.stepper(heater) } }              // − 21.5° +
-(c.entityCard(dump.entities.media_player_stue)) {
-  bottom {
-    c.thinSlider(dump.entities.media_player_stue)
-    c.select(dump.entities.media_player_stue.sources).style("dropdown")
-  }
-}
+c.entityCard(heater).end(c.stepper(heater))                       // − 21.5° +
+c.entityCard(dump.entities.media_player_stue).bottom(new {
+  c.thinSlider(dump.entities.media_player_stue)
+  c.select(dump.entities.media_player_stue.sources).style("dropdown")
+})
 ```
 
 `c.stepper` is as wide as it needs to be in an `end`, and the card's width in a
@@ -1016,7 +1015,7 @@ c.button("Help", c.view.popup("help", c.column(new {
 - **Its header holds the close button**, after a title if you give it one:
   `(c.view.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
-  `title = (c.title("Etasjer")) { end { … } }`. A screen reader announces
+  `title = c.title("Etasjer").end(…)`. A screen reader announces
   the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
