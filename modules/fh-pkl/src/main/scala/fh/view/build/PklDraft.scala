@@ -138,12 +138,22 @@ object PklDraft {
   private object Pinned {
     val empty: Pinned = Pinned(Nil)
 
+    /** What `base.pkl` reads, but for the token in `user_secret.json`: the last
+      * build has fetched every package. The rest of `.fh` is not a draft's, and
+      * `sessions.json` changes at each login.
+      */
+    private val Names: List[os.SubPath] = List(
+      os.sub / "PklProject",
+      os.sub / "PklProject.deps.json",
+      os.sub / ".fh" / "base.pkl",
+      os.sub / ".fh" / "machine.json",
+      os.sub / ".fh" / "pins.json"
+    )
+
     def of(workspace: os.Path): Pinned = {
-      val settings = workspace / ".fh"
-      val own = List("PklProject", "PklProject.deps.json").map(workspace / _)
-      val generated = if (os.exists(settings)) os.list(settings).toList else Nil
       Pinned(
-        (own ++ generated)
+        Names
+          .map(workspace / _)
           .filter(os.isFile(_))
           .map(p => p.subRelativeTo(workspace) -> os.read(p))
       )

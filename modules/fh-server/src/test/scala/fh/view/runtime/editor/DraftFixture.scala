@@ -49,9 +49,11 @@ private[editor] object DraftFixture {
   }
 
   val workspace: Resource[IO, Workspace] =
-    Resource.eval(for {
-      dir <- IO.blocking {
-        val dir = os.temp.dir(prefix = "fh-draft-suite")
+    for {
+      dir <- Resource.make(
+        IO.blocking(os.temp.dir(prefix = "fh-draft-suite"))
+      )(dir => IO.blocking(os.remove.all(dir)))
+      _ <- IO.blocking {
         val _ = PklWorkspace.bootstrap(
           dir,
           PklWorkspace.dumpOf(HouseFixture.all)
@@ -60,10 +62,11 @@ private[editor] object DraftFixture {
         os.write(dir / "helper.pkl", "word = \"helped\"\n")
         os.write(dir / "home.pkl", island("at home"))
         os.write(dir / "away.pkl", island("far away"))
-        dir
-      }
-      live <- LiveSite.of(Map.empty, Map.empty, SitePaths.flat(None), None)
+      }.toResource
+      live <- LiveSite
+        .of(Map.empty, Map.empty, SitePaths.flat(None), None)
+        .toResource
       ws = Workspace(dir, live)
-      _ <- ws.reload
-    } yield ws)
+      _ <- ws.reload.toResource
+    } yield ws
 }
