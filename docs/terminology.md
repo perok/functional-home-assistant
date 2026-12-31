@@ -644,7 +644,7 @@ moving rather than by a timer; its roll is when history ticks the fetch's key. A
 table.
 
 **Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
-what the `draft` says of one card, or of why it is not built.
+what the `editor` says of one card, or of why it is not built.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
@@ -660,7 +660,7 @@ chart. Only a component author writes a fetch slot.
 
 **Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
 exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
-request. `history` is shared by everyone; `draft`, what a viewer has unsaved in the editor, is a
+request. `history` is shared by everyone; `editor`, for what a viewer has unsaved in the editor, is a
 **session's own** (`SessionProvider`): opened at its first question, closed by its own clock once it is
 neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a

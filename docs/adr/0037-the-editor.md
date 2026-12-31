@@ -94,7 +94,7 @@ then have had to know to leave it out.
   is let go of after two idle minutes and before any whole site is evaluated.
 - **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
   cache. Text that does not build leaves the last that did, with the error under its line.
-- **It is the page's own provider's** (`p.draft`, `DraftProvider`, ADR 0031), and the editor's card shows
+- **It is the page's own provider's** (`p.editor`, `EditorProvider`, ADR 0031), and the editor's card shows
   that provider's answer: which draft it is, and why neither the site nor the unsaved text is built. So
   the editor is told on the page's stream and opens none itself: a browser has six connections for a
   server over plain HTTP, and with streams of its own an editor and a few tabs take them all, which

@@ -9,7 +9,7 @@ import fh.view.fetch.{
   FetchIdentity,
   FetchKey,
   FetchRequest,
-  FetchResolver,
+  Providers,
   FetchSnapshot,
   Staged
 }
@@ -26,7 +26,7 @@ private[runtime] final class Snapshots(
     stateStore: StateStore,
     site: LiveSite,
     sessions: Sessions,
-    fetches: Option[FetchResolver],
+    fetches: Option[Providers],
     // Of whose site they are, where the store is not this one's alone: it
     // knows each reader by a name.
     owner: String,
@@ -285,7 +285,7 @@ private[runtime] final class Snapshots(
         )
     }
 
-  /** [[answer]] to `s`, which has the draft's too where its viewer is an admin:
+  /** [[answer]] to `s`, which has the editor's too where its viewer is an admin:
     * the text is an admin's to read, whatever island asks of it.
     */
   def answerFor(
@@ -306,7 +306,7 @@ private[runtime] final class Snapshots(
     * dashboard without charts still works.
     */
   private def answered(
-      by: Option[FetchResolver],
+      by: Option[Providers],
       wanted: List[SlotRead],
       env: VarEnv
   ): IO[FetchSnapshot] =

@@ -170,7 +170,7 @@ flowchart TB
   subgraph FETCHES["GLOBAL — the fetch side, one for every dashboard"]
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
-    RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
+    RES["Providers · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
     HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Snapshots.rolled)"]
     CHART["ChartSvg.draw<br/>a pure function, series to SVG (ADR 0032)"]
   end
@@ -228,7 +228,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 
 | Scope | One per | What lives there |
 |---|---|---|
-| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
+| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `Providers`, `History` and its one ticking fiber |
 | Per slug | island, the site's own (the root) among them | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell |
 | Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the root, then each island on the path; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number). Beside it, not in it: a fetch provider of its own (`SessionProvider`, ADR 0031), which its parts only carry |
 
@@ -696,7 +696,7 @@ that reaches one, or anything inside it, sends it whole, asking the fetches a pa
 
 ### The second kind of input: a fetch
 
-A node may read a **fetch**: a provider answering with data, `history` for everyone and `draft` for the
+A node may read a **fetch**: a provider answering with data, `history` for everyone and `editor` for the
 session that asks. It reaches a render as state does, as a snapshot resolved BEFORE the walk
 (`FetchSnapshot`), because a render is a synchronous string build and answering a fetch is `IO`. The provider fetches; what the
 answer becomes is the slot's step (ADR 0031). A fetch can also be an input of a state slot's CEL, or
@@ -705,7 +705,7 @@ be read by a decision (ADR 0034, §1a).
 ```
 which fetches   Renderer.fetchesForPage / readsForPull: walked over the INDEX, only what will show,
                 a slot's only while its `valueWhile` holds, a chosen window at the viewer's values
-the answers     FetchSnapshot.resolve -> FetchResolver.answer -> History, or the session's own
+the answers     FetchSnapshot.resolve -> Providers.answer -> History, or the session's own
                 one call per question, one stage (a drawing, its JSON) per (question, stage, version)
 the walk        reads them, with the viewer's values beside them in the same snapshot
 ```
@@ -867,7 +867,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | the member graph | `runtime/decide/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/decide/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| what one page alone is answered, and for how long | `fetch/SessionProvider.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the draft's, `runtime/editor/DraftProvider.scala` |
+| what one page alone is answered, and for how long | `fetch/SessionProvider.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the draft's, `runtime/editor/EditorProvider.scala` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |

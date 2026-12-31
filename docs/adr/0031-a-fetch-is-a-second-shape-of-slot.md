@@ -111,13 +111,13 @@ the browser ask on an interval** (a server decision moved into the page, contrad
 
 ## Decision 6 — a provider is shared, or one session's
 
-History answers everyone alike. The draft's answers are about text one viewer has not saved
-(ADR 0037), so its provider has an instance for each session that asks (`SessionProvider`), and what it
+History answers everyone alike. The editor's answers are about text one viewer has not saved
+(ADR 0037), so its provider, `editor`, has an instance for each session that asks (`SessionProvider`), and what it
 has to remember between two questions is its own. A session knows nothing of that: its parts carry what
 answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
 the session's.
 
-A fetch says whose it is (`FetchProvider.ofSession`), and what reads one of the session's is per viewer
+A fetch says whose it is (`Provider.ofSession`), and what reads one of the session's is per viewer
 for that alone, as what reads a variable is (`ValueExpr.perViewer`). Not by reading who the viewer is:
 two admins have one role, and a draft each.
 
@@ -129,10 +129,11 @@ two admins have one role, and a draft each.
   (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
 - **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
   answers are not kept in the stage cache either.
-- **Only an admin is answered by the draft**, whatever the island's `access`: every dashboard's text is
+- **Only an admin is answered by the editor's**, whatever the island's `access`: every dashboard's text is
   not one island's to give away. Anyone else's card has the error its step says.
 - **What is asked may be what the page posts**: which card was picked cannot be listed at the build, so
-  the question's parameter is a variable's value as it is (ADR 0033).
+  the parameter is a variable's value as it is (ADR 0033): one typed value (`TextPlace`), as JSON, held to
+  its type at the press.
 - A draft's own preview has no such provider, or it would open a draft of the draft.
 
 A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.
@@ -147,6 +148,9 @@ nobody shows them, which a page swapped and back would do to unsaved text.
 - **A provider is a case in a closed sum**, not a registration, and the Pkl core names no provider
   and no drawing stage: each provider's question is typed in its own module, the chart stage beside
   the cards that draw with it.
+- **A provider says what its answer is** (`FetchTemplate.output`): history's a series, which a chart
+  and an expression take, the editor's JSON, which only a slot of its own shows. A decision still reads
+  every answer as a series (issue #1047).
 - **Decoding and validating are pure and separate from resolving**: a bad fetch or chart size fails
   wherever a dashboard is built, with no store or HA.
 - **Identity is the first component of every cache key**, before any per-user provider exists:

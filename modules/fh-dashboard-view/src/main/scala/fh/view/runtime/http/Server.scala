@@ -26,7 +26,7 @@ import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.{DraftQuestion, FetchResolver, SessionProvider}
+import fh.view.fetch.{EditorFetch, Providers, SessionProvider}
 import fh.view.model.{
   Access,
   CallId,
@@ -79,12 +79,12 @@ class Server(
     tracer: Tracer[IO] = Tracer.noop,
     loggerFactory: LoggerFactory[IO] = Logging.console,
     meters: Meters = Meters.noop,
-    fetches: Option[FetchResolver] = None,
+    fetches: Option[Providers] = None,
     minifier: Minifier = Minifier.none,
     // What its site goes by, where that is not the workspace's ([[beside]]).
     besideAs: Option[String] = None,
-    // How a session has a draft of its own; one of a site beside has none.
-    drafts: Option[SessionProvider.Open[DraftQuestion]] = None
+    // How a session has an editor's provider of its own; one of a site beside has none.
+    editor: Option[SessionProvider.Open[EditorFetch]] = None
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
@@ -232,7 +232,7 @@ class Server(
   def beside(
       name: String,
       other: LiveSite,
-      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
+      editor: Option[SessionProvider.Open[EditorFetch]] = None
   ): Resource[IO, Server] =
     Sessions.create.toResource.flatMap(own =>
       Server.withSite(
@@ -252,7 +252,7 @@ class Server(
         fetches,
         minifier,
         besideAs = Some(name),
-        drafts = drafts
+        editor = editor
       )
     )
 
@@ -674,12 +674,12 @@ class Server(
             .map(_ -> 1)
       }
 
-  /** What answers the session of `conn`: what is shared, and the draft's
-    * instance of its own. It looks the session up by name, so it can be had
+  /** What answers the session of `conn`: what is shared, and an editor's
+    * provider of its own. It looks the session up by name, so it can be had
     * before the session is.
     */
-  private def fetchesFor(conn: String): IO[Option[FetchResolver]] =
-    (fetches, drafts).tupled.traverse((shared, open) =>
+  private def fetchesFor(conn: String): IO[Option[Providers]] =
+    (fetches, editor).tupled.traverse((shared, open) =>
       SessionProvider
         .whileShown(
           open(keys => supervisor.supervise(taps.rolled(conn, keys)).void),
@@ -688,7 +688,7 @@ class Server(
           windows.linger,
           supervisor
         )
-        .map(shared.withDraft)
+        .map(shared.withEditor)
     )
 
   /** A stream registers the session it minted only once its body runs. One that
@@ -773,10 +773,10 @@ object Server {
       tracer: Tracer[IO],
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
-      fetches: Option[FetchResolver],
+      fetches: Option[Providers],
       minifier: Minifier = Minifier.none,
       besideAs: Option[String] = None,
-      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
+      editor: Option[SessionProvider.Open[EditorFetch]] = None
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -798,7 +798,7 @@ object Server {
         fetches,
         minifier,
         besideAs,
-        drafts
+        editor
       )
       _ <- server.dashboardSteps.compile.drain.background
       // Beside the ticks, so one slow answer holds up no other key's. A tick is
@@ -832,7 +832,7 @@ object Server {
       windows: SessionWindows,
       minifier: Minifier,
       historyClock: IO[java.time.Instant],
-      drafts: SessionProvider.Open[DraftQuestion]
+      editor: SessionProvider.Open[EditorFetch]
   ): Resource[IO, Server] =
     historyFetches(feed.api, loggerFactory, historyClock)
       .flatMap(fetches =>
@@ -852,7 +852,7 @@ object Server {
           meters = meters,
           fetches = Some(fetches),
           minifier = minifier,
-          drafts = Some(drafts)
+          editor = Some(editor)
         )
       )
 
@@ -860,7 +860,7 @@ object Server {
       api: HomeAssistantApi[IO],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
-  ): Resource[IO, FetchResolver] = {
+  ): Resource[IO, Providers] = {
     val log = loggerFactory.getLoggerFromName("fh.view.history")
     for {
       history <- History
@@ -874,7 +874,7 @@ object Server {
           now = clock
         )
         .toResource
-      resolver <- FetchResolver
+      resolver <- Providers
         .create(
           history,
           onFailure = (k, e) =>

@@ -23,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   TemplateSlot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{FetchIdentity, Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.history.Windows
 import fh.view.testkit.Slots
@@ -59,7 +59,7 @@ class FetchBench {
   import FetchBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
   // `st` as a viewer on the declared tab sees it: its panel is open.
   private var tabOpen: (Shared, VarEnv) = null
@@ -90,7 +90,7 @@ class FetchBench {
         // Fixed, so a bucket never rolls mid-run and the warm stays warm.
         now = IO.pure(asOf)
       )
-      r <- FetchResolver.create(history, (_, _) => IO.pure(Svg))
+      r <- Providers.create(history, (_, _) => IO.pure(Svg))
     } yield r).unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))

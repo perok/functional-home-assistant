@@ -1,6 +1,6 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight; steps 1 to 5 are built, step 6 is for review.
+- **Status:** in flight; steps 1 to 5 are built, step 6 is being built.
 - **Touches:** ADR 0002 (sites), 0019 and 0024 (presses), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
@@ -32,11 +32,11 @@
 
 A provider is shared, as history is, or has an instance per session (ADR 0031, decision 6), and a
 question's parameter may be what the page posts, set as a variable's value (ADR 0033). The draft is the
-first of the second kind, asked with `p.draft.card(picked)`: what can be done to the card standing at
-`<file>:<line>:<column>`. A pick made while another is asked about takes its place, as a variable has one
+first of the second kind, asked with `p.editor.card(picked)`: what can be done to the card standing at
+`{file, line, column}`. A pick made while another is asked about takes its place, as a variable has one
 value.
 
-Step 5 adds `p.draft.build` beside it.
+Step 5 adds `p.editor.build` beside it.
 
 ### 3. The editor is a card
 
@@ -56,7 +56,7 @@ Its page is `/d/admin/edit`, under a key no other site can use, and nothing lead
 
 ### 5. The editor's answers come on the page's stream
 
-**The draft and what does not compile, built:** `p.draft.build`, which the editor's card shows, in place of
+**The draft and what does not compile, built:** `p.editor.build`, which the editor's card shows, in place of
 the two streams the editor held open itself. The draft is the page's own, opened through `DraftRoutes`
 (ADR 0037).
 
@@ -105,7 +105,7 @@ the add-on's code.
 
 A PR each:
 
-1. *The shape*, and the name `editor`, with today's three fetches moved over. Nothing an author sees changes.
+1. *The shape*, and the name `editor`, with today's three fetches moved over: built. Nothing an author sees changes.
 2. *Picking and changing a card*: `move`, `add`, `set`, `option`, the first commands. A pick is one press,
    where it is five or six requests today.
 3. *The card list, the files, the unsaved text and saving.* The list is asked for while *Add…* is open. The

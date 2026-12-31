@@ -13,7 +13,7 @@ type ChartDraw = (Series, ChartStyle) => IO[String]
 /** The built-in drawing stage: a provider's answer in, SVG out. It thins the
   * answer first, since how many points a drawing needs is the drawing's; the
   * provider answers every point, which a computation over the same question
-  * wants. Uncached — `FetchResolver` caches every stage's output alike.
+  * wants. Uncached — `Providers` caches every stage's output alike.
   */
 object ChartStage {
 

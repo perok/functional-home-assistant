@@ -23,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   Slot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{FetchIdentity, Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.{chosenBy, declared}
 import fh.view.testkit.Slots
 import org.openjdk.jmh.annotations.*
@@ -58,7 +58,7 @@ class VarWriteBench {
   import VarWriteBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
   private var rot = 0
@@ -85,7 +85,7 @@ class VarWriteBench {
         },
         now = IO.pure(asOf)
       )
-      r <- FetchResolver.create(
+      r <- Providers.create(
         history,
         (_, _) => IO.pure(FetchBench.Svg)
       )

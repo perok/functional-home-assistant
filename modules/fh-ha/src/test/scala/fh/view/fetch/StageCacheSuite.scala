@@ -48,15 +48,15 @@ class StageCacheSuite extends DumpOnTimeout {
       draw: (Series, ChartStyle) => IO[String],
       failureTtl: scala.concurrent.duration.FiniteDuration =
         SharedCache.FailureTtl
-  ): IO[FetchResolver] =
+  ): IO[Providers] =
     History
       .create(unused)
-      .flatMap(FetchResolver.create(_, draw, failureTtl))
+      .flatMap(Providers.create(_, draw, failureTtl))
 
   private def fixture(
       draw: (Series, ChartStyle) => IO[String] = (_, s) =>
         IO.pure(s"<svg>${s.width}</svg>")
-  ): IO[(FetchResolver, Ref[IO, Int])] =
+  ): IO[(Providers, Ref[IO, Int])] =
     for {
       draws <- Ref[IO].of(0)
       r <- resolver((series, style) =>
@@ -65,7 +65,7 @@ class StageCacheSuite extends DumpOnTimeout {
     } yield (r, draws)
 
   private def stage(
-      r: FetchResolver,
+      r: Providers,
       request: FetchRequest,
       st: Step.FetchStage,
       version: Long,

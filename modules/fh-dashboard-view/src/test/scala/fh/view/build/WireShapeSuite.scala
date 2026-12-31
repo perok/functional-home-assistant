@@ -29,7 +29,7 @@ import fh.view.model.{
   TemplateSlot,
   Theme
 }
-import fh.view.fetch.DraftQuestion
+import fh.view.fetch.EditorFetch
 import fh.view.history.Window
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
@@ -71,7 +71,7 @@ class WireShapeSuite extends munit.FunSuite {
         |import "@fh-dashboard/core/access.pkl" as accessMod
         |import "@fh-dashboard/core/variable.pkl" as varMod
         |import "@fh-dashboard/providers/history.pkl" as historyProv
-        |import "@fh-dashboard/providers/draft.pkl" as draftProv
+        |import "@fh-dashboard/providers/editor.pkl" as editorProv
         |import "@fh-dashboard/components/base/chart.pkl" as chartMod
         |import "@fh-dashboard/theme.pkl" as themeMod
         |import "@fh-dashboard/components/islands.pkl" as islandsMod
@@ -82,7 +82,7 @@ class WireShapeSuite extends munit.FunSuite {
         |// "does this module own the ancestor" true across a module boundary
         |// (`Node extends LayoutNode` spans two files).
         |local mods: List<Module> =
-        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, draftProv, chartMod, themeMod, islandsMod)
+        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, editorProv, chartMod, themeMod, islandsMod)
         |local own: Map<String, reflect.Class> =
         |  mods.fold(Map(), (acc, m) -> acc + reflect.Module(m).classes)
         |
@@ -260,12 +260,13 @@ class WireShapeSuite extends munit.FunSuite {
     check(
       "CardFetch",
       FetchTemplate.Card("x"),
-      pklOnly = Set("provider", "question")
+      pklOnly = Set("provider", "name")
     )
     check(
       "BuildFetch",
-      FetchTemplate.Draft(DraftQuestion.Build),
-      pklOnly = Set("provider")
+      FetchTemplate.Editor(EditorFetch.Build),
+      scalaOnly = Set("fetch"),
+      pklOnly = Set("provider", "name")
     )
   }
 

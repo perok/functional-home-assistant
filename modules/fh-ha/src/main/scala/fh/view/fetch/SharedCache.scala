@@ -6,7 +6,7 @@ import cats.syntax.all.*
 import scala.concurrent.duration.*
 
 /** One value per key, computed once however many callers ask — `History`'s
-  * series and [[FetchResolver]]'s staged values both.
+  * series and [[Providers]]'s staged values both.
   *
   * The computation runs on a fiber of its own, never the first asker's. An
   * asker is cancelled whenever its page is abandoned, and a computation that

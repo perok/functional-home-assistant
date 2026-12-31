@@ -2,19 +2,20 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, DraftQuestion, FetchKey, SessionProvider}
+import fh.view.fetch.{Answer, EditorFetch, FetchKey, SessionProvider, TextPlace}
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
 import io.circe.Json
+import io.circe.syntax.*
 import org.http4s.{Method, Request, ServerSentEvent}
 
 import scala.concurrent.duration.*
 
-/** A page asks of its own provider with a value it posts: `p.draft.card` over a
-  * variable `choosePosted` sets. What answers is a stub, so this is about who
+/** A page asks of its own provider with a value it posts: `p.editor.card` over
+  * a variable `choosePosted` sets. What answers is a stub, so this is about who
   * is answered, when, and for how long.
   */
-class DraftQuestionSuite extends DumpOnTimeout {
+class EditorFetchSuite extends DumpOnTimeout {
 
   private val entry =
     """amends "@fh-dashboard/entry.pkl"
@@ -41,7 +42,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
       |  }
       |  slots {
       |    answer.of(new slotMod.Reading {
-      |      source = new slotMod.FetchRead { fetch = p.draft.card(picked) }
+      |      source = new slotMod.FetchRead { fetch = p.editor.card(picked) }
       |      steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
       |    })
       |    ...tapMod.tapRoute(picked.choosePosted(at))
@@ -66,7 +67,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
       // Moves the text of each instance there is.
       tellings: Ref[IO, Map[Int, IO[Unit]]]
   ) {
-    val of: SessionProvider.Open[DraftQuestion] = rolled =>
+    val of: SessionProvider.Open[EditorFetch] = rolled =>
       for {
         n <- Resource.make(
           opened.updateAndGet(_ + 1).flatTap(n => open.update(_ + n))
@@ -81,8 +82,8 @@ class DraftQuestionSuite extends DumpOnTimeout {
             )
           )
           .toResource
-      } yield new SessionProvider[DraftQuestion] {
-        def answer(q: DraftQuestion, keys: Iterable[FetchKey]) =
+      } yield new SessionProvider[EditorFetch] {
+        def answer(q: EditorFetch, keys: Iterable[FetchKey]) =
           asked.update(_ ++ keys) *> moves.get.map(m =>
             Answer(m, Json.fromString(s"draft $n, $q, text $m"))
           )
@@ -106,7 +107,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
             entry,
             List(HouseFixture.kitchenLight),
             windows = Server.SessionWindows.default.copy(linger = linger),
-            drafts = Some(drafts.of)
+            editor = Some(drafts.of)
           )
           .use(f(_, drafts))
       )
@@ -151,6 +152,9 @@ class DraftQuestionSuite extends DumpOnTimeout {
     def allHeard: IO[String] = heard.get
   }
 
+  private def at(file: String, line: Int, column: Int): String =
+    TextPlace(file, line, column).asJson.noSpaces
+
   /** A page of `as` with its stream open. */
   private def page(ts: TestDashboard, as: String): Resource[IO, Page] =
     for {
@@ -174,12 +178,12 @@ class DraftQuestionSuite extends DumpOnTimeout {
       page(ts, ts.auth.defaultSession).use(p =>
         for {
           none <- drafts.open.get
-          _ <- p.pick("lib/a file.pkl:12:5")
-          _ <- p.hears("draft 1, Card(lib/a file.pkl,12,5), text 0")
+          _ <- p.pick(at("lib/a file.pkl", 12, 5))
+          _ <- p.hears("draft 1, Card(TextPlace(lib/a file.pkl,12,5)), text 0")
           _ <- drafts.move(1)
-          _ <- p.hears("draft 1, Card(lib/a file.pkl,12,5), text 1")
-          _ <- p.pick("site.pkl:3:1")
-          _ <- p.hears("draft 1, Card(site.pkl,3,1), text 1")
+          _ <- p.hears("draft 1, Card(TextPlace(lib/a file.pkl,12,5)), text 1")
+          _ <- p.pick(at("site.pkl", 3, 1))
+          _ <- p.hears("draft 1, Card(TextPlace(site.pkl,3,1)), text 1")
         } yield assertEquals(none, Set.empty)
       )
     }
@@ -193,15 +197,15 @@ class DraftQuestionSuite extends DumpOnTimeout {
       ).tupled
         .use((one, other) =>
           for {
-            _ <- one.pick("site.pkl:1:1")
+            _ <- one.pick(at("site.pkl", 1, 1))
             _ <- one.hears("draft 1,")
-            _ <- other.pick("site.pkl:1:1")
+            _ <- other.pick(at("site.pkl", 1, 1))
             _ <- other.hears("draft 2,")
             _ <- drafts.move(1)
             _ <- one.hears("text 1")
             // Its own next answer, so what it was sent before is in.
-            _ <- other.pick("site.pkl:2:2")
-            _ <- other.hears("Card(site.pkl,2,2)")
+            _ <- other.pick(at("site.pkl", 2, 2))
+            _ <- other.hears("Card(TextPlace(site.pkl,2,2))")
             heard <- (one.allHeard, other.allHeard).tupled
           } yield {
             assert(!heard._1.contains("draft 2"), clue = heard._1)
@@ -219,7 +223,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
         .flatMap(
           page(ts, _).use(p =>
             for {
-              _ <- p.pick("site.pkl:1:1")
+              _ <- p.pick(at("site.pkl", 1, 1))
               _ <- p.hears("unavailable")
               open <- drafts.open.get
             } yield assertEquals(open, Set.empty)
@@ -236,7 +240,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
           open <- drafts.open.get
         } yield {
           assert(
-            why.contains("'somewhere' is not <file>:<line>:<column>"),
+            why.contains("'somewhere' is not {"),
             clue = why
           )
           assertEquals(open, Set.empty)
@@ -249,7 +253,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
     served(linger = 300.millis) { (ts, drafts) =>
       page(ts, ts.auth.defaultSession).use(p =>
         for {
-          _ <- p.pick("site.pkl:1:1")
+          _ <- p.pick(at("site.pkl", 1, 1))
           _ <- p.hears("draft 1,")
           // Shown and quiet for several limits.
           _ <- IO.sleep(1.second)
@@ -264,7 +268,7 @@ class DraftQuestionSuite extends DumpOnTimeout {
   test("its draft closes once the page is gone") {
     served(linger = 300.millis) { (ts, drafts) =>
       page(ts, ts.auth.defaultSession)
-        .use(p => p.pick("site.pkl:1:1") *> p.hears("draft 1,")) *>
+        .use(p => p.pick(at("site.pkl", 1, 1)) *> p.hears("draft 1,")) *>
         TestDashboard.poll(drafts.open.get)(_.isEmpty).void
     }
   }

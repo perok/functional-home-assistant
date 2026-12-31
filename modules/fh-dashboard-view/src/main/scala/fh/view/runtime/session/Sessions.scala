@@ -19,7 +19,7 @@ import fh.view.runtime.decide.{
 import fh.view.runtime.http.Server
 import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.FHError
-import fh.view.fetch.FetchResolver
+import fh.view.fetch.Providers
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
 import org.typelevel.log4cats.Logger
@@ -95,7 +95,7 @@ final case class PagePart(
     log: SourceLog = SourceLog.empty,
     decisions: SessionDecisions = SessionDecisions.none,
     around: Map[VarKey, String] = Map.empty,
-    private[runtime] val fetches: Option[FetchResolver] = None
+    private[runtime] val fetches: Option[Providers] = None
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -293,7 +293,7 @@ object SessionState {
   def on(
       page: LivePage,
       role: Role,
-      fetches: Option[FetchResolver]
+      fetches: Option[Providers]
   ): SessionState =
     SessionState(
       page.slugs.zipWithIndex.map(
