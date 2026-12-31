@@ -19,7 +19,8 @@ import scala.concurrent.duration.*
   */
 class ViewerGateSuite extends ServerHarness {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history =
+    FetchTemplate.History("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
     FetchRequest.History("sensor.left", Windows.day),
     Step.Json

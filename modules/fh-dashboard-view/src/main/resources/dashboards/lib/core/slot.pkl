@@ -224,7 +224,7 @@ class ServiceCall extends CallDecl {
 class SetVarCall extends CallDecl {
   kind: "SetVar" = "SetVar"
   variable: String
-  value: String?
+  value: (String|PostedRead)?
 }
 
 /// Each of [[steps]] once the one before it is done, a refused one ending the

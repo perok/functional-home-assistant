@@ -9,7 +9,13 @@ import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
 import fh.view.runtime.http.{AssetCache, Server}
-import fh.view.runtime.editor.{Draft, DraftRoutes, EditorRoutes, LanguageServer}
+import fh.view.runtime.editor.{
+  Draft,
+  DraftProvider,
+  DraftRoutes,
+  EditorRoutes,
+  LanguageServer
+}
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
 import fh.view.FHError
@@ -466,6 +472,13 @@ object ServerApp extends IOApp {
       serverTracer <- otel.tracerProvider
         .get("fh.view.runtime.http.Server")
         .toResource
+      openDraft = Draft.open(
+        workspace,
+        site,
+        drafted,
+        edges.minifier,
+        loggerFactory.getLoggerFromClass(classOf[Draft])
+      )
       server <- Server.fromFeed(
         feed,
         site,
@@ -487,7 +500,8 @@ object ServerApp extends IOApp {
         meters = meters,
         windows = edges.sessionWindows,
         minifier = edges.minifier,
-        historyClock = edges.historyClock
+        historyClock = edges.historyClock,
+        drafts = DraftProvider.open(openDraft)
       )
       editor = new EditorRoutes(
         workspace,
@@ -499,13 +513,7 @@ object ServerApp extends IOApp {
       )
       drafts = new DraftRoutes(
         gate,
-        Draft.open(
-          workspace,
-          site,
-          drafted,
-          edges.minifier,
-          loggerFactory.getLoggerFromClass(classOf[Draft])
-        ),
+        openDraft,
         server.drafting(_, _).map(_.routes)
       )
 

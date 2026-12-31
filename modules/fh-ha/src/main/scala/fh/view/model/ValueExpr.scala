@@ -322,7 +322,7 @@ final case class ValueExpr(
       // An area or a floor is no entity: only what its guards name moves it.
       case Value.Present(cs, _, of) => if (of == IdKind.Entity) cs else Nil
       // A window chosen by state follows it.
-      case Value.Fetch(f) => f.window.entities
+      case Value.Fetch(f) => f.entities
       case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
           Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil
@@ -430,7 +430,7 @@ final case class ValueExpr(
           }
           cs.flatMap(presenceReads(_, when, order))
         } else Nil
-      case Value.Fetch(f) => f.window.fields
+      case Value.Fetch(f) => f.fields
       case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
           Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil

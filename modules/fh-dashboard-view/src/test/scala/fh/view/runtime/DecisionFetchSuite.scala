@@ -39,7 +39,8 @@ import scala.collection.mutable.ListBuffer
   */
 class DecisionFetchSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history =
+    FetchTemplate.History("sensor.left", Choice.Fixed(Windows.day))
   private def past(f: FetchTemplate = history) =
     Map("past" -> ValueExpr(Value.Fetch(f)))
 
@@ -65,7 +66,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     }
 
   private def pastOf(entity: String) =
-    FetchTemplate(entity, Choice.Fixed(Windows.day))
+    FetchTemplate.History(entity, Choice.Fixed(Windows.day))
   private def readOf(entity: String) =
     SlotAsk(pastOf(entity), Step.Json).fixed
   private def hasPastOf(entity: String) =
@@ -298,7 +299,9 @@ class DecisionFetchSuite extends munit.FunSuite {
     )
     assertEquals(d.validate(), Nil)
     assertEquals(
-      d.decisionFetches.map((where, f) => where -> f.entity),
+      d.decisionFetches.collect { case (where, f: FetchTemplate.History) =>
+        where -> f.entity
+      },
       List("the call light/turn_off" -> "sensor.left")
     )
     val ready = d.validated.toOption.get.ready
@@ -317,7 +320,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("a decision's fetch cannot read a viewer's variable") {
-    val chosen = FetchTemplate(
+    val chosen = FetchTemplate.History(
       "sensor.left",
       DashboardBuilders.chosenBy("window", Map("day" -> Windows.day))
     )

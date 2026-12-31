@@ -18,7 +18,8 @@ import io.circe.parser.decode
   */
 class FetchValueSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history: FetchTemplate.History =
+    FetchTemplate.History("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
     FetchRequest.History("sensor.left", Windows.day),
     Step.Json

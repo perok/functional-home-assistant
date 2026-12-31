@@ -185,7 +185,7 @@ object VarWriteBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate(
+                FetchTemplate.History(
                   entity,
                   chosenBy("window", fh.view.history.Windows.presets)
                 )

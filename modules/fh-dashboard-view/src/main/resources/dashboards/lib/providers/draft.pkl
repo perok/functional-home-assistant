@@ -1,0 +1,24 @@
+/// The `draft` provider, as `p.draft`: the dashboards' text as the viewer has it
+/// in the editor, saved or not. Each page has a text of its own, kept while a
+/// card there reads it and two minutes on. An admin alone is answered; anyone
+/// else's card reads `{"error": …}`, whatever its island's `access` is.
+///
+/// An answer is JSON for a script, and is given again when the text changes.
+module providers.draft
+
+import "../core/slot.pkl" as slotMod
+import "../core/variable.pkl" as varMod
+
+/// What can be done to one card of the text.
+class CardFetch extends slotMod.Fetch {
+  provider = "draft"
+  question: "card" = "card"
+  hidden variable: varMod.Variable
+  fixed at: String = variable.name
+}
+
+/// What can be done to the card that stands where `picked` says,
+/// `site.pkl:12:5`: the file, the line and the column of its first character. A
+/// card's script chooses that with [[varMod.Variable.choosePosted]]. Nothing is
+/// asked while `picked` has no value.
+const function card(picked: varMod.Variable): CardFetch = new { variable = picked }

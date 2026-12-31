@@ -70,6 +70,7 @@ class WireShapeSuite extends munit.FunSuite {
         |import "@fh-dashboard/core/access.pkl" as accessMod
         |import "@fh-dashboard/core/variable.pkl" as varMod
         |import "@fh-dashboard/providers/history.pkl" as historyProv
+        |import "@fh-dashboard/providers/draft.pkl" as draftProv
         |import "@fh-dashboard/components/base/chart.pkl" as chartMod
         |import "@fh-dashboard/theme.pkl" as themeMod
         |import "@fh-dashboard/components/islands.pkl" as islandsMod
@@ -80,7 +81,7 @@ class WireShapeSuite extends munit.FunSuite {
         |// "does this module own the ancestor" true across a module boundary
         |// (`Node extends LayoutNode` spans two files).
         |local mods: List<Module> =
-        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod, islandsMod)
+        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, draftProv, chartMod, themeMod, islandsMod)
         |local own: Map<String, reflect.Class> =
         |  mods.fold(Map(), (acc, m) -> acc + reflect.Module(m).classes)
         |
@@ -252,8 +253,13 @@ class WireShapeSuite extends munit.FunSuite {
     // `provider` picks the decoder rather than filling a field.
     check(
       "HistoryFetch",
-      FetchTemplate("sensor.t", Choice.Fixed(Window.Raw(1L))),
+      FetchTemplate.History("sensor.t", Choice.Fixed(Window.Raw(1L))),
       pklOnly = Set("provider")
+    )
+    check(
+      "CardFetch",
+      FetchTemplate.Card("x"),
+      pklOnly = Set("provider", "question")
     )
   }
 
@@ -275,7 +281,7 @@ class WireShapeSuite extends munit.FunSuite {
   }
 
   test("the value model agrees on both sides") {
-    val fetch = FetchTemplate("sensor.t", Choice.Fixed(Window.Raw(1L)))
+    val fetch = FetchTemplate.History("sensor.t", Choice.Fixed(Window.Raw(1L)))
     val lit: Value.Operand = Value.Literal(Lit.Whole(0))
     check("EntityRead", Value.Entity())
     check("FetchRead", Value.Fetch(fetch))

@@ -1,6 +1,6 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight, nothing built.
+- **Status:** in flight; steps 1 and 2 are built.
 - **Touches:** ADR 0002 (sites), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
@@ -28,21 +28,21 @@
 `c.viewer.isAdmin` (ADR 0023). There is no card for a menu: it is a bar of the author's own, with
 `c.iff` round what is for admins, as the authors' guide shows.
 
-### 2. Fetches with parameters the page posts
+### 2. Fetches a page asks of its own: built
 
-A fetch's parameters are written down or chosen among listed ones today, so a viewer cannot have it read
-something else. A provider can now declare some as **posted**, typed and decoded at the boundary as a
-tap's `posted` values are. The island's `access` is the gate. The answer goes to the page that asked;
-a provider whose answer never moves gives one. History keeps its listed parameters.
+A provider is shared, as history is, or has an instance per session (ADR 0031, decision 6), and a
+question's parameter may be what the page posts, set as a variable's value (ADR 0033). The draft is the
+first of the second kind, asked with `p.draft.card(picked)`: what can be done to the card standing at
+`<file>:<line>:<column>`. A pick made while another is asked about takes its place, as a variable has one
+value.
 
-First users, for the draft the page has open:
+Step 3 adds the draft's other questions beside it, each as the card that needs it is written:
 
-| Fetch | Posted | Moves when |
+| Question | Parameter | Moves when |
 |---|---|---|
-| the workspace's files | nothing | a file comes or goes |
-| why the site, or the unsaved text, does not compile | nothing | a build ends |
-| the cards there are to add | nothing | the library, the dump or the author's functions change |
-| what can be done to a card | file, line, column | the text does |
+| the workspace's files | none | a file comes or goes |
+| why the site, or the unsaved text, does not compile | none | a build ends |
+| the cards there are to add | none | the library, the dump or the author's functions change |
 
 Move, add, set and option are asked the same way, and answer with a change of the text. Save is the one
 write, so it is a call; it says which text it replaces, and is refused where the file is another by then.
@@ -59,14 +59,12 @@ open in a hidden tab and count against the six connections a browser has for a s
 with a few tabs open, a pick waited for ever. A question is a short request of its own, as a tap is,
 and the language server keeps its socket.
 
-**The draft is held by the page's session.** A session has an end (it is reaped two minutes after its
-stream is gone, `LingerWindow`) and nothing to hang on it yet. It gets that: something opened for a
-session, once per key, and closed when the session ends, however it does. The draft is the first.
+**The draft is the page's own**, the one step 2's provider opens. Nothing outside it can hold it, so:
 
-The draft's fetches need nothing of the kind. An answer is held while a session shows a card that reads
-it, and a session counts until it is reaped (ADR 0031), so they end within it. A fetch cannot hold the
-draft itself: its answers are shared by everyone who asks the same, and are let go of when nobody shows
-them, which going to another page and back would do to unsaved text.
+- the provider opens it through `DraftRoutes`, for the preview's iframe and the language server to find
+  it by its id, and for the unsaved text to be written to it as today;
+- an answer says which draft it is of. Where it is another than the page had, as after two minutes with
+  the editor on no page, the browser sends its unsaved text again.
 
 ### 4. The built-in site
 
@@ -77,7 +75,6 @@ uses, stays.
 
 ## To find out first
 
-- Step 2: how a posted parameter is named in a slot, and what a second question does to one in flight.
 - Step 3: whether CodeMirror and its language server's socket live through a page swap.
 - Step 4: whether the page is served while Home Assistant is down, and before a first dump.
 

@@ -57,6 +57,8 @@ pushed; every list of pages, link, access rule and reload would then have had to
   is let go of after two idle minutes and before any whole site is evaluated.
 - **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
   cache. Text that does not build leaves the last that did, with the error under its line.
+- **A card may ask about a draft of its own page's** (`p.draft`): its provider is one of these per
+  session (`DraftProvider`, ADR 0031).
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
 

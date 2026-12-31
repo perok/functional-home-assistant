@@ -61,7 +61,10 @@ object CardEdits {
       names = NewCard.Names(item.file, text, module, ownComponents = false)
     } yield card.can
       .copy(call = CardCall.of(card.card, text, names, card.without)))
-      .fold(why => Can(None, None, None, false, false, Some(why)), identity)
+      .fold(none, identity)
+
+  /** Nothing can be, for `why`. */
+  def none(why: String): Can = Can(None, None, None, false, false, Some(why))
 
   /** The card at `item`, with what is about it, put by the one at `to`. */
   def move(

@@ -17,6 +17,7 @@ import fh.view.runtime.render.{ByteValues, Renderer}
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{
   CallDecl,
+  Choosing,
   Ix,
   NodeId,
   SetId,
@@ -155,7 +156,7 @@ extension (r: Renderer)
       value: Option[VarValue],
       shared: Shared
   ): Option[String] = {
-    val id = CallDecl.SetVar(key.name, value).id
+    val id = CallDecl.SetVar(key.name, value.map(Choosing.Written(_))).id
     r.vars.nodes
       .sortBy(n => n: String)
       .find(n =>

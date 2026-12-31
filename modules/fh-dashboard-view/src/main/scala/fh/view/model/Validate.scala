@@ -1,5 +1,6 @@
 package fh.view.model
 
+import fh.view.fetch.DraftQuestion
 import fh.view.runtime.decide.{Cel, Steps}
 import fh.view.runtime.render.Templates
 import cats.syntax.all.*
@@ -169,14 +170,19 @@ private[model] object Validate:
           expressionErrors(nodeId, cardName, name, src) ++
           src.allInputs
             .map(_.source)
-            .collect { case Value.Fetch(f) =>
-              askErrors(nodeId, name, f, scope)
+            .collect {
+              case Value.Fetch(f: FetchTemplate.Card) =>
+                askErrors(nodeId, name, f, scope) :+
+                  s"$nodeId: slot '$name' reads the draft in an input, which " +
+                  "is a series — show its answer in a slot of its own, as json"
+              case Value.Fetch(f) => askErrors(nodeId, name, f, scope)
             }
             .flatten
       }
 
     /** A chosen window's `by` ([[chosenErrors]]); every window it could pick is
-      * one HA answers. A viewer's value is checked at the write.
+      * one HA answers. The draft's variable is declared, at a value it takes. A
+      * viewer's value is checked at the write.
       */
     def askErrors(
         nodeId: String,
@@ -185,14 +191,36 @@ private[model] object Validate:
         scope: Dashboard.Declared
     ): List[String] =
       val at = s"$nodeId: slot '$name'"
-      val problems = template.window.all
-        .flatMap(_.problem)
-        .distinct
-        .map(p => s"$at $p")
-      template.window match
-        case Choice.Fixed(_)     => problems
-        case c: Choice.Chosen[?] =>
-          chosenErrors(at, "its window", "the window", c, scope) ++ problems
+      template match
+        case FetchTemplate.History(_, window) =>
+          val problems =
+            window.all.flatMap(_.problem).distinct.map(p => s"$at $p")
+          window match
+            case Choice.Fixed(_)     => problems
+            case c: Choice.Chosen[?] =>
+              chosenErrors(at, "its window", "the window", c, scope) ++ problems
+        case FetchTemplate.Card(by) =>
+          undeclared(at, List(by), scope) ++
+            scope
+              .get(by)
+              .flatten
+              .flatMap(DraftQuestion.refused)
+              .map(why =>
+                s"$at reads the variable '$by' at its declared value: $why"
+              )
+
+    def undeclared(
+        at: String,
+        variables: List[String],
+        scope: Dashboard.Declared
+    ): List[String] =
+      variables
+        .filterNot(scope.contains)
+        .map(v =>
+          s"$at reads the variable '$v', which no ancestor declares — " +
+            "declare it on the node that owns the choice, or write the " +
+            "value down"
+        )
 
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
@@ -209,13 +237,7 @@ private[model] object Validate:
         mayBeNone: Boolean = false
     ): List[String] =
       val Choice.Chosen(by, cases, _) = c
-      val refErrors = by.variables.sorted
-        .filterNot(scope.contains)
-        .map(v =>
-          s"$at reads the variable '$v', which no ancestor declares — " +
-            "declare it on the node that owns the choice, or write the " +
-            "value down"
-        )
+      val refErrors = undeclared(at, by.variables.sorted, scope)
       val keyType = by.typed(Nil) match
         case Left(m) =>
           Left(
@@ -293,7 +315,14 @@ private[model] object Validate:
                 "stage (json, then jsonText; or a chart) — for CEL over it, " +
                 "name the fetch as an input of a slot that reads state"
             )
-        askErrors(nodeId, name, template, scope) ++ stageError.toList
+        val drawn = (template, src.expr.steps) match
+          case (_: FetchTemplate.Card, (_: Step.Chart) :: _) =>
+            Some(
+              s"$nodeId: slot '$name' draws the draft as a chart — show its " +
+                "answer as json"
+            )
+          case _ => None
+        askErrors(nodeId, name, template, scope) ++ stageError ++ drawn
       }
 
     /** Which holes a slot's type allows: escaping is removed only where a card
@@ -489,9 +518,11 @@ private[model] object Validate:
     ): List[String] =
       val structural = cards.get(cardName).exists(_.isStructure)
       slots.flatMap { (_, name, s) =>
-        val read = s.variables.sorted
+        // What a fetch asks by is checked with it ([[askErrors]]).
+        val read =
+          (s.variables ++ s.fetches.flatMap(_.fetch.variables)).distinct.sorted
         val where = read.map(v => s"'$v'").mkString(", ")
-        read
+        s.variables.sorted
           .filterNot(scope.contains)
           .map(v =>
             s"$nodeId: slot '$name' reads the variable '$v', which no " +
@@ -1287,18 +1318,24 @@ private[model] object Validate:
     // chosen window.
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>
-        f.window match
-          case Choice.Chosen(by, _, _) if by.variables.nonEmpty =>
+        f match
+          case FetchTemplate.Card(_) =>
+            List(
+              s"$where reads the draft, whose answer is one page's own: a " +
+                "decision's is the same for every viewer"
+            )
+          case FetchTemplate.History(_, Choice.Chosen(by, _, _))
+              if by.variables.nonEmpty =>
             by.variables.map(v =>
               s"$where reads the fetch '${f.key}': a decision asks for its " +
                 s"fetches every version, so its window cannot read the variable '$v'"
             )
-          case _: Choice.Chosen[?] =>
+          case FetchTemplate.History(_, _: Choice.Chosen[?]) =>
             List(
               s"$where reads the fetch '${f.key}', whose window is chosen: a " +
                 "decision's window is written down"
             )
-          case Choice.Fixed(_) => Nil
+          case FetchTemplate.History(_, Choice.Fixed(_)) => Nil
       )
 
     // The page keys a script by its card, so a shared one would run twice.

@@ -81,7 +81,7 @@ class FetchDriftSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(e, Choice.Fixed(Windows.day))),
+              Value.Fetch(FetchTemplate.History(e, Choice.Fixed(Windows.day))),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw

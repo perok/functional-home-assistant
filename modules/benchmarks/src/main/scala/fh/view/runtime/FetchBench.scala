@@ -192,7 +192,7 @@ object FetchBench {
   private def fetchOf(entity: String): SourceKey =
     SourceKey.Fetch(
       SlotAsk(
-        FetchTemplate(entity, Choice.Fixed(Windows.day)),
+        FetchTemplate.History(entity, Choice.Fixed(Windows.day)),
         Step.Json
       ).fixed.key
     )
@@ -216,7 +216,9 @@ object FetchBench {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(entity, Choice.Fixed(Windows.day))),
+              Value.Fetch(
+                FetchTemplate.History(entity, Choice.Fixed(Windows.day))
+              ),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw

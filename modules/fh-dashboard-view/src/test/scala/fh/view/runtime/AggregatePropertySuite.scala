@@ -356,7 +356,11 @@ class AggregatePropertySuite extends HedgehogSuite {
     ValueExpr(
       Value.Cel(
         "size(past) > 0",
-        Map("past" -> ValueExpr(Value.Fetch(FetchTemplate("sensor.t", window))))
+        Map(
+          "past" -> ValueExpr(
+            Value.Fetch(FetchTemplate.History("sensor.t", window))
+          )
+        )
       )
     )
 

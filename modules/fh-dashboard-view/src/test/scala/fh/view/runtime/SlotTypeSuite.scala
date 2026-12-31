@@ -29,7 +29,8 @@ import fh.view.model.{
 /** A slot's type names its hole, and what reaches it must fit the type. */
 class SlotTypeSuite extends munit.FunSuite {
 
-  private val fetch = FetchTemplate("sensor.t", Choice.Fixed(Windows.day))
+  private val fetch =
+    FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day))
 
   private def errors(hole: String, slot: TemplateSlot) =
     Dashboard(

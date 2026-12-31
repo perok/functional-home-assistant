@@ -25,7 +25,7 @@ import fh.view.runtime.session.{
   Tenure
 }
 import fh.view.telemetry.Meters
-import fh.view.fetch.FetchSnapshot
+import fh.view.fetch.{FetchResolver, FetchSnapshot}
 import fs2.concurrent.Signal
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -48,6 +48,8 @@ private[runtime] final class Pages(
     assets: AssetCache,
     healthy: Signal[IO, Boolean],
     windows: Server.SessionWindows,
+    // What answers the page a session is minted for, by its `conn`.
+    fetchesFor: String => IO[Option[FetchResolver]],
     tracer: Tracer[IO],
     meters: Meters,
     logger: Logger[IO]
@@ -66,10 +68,13 @@ private[runtime] final class Pages(
             case (_, RendererState.Failed(message), _) =>
               PageShell.errorPage(page.inner.slug, message, req)
             case (Some(parts), _, conn) =>
-              PagePart
-                .inward(parts.zip(SessionState.on(page, role).parts))(
-                  (on, part, outer) =>
+              fetchesFor(conn)
+                .flatMap(fetches =>
+                  PagePart.inward(
+                    parts.zip(SessionState.on(page, role, fetches).parts)
+                  )((on, part, outer) =>
                     opened(on, part.within(outer), req).map(p => p.state -> p)
+                  )
                 )
                 .map(_.map(_._2))
                 .flatMap(renderPage(page, _, conn, req))
@@ -135,7 +140,7 @@ private[runtime] final class Pages(
         part.decided(viewer),
         part.sent,
         shared,
-        snapshots.answer(reads, viewer.env)
+        snapshots.answerFor(part, reads, viewer.env)
       )
     }
   }

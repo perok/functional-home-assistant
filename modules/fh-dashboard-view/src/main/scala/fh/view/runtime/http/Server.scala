@@ -26,7 +26,7 @@ import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.FetchResolver
+import fh.view.fetch.{DraftQuestion, FetchResolver, SessionProvider}
 import fh.view.model.{
   Access,
   CallId,
@@ -82,7 +82,9 @@ class Server(
     fetches: Option[FetchResolver] = None,
     minifier: Minifier = Minifier.none,
     // The draft it serves, where that is what it is for ([[drafting]]).
-    draft: Option[String] = None
+    draft: Option[String] = None,
+    // How a session has a draft of its own. A draft's sessions have none.
+    drafts: Option[SessionProvider.Open[DraftQuestion]] = None
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
@@ -119,6 +121,7 @@ class Server(
     assets,
     healthy,
     windows,
+    fetchesFor,
     tracer,
     meters,
     logger
@@ -653,14 +656,31 @@ class Server(
         case Some(adopted) => IO.pure(adopted)
         // A session minted by its own stream is Held(1) from birth.
         case None =>
-          role
-            .flatMap(r =>
-              Session.create(SessionState.on(page, r), supervisor, logger)
+          (role, fetchesFor(conn))
+            .flatMapN((r, own) =>
+              Session.create(SessionState.on(page, r, own), supervisor, logger)
             )
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
       }
+
+  /** What answers the session of `conn`: what is shared, and the draft's
+    * instance of its own. It looks the session up by name, so it can be had
+    * before the session is.
+    */
+  private def fetchesFor(conn: String): IO[Option[FetchResolver]] =
+    (fetches, drafts).tupled.traverse((shared, open) =>
+      SessionProvider
+        .whileShown(
+          open(keys => supervisor.supervise(taps.rolled(conn, keys)).void),
+          keys =>
+            sessions.get(conn).flatMap(_.existsM(snapshots.shows(_, keys))),
+          windows.linger,
+          supervisor
+        )
+        .map(shared.withDraft)
+    )
 
   /** A stream registers the session it minted only once its body runs. One that
     * never does (the slug is not served, or the response was dropped first)
@@ -746,7 +766,8 @@ object Server {
       meters: Meters,
       fetches: Option[FetchResolver],
       minifier: Minifier = Minifier.none,
-      draft: Option[String] = None
+      draft: Option[String] = None,
+      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -767,7 +788,8 @@ object Server {
         meters,
         fetches,
         minifier,
-        draft
+        draft,
+        drafts
       )
       _ <- server.dashboardSteps.compile.drain.background
       // Beside the ticks, so one slow answer holds up no other key's. A tick is
@@ -800,7 +822,8 @@ object Server {
       meters: Meters,
       windows: SessionWindows,
       minifier: Minifier,
-      historyClock: IO[java.time.Instant]
+      historyClock: IO[java.time.Instant],
+      drafts: SessionProvider.Open[DraftQuestion]
   ): Resource[IO, Server] =
     historyFetches(feed.api, loggerFactory, historyClock)
       .flatMap(fetches =>
@@ -819,7 +842,8 @@ object Server {
           loggerFactory = loggerFactory,
           meters = meters,
           fetches = Some(fetches),
-          minifier = minifier
+          minifier = minifier,
+          drafts = Some(drafts)
         )
       )
 

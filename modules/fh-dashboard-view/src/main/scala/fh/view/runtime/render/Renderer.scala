@@ -34,9 +34,10 @@ import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
+import fh.view.fetch.{DraftQuestion, FetchKey, FetchSnapshot}
 import fh.view.history.Series
 import fh.view.model.{
+  Choosing,
   Access,
   ClientModule,
   Choice,
@@ -565,8 +566,11 @@ class Renderer(val validated: Dashboard.Validated) {
   private def refusedAt(
       f: FetchTemplate,
       vars: Map[String, String]
-  ): Option[String] = f.window match
-    case c @ Choice.Chosen(by, cases, _) if c.refusesUntaken =>
+  ): Option[String] = f match
+    case FetchTemplate.Card(at) =>
+      vars.get(at).flatMap(DraftQuestion.refused)
+    case FetchTemplate.History(_, c @ Choice.Chosen(by, cases, _))
+        if c.refusesUntaken =>
       val read = dashboard.answer(Map.empty, Evaluator.Lookup.of(vars))(by)
       Option.unless(c.takes(read))(
         s"'${Steps.text(read)}' is not one of " +
@@ -574,18 +578,17 @@ class Renderer(val validated: Dashboard.Validated) {
       )
     case _ => None
 
-  /** An ask at `node`: its window's `by` over `states` and the node's
-    * variables, none where it decides no case.
+  /** An ask at `node`: its [[FetchTemplate.by]] over `states` and the node's
+    * variables, none where that decides nothing.
     */
   private def readOf(
       ask: SlotAsk,
       states: Map[String, EntityState],
       vars: Map[String, String],
       node: NodeId
-  ): Option[SlotRead] = ask.fetch.window match
-    case Choice.Fixed(w) =>
-      Some(SlotRead(FetchRequest.History(ask.fetch.entity, w), ask.stage))
-    case _ =>
+  ): Option[SlotRead] = ask.fetch.closed match
+    case Some(request) => Some(SlotRead(request, ask.stage))
+    case None          =>
       ask.resolve(
         dashboard.answer(states, Evaluator.Lookup.of(vars)),
         dashboard.fetchKey(node, ask.fetch)
@@ -1563,11 +1566,12 @@ class Renderer(val validated: Dashboard.Validated) {
   /** The ask a choice writes as its press starts, on the pending signal of the
     * declaration the node reads: the assignment `tap.pending` fills. A clear
     * asks nothing, since `pending || committed` cannot hold "nothing", and
-    * neither does one among other steps, which shows once it is made.
+    * neither does one among other steps, which shows once it is made, nor a
+    * posted one, whose text is the page's.
     */
   private def pendingOf(p: Ready.Placed, id: NodeId): String =
     dashboard.calls.get(p.id).map(_.decl) match
-      case Some(CallDecl.SetVar(name, Some(value))) =>
+      case Some(CallDecl.SetVar(name, Some(Choosing.Written(value)))) =>
         vars.keyAt(id, name).fold("")(k => s"$$${k.pendingSignal} = '$value'; ")
       case _ => ""
 

@@ -1017,7 +1017,12 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
               s"$$_var_${id}__window__pending = '7d'; " +
                 "@post('sse/call/fixture-windows/" +
                 fh.view.model.CallDecl
-                  .SetVar("window", fh.view.model.VarValue.of("7d"))
+                  .SetVar(
+                    "window",
+                    fh.view.model.VarValue
+                      .of("7d")
+                      .map(fh.view.model.Choosing.Written(_))
+                  )
                   .id +
                 "?node="
             ),

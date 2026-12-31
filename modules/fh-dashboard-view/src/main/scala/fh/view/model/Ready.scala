@@ -335,9 +335,8 @@ object Ready:
           val scope = scopes.getOrElse(c.id, Map.empty)
           c.id -> c.slots.values
             .flatMap(_.bound.fetches)
-            .collect {
-              case SlotAsk(f @ FetchTemplate(_, _: Choice.Chosen[?]), _) => f
-            }
+            .map(_.fetch)
+            .filter(_.closed.isEmpty)
             .map(f =>
               f.key -> FetchKey.Open(
                 f.key,
@@ -567,7 +566,7 @@ object Ready:
       calls: Map[CallId, Call],
       // Where a session opens a node variable, by its transform.
       initials: Map[Cel.Key, Cel.Program],
-      // Each chosen window's `by`, by its `inputKey`.
+      // What decides each fetch not written down, by its `inputKey`.
       choices: Map[String, Evaluator.Run],
       varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
       // Each chosen fetch's key, by the node reading it and its content.
@@ -578,10 +577,9 @@ object Ready:
       aggregates: Vector[Evaluator.Aggregate]
   ):
     /** The key of the fetch `f` read at `node`. */
-    def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match
-      case Choice.Fixed(w) =>
-        FetchKey.Closed(fh.view.fetch.FetchRequest.History(f.entity, w))
-      case _ =>
+    def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.closed match
+      case Some(request) => FetchKey.Closed(request)
+      case None          =>
         openFetches
           .getOrElse(node, Map.empty)
           .getOrElse(
@@ -591,7 +589,7 @@ object Ready:
             )
           )
 
-    /** What a chosen window's `by` reads over `states` and `in`. */
+    /** What a [[FetchTemplate.by]] reads over `states` and `in`. */
     def answer(
         states: Map[String, EntityState],
         in: Evaluator.Lookup

@@ -13,7 +13,7 @@ import fh.view.fetch.{
   FetchSnapshot,
   Staged
 }
-import fh.view.model.{SlotRead, Step}
+import fh.view.model.{Role, SlotRead, Step}
 import fs2.Stream
 import org.typelevel.log4cats.Logger
 
@@ -164,23 +164,11 @@ private[runtime] final class Snapshots(
       val (deciding, plain) =
         keys.partition(k => served.exists((_, _, r) => r.decidesBy(k)))
       def shown(k: FetchKey): IO[Boolean] =
-        served.existsM((slug, live, r) =>
-          if (!r.decidesBy(k)) IO.pure(false)
-          else
-            snapshot(live, r).flatMap(at =>
-              sessions
-                .forSlug(slug)
-                .flatMap(
-                  _.existsM(
-                    _.state.map(
-                      _.showing(slug).exists(
-                        r.showsReader(SourceKey.Fetch(k), _, at)
-                      )
-                    )
-                  )
-                )
-            )
-        )
+        served
+          .filter(_._3.decidesBy(k))
+          .existsM(on =>
+            sessions.forSlug(on._1).flatMap(_.existsM(showsReader(on, k, _)))
+          )
       IO.whenA(plain.nonEmpty)(stateStore.rolled(plain, Map.empty)) *>
         IO.whenA(deciding.nonEmpty)(
           deciding
@@ -199,6 +187,28 @@ private[runtime] final class Snapshots(
             )
         )
     }
+
+  /** Whether the page of `session` shows a card that reads one of `keys`. */
+  def shows(session: Session, keys: Set[FetchKey]): IO[Boolean] =
+    servedRenderers.flatMap(
+      _.existsM(on => keys.toList.existsM(showsReader(on, _, session)))
+    )
+
+  private def showsReader(
+      on: (String, LiveSlug, Renderer),
+      key: FetchKey,
+      session: Session
+  ): IO[Boolean] = {
+    val (slug, live, renderer) = on
+    session.state
+      .map(_.showing(slug))
+      .flatMap(
+        _.existsM(part =>
+          snapshot(live, renderer)
+            .map(renderer.showsReader(SourceKey.Fetch(key), part, _))
+        )
+      )
+  }
 
   /** One dashboard's step over the store's frames ([[Renderer.step]]): it owns
     * the dashboard's decisions, publishes each frame's snapshot, and rings the
@@ -275,14 +285,32 @@ private[runtime] final class Snapshots(
         )
     }
 
-  /** With no resolver wired only a render that reads a fetch raises, so a
-    * dashboard without charts still works.
+  /** [[answer]] to `s`, which has the draft's too where its viewer is an admin:
+    * the text is an admin's to read, whatever island asks of it.
     */
-  def answer(
+  def answerFor(
+      s: PagePart,
       wanted: List[SlotRead],
       env: VarEnv
   ): IO[FetchSnapshot] =
-    (fetches, wanted) match {
+    answered(
+      s.fetches.filter(_ => s.role == Role.Admin).orElse(fetches),
+      wanted,
+      env
+    )
+
+  def answer(wanted: List[SlotRead], env: VarEnv): IO[FetchSnapshot] =
+    answered(fetches, wanted, env)
+
+  /** With no resolver wired only a render that reads a fetch raises, so a
+    * dashboard without charts still works.
+    */
+  private def answered(
+      by: Option[FetchResolver],
+      wanted: List[SlotRead],
+      env: VarEnv
+  ): IO[FetchSnapshot] =
+    (by, wanted) match {
       case (Some(resolver), qs) if qs.nonEmpty =>
         FetchSnapshot
           .resolve(

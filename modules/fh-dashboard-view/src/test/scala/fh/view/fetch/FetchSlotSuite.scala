@@ -58,7 +58,7 @@ class FetchSlotSuite extends DumpOnTimeout {
     * assertions stay about the fetch slot, not variables. Named by preset.
     */
   private def chart(window: String = "24h") =
-    FetchTemplate("sensor.t", Choice.Fixed(Windows.presets(window)))
+    FetchTemplate.History("sensor.t", Choice.Fixed(Windows.presets(window)))
 
   /** What the caches and the render key see. */
   private def resolved(window: String = "24h") =
@@ -240,7 +240,7 @@ class FetchSlotSuite extends DumpOnTimeout {
     // drawings apart.
     def sensor(e: String) =
       SlotAsk(
-        FetchTemplate(e, Choice.Fixed(Windows.day)),
+        FetchTemplate.History(e, Choice.Fixed(Windows.day)),
         drawn()
       )
     val a = sensor("sensor.a")
@@ -425,7 +425,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       TemplateSlot(
         ValueExpr(
           Value.Fetch(
-            FetchTemplate(
+            FetchTemplate.History(
               "sensor.t",
               Choice.Fixed(Window.Statistics(3600L, StatisticsPeriod.Hour))
             )
