@@ -77,7 +77,32 @@ abstract class OracleRaising(e: FixtureEntries.Entry)
     )
 }
 
-class OracleRaisingCardsSuite extends OracleRaising(OracleHarness.raising)
+class OracleRaisingCardsSuite extends OracleRaising(OracleHarness.raising) {
+
+  /** The run that found it: a card, the row around it and the switch in it fail
+    * in the send after a lost one, which may arrive twice. The row's error took
+    * the place the others were sent to. With no other viewer, or the renderer
+    * knows them as failed before.
+    */
+  test("cards that fail inside one that does are not sent beside it") {
+    val e = OracleHarness.raising
+    run(
+      variants(e),
+      e,
+      List(
+        Step.Reload,
+        Step.Change(1, 0),
+        Step.Leave(0),
+        Step.Lose(0, 0),
+        Step.Drop(1),
+        Step.Change(0, 0),
+        Step.Change(0, 2)
+      )
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+}
 
 class OracleRaisingSlidersSuite
     extends OracleRaising(FixtureEntries.sliderGroups)

@@ -279,53 +279,65 @@ private[runtime] object Patches {
           )
         case HostStep.Leave(_) => IO.pure(Nil)
       }
-    val leaves = o.plans.flatMap(p =>
-      p.steps.collect { case HostStep.Leave(k) =>
-        Patch.Leave(index.id(k))
-      }
-    )
     for {
-      morphs <- o.morphs.traverseFilter(
+      signals <- IO(signalsOwed(renderer, shared, viewing.fragments, o))
+      (values, failed) = signals
+      // Its error is all that is sent of a card: what is in it has no place on
+      // a page the send reaches a second time.
+      kept = if (failed.isEmpty) o else outside(failed.map(_._1), o, renderer)
+      morphs <- kept.morphs.traverseFilter(
         morph(renderer, shared, viewing, _)
       )
-      placing <- o.plans.flatTraverse(structural)
-      again <- o.again.flatTraverse(id =>
+      placing <- kept.plans.flatTraverse(structural)
+      again <- kept.again.flatTraverse(id =>
         IO(renderer.renderWhole(id, shared, viewing).toList)
       )
     } yield {
-      val (signals, failed) = signalsOwed(
-        renderer,
-        shared,
-        viewing.fragments,
-        o,
-        placing.flatMap(_._2) ::: again.flatMap(_.seeds)
+      val leaves = kept.plans.flatMap(p =>
+        p.steps.collect { case HostStep.Leave(k) =>
+          Patch.Leave(index.id(k))
+        }
       )
       Send(
-        signals,
+        withSeeds(values, placing.flatMap(_._2) ::: again.flatMap(_.seeds)),
         morphs ::: again.map(t => Patch.Morph(t.html)) ::: leaves :::
-          placing.map(_._1) ::: failed
+          placing.map(_._1) ::: failed.collect {
+            case (ix, error)
+                if !failed.exists((o, _) => o != ix && index.contains(o, ix)) =>
+              error
+          }
       )
     }
   }
 
+  /** `o` without what is in one of `failed`. */
+  private def outside(failed: List[Ix], o: Owing, renderer: Renderer): Owing = {
+    val index = renderer.index
+    def kept(ix: Ix): Boolean = !failed.exists(index.contains(_, ix))
+    def keptNode(id: NodeId): Boolean = index.ixsOf(id).forall(kept)
+    o.copy(
+      morphs = o.morphs.filter(keptNode),
+      plans = o.plans.filter(p => kept(p.host)),
+      again = o.again.filter(keptNode)
+    )
+  }
+
   /** The values of the send (ADR 0017): each signal slot a key of the pull
-    * reached, as computed now, and `placed`: what the HTML it places reads,
-    * which has none of them in its bytes. Nothing is compared with what the
-    * client has. And each card whose values raised, as failed.
+    * reached, as computed now. Nothing is compared with what the client has.
+    * And each card whose values raised, as failed.
     */
   private def signalsOwed(
       renderer: Renderer,
       shared: Shared,
       fragments: FetchSnapshot,
-      o: Owing,
-      seeds: Seeds
-  ): (Map[SignalId, Json], List[Patch]) = {
+      o: Owing
+  ): (HashMap[SignalId, Json], List[(Ix, Patch)]) = {
     // Per session and per signal, so no tuple, `Some` or builder that a
     // lookup or a pair-taking `+=` would allocate: this was most of an extra
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
-    var failed: List[Patch] = Nil
+    var failed: List[(Ix, Patch)] = Nil
     val placed = o.placed.toSet
     o.touched.foreach { id =>
       val all = placed.contains(id)
@@ -338,7 +350,8 @@ private[runtime] object Patches {
               try renderer.signalsOf(id, node, shared, fragments)
               catch {
                 case NonFatal(e) =>
-                  failed ::= Patch.Morph(renderer.cannotShow(node, e))
+                  failed ::=
+                    node.ix -> Patch.Morph(renderer.cannotShow(node, e))
                   Map.empty
               }
             if (all)
@@ -357,11 +370,23 @@ private[runtime] object Patches {
               }
           case None => ()
     }
-    seeds.foreach(_.foreachEntry { (name, value) =>
-      payload.addOne(name, SlotValue.json(value))
-    })
     payload.result() -> failed
   }
+
+  /** And what the HTML of the send reads, which has none of it in its bytes. */
+  private def withSeeds(
+      values: HashMap[SignalId, Json],
+      seeds: Seeds
+  ): Map[SignalId, Json] =
+    if (seeds.isEmpty) values
+    else {
+      val all = HashMap.newBuilder[SignalId, Json]
+      all ++= values
+      seeds.foreach(_.foreachEntry { (name, value) =>
+        all.addOne(name, SlotValue.json(value))
+      })
+      all.result()
+    }
 
   /** A node a key's slot in its HTML reached. A changed input can render the
     * same bytes (a rounded reading), and they are sent: a morph to what the
