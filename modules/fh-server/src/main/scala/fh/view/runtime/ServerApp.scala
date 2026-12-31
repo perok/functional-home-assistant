@@ -514,8 +514,14 @@ object ServerApp extends IOApp {
       drafts = new DraftRoutes(
         gate,
         openDraft,
-        server.drafting(_, _).map(_.routes)
+        server.beside(_, _).map(_.routes)
       )
+      adminSite <- LiveSite
+        .of(Map.empty, Map.empty, SitePaths.flat(None), None)
+        .toResource
+      adminPages <- server.beside("admin", adminSite)
+      loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
+      admin = new AdminPages(gate, loaded, adminPages.routes)
 
       watcher <- edges.sourceWatcher
       _ <- watchSources(watcher, reload, importsRef).compile.drain.background
@@ -573,8 +579,11 @@ object ServerApp extends IOApp {
                   case _ => Some(Status.InternalServerError)
                 }
               )(
-                authRoutes.routes <+> server.routes <+> editor
-                  .routes(wsb) <+> drafts.routes
+                {
+                  val own = server.routes <+> editor
+                    .routes(wsb) <+> drafts.routes
+                  authRoutes.routes <+> own <+> admin.routes(own)
+                }
               ).orNotFound
             )
           )

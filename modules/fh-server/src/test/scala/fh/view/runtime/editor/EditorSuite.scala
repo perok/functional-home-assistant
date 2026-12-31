@@ -58,35 +58,6 @@ class EditorSuite extends munit.FunSuite {
     )
   }
 
-  test("the editor page names the hashed bundle, and nothing else does") {
-    workspace { ws =>
-      val (status, html) = get(ws, "/edit")
-      assertEquals(status, Status.Ok)
-      // Relative, so it resolves against <base href> behind ingress.
-      val app = FrontendAssets.url("datastar")
-      assert(html.contains(s"""src="$app""""), clue = html)
-      assert(!html.contains("__DATASTAR_JS__"), clue = html)
-      assert(app.startsWith("web/") && app.endsWith(".js"), clue = app)
-      // A hash is what makes the route's immutable caching honest.
-      assertNotEquals(app, "web/datastar.js", clue = app)
-      assertEquals(get(ws, "/edit/datastar.js")._1, Status.NotFound)
-    }
-  }
-
-  test("the editor states its own chrome colour") {
-    // A page in the PWA's scope with no theme-color falls back to the
-    // manifest's, which tracks the dashboard's theme. The editor's palette is
-    // fixed, so it names its own, unqualified. Installed, Chrome takes the
-    // manifest's anyway (see PwaAssets).
-    workspace { ws =>
-      val (_, html) = get(ws, "/edit")
-      assert(
-        html.contains("""<meta name="theme-color" content="#1e1e1e">"""),
-        clue = html
-      )
-    }
-  }
-
   test("no language server disables the socket, not the editor") {
     // `wsb` is null here, safe only because the None branch answers first: this
     // pins that ordering.

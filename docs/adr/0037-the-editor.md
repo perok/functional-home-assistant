@@ -37,7 +37,7 @@ text. They should see what they write before it is anyone else's, and do some of
 
 ### The editor is a card
 
-`c.admin.editor` is a leaf holding `<fh-editor>`, and `/edit` a page of nothing else.
+`c.admin.editor` is a leaf holding `<fh-editor>`, on a page of the author's or the add-on's own.
 
 - **It is in a shadow root**, with its own markup and CSS: a morph does not look there, and a theme's
   rules do not reach it. What the page would hand down (font, colour) is set inside, since a page's rule
@@ -50,6 +50,23 @@ text. They should see what they write before it is anyone else's, and do some of
 - **It is not shown in its own preview**, which would hold another preview.
 - **The preview's page is taken away before the next is asked for.** The draft then has the next page's
   islands, and the page before would reload itself over the one coming.
+
+### The add-on's own page for it
+
+`/admin` is a site beside the workspace's (`AdminPages`, `dashboards/admin_site.pkl`), whose one page is the
+editor; `/admin/edit` and `/edit` go to it. It is there whatever `site.pkl` says, so a broken site is
+mended on it.
+
+- **It is evaluated when the add-on is built**, to JSON in the jar. It reads nothing of a home or a
+  workspace, so there is nothing to evaluate it anew for, and Pkl is seconds on a Pi.
+- **It is a second `LiveSite` and `Server` over the same home**, for admins alone, mounted under `/admin/` as a
+  draft is under its address (`Server.beside`). What the editor on it asks is passed to the server itself.
+  It is compiled at the first request, since most starts of the add-on see none.
+- **Its pages are under `d/` like any site's**, so the browser shows `/admin/d/edit`. An address without
+  it would be an exception through the page's script and the wire, for looks alone.
+- **It has no bar and loads nothing from another host**, theme and icon font included.
+- **It is not there before the add-on has reached Home Assistant once**: no port is open until then. When
+  Home Assistant goes away later, it stays.
 
 ### A draft: unsaved text, for its author alone
 

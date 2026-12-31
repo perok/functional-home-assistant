@@ -204,6 +204,8 @@ brings the new one without touching your files.
 
   It fills what the page has left. What you have written and not saved is still there when you go to
   another page and back, but not after a reload.
+- **The editor is always at `/admin/edit`** too, for admins, also while your site does not compile.
+  `/edit` goes there.
 - **`/edit` previews what you have not saved**, once you click outside the text
   or, on a phone, go to another pane. Only you see it until you save. Its buttons
   do work your home. Text that does not compile leaves the preview as it was,

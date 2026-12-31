@@ -184,7 +184,7 @@ object NpmPlugin extends AutoPlugin {
   /** Run `work` when `inputs`' content no longer matches `stamp` (or when
     * `force` says the output is missing), then record what was built from.
     */
-  private def stamped(stamp: File, inputs: Seq[File], force: Boolean)(
+  def stamped(stamp: File, inputs: Seq[File], force: Boolean)(
       work: => Unit
   ): Unit = {
     val fingerprint = inputs
