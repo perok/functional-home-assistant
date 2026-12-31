@@ -1,7 +1,13 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.{Locator, Page, Route, WebSocketRoute}
+import com.microsoft.playwright.{
+  Locator,
+  Page,
+  Route,
+  WebSocketFrame,
+  WebSocketRoute
+}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.Cookie
 import fh.view.auth.AuthSessions
@@ -53,9 +59,25 @@ class EditorSmokeSuite extends SmokeSuite {
             )
           )
         route.foreach(r => page.routeWebSocket("**/lsp/pkl", ws => r(ws)))
+        val said = scala.collection.mutable.Queue.empty[String]
+        def note(way: String)(frame: WebSocketFrame): Unit = {
+          said += s"$way ${frame.text.take(300)}"
+          if (said.sizeIs > 20) { val _ = said.dequeue() }
+        }
+        page.onWebSocket { ws =>
+          ws.onFrameSent(f => note("->")(f))
+          ws.onFrameReceived(f => note("<-")(f))
+        }
         page.navigate(s"$origin/edit?file=home-entry.pkl")
         assertThat(page.locator(".cm-content")).containsText("light_kitchen")
-        f(page, ts)
+        try f(page, ts)
+        catch {
+          // Its failures on CI have not been had here: what was being said.
+          case e: AssertionError =>
+            println(said.mkString("the language server, last:\n", "\n", ""))
+            println(s"the text: ${page.locator(".cm-content").textContent()}")
+            throw e
+        }
       }
     }
 
@@ -529,6 +551,59 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(page.locator("#fh-form-none")).isVisible()
       page.locator("#fh-file-list li[data-name='site.pkl']").click()
       assertThat(text).isVisible()
+    }
+  }
+
+  test("what is typed in the form while a change is on its way is kept") {
+    editing() { page =>
+      val text = page.locator(".cm-content")
+      val form = page.locator("#fh-set")
+      val title = form.locator("input[type=text]").first
+      val columns = form.locator(".option input")
+
+      /** The answer of `path` held while `f` runs. */
+      def held(path: String)(f: => Unit): Unit = {
+        var route = Option.empty[Route]
+        page.route(path, r => route = Some(r))
+        f
+        page.waitForCondition(() => route.isDefined)
+        page.unroute(path)
+        // The form is told once the card is looked up in the new text.
+        val _ =
+          page.waitForResponse("**/edit/card", () => route.foreach(_.resume()))
+        page.waitForTimeout(200)
+      }
+      card(
+        page,
+        "c.column(new { c.button(\"one\", " +
+          "c.tap.toggle(dump.entities.light_kitchen)).columns(6) })"
+      )
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+
+      held("**/edit/card/set") {
+        title.fill("first")
+        columns.fill("4")
+      }
+      assertThat(text).containsText("c.button(\"first\"")
+      assertThat(columns).hasValue("4")
+      page.keyboard().press("Tab")
+      assertThat(text).containsText(".columns(4)")
+
+      // Its fields are drawn anew by another option, so until then none is typed in.
+      held("**/edit/card/option") {
+        form.locator("> select").selectOption("icon")
+        form.locator(".more input").fill("mdi:fan")
+        form.locator(".more button").click()
+        assertThat(title).isDisabled()
+      }
+      assertThat(title).isEnabled()
+      assertThat(text).containsText(".icon(\"mdi:fan\")")
     }
   }
 

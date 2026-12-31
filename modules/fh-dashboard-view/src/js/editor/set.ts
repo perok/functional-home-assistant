@@ -16,6 +16,9 @@ export type Call = {
 /** Which argument: of the card, or of the one of its options. */
 export type Which = { option?: number; index: number }
 
+/** `typing`: changed since it was last told, which the text is yet to hear of. */
+type Row = { which: Which; field: Field | null; typing: boolean }
+
 const same = (a: Arg | null, b: Arg | null) => JSON.stringify(a) === JSON.stringify(b)
 
 const given = (call: Call, { option, index }: Which): Given | undefined =>
@@ -36,12 +39,19 @@ export function setForm(on: {
   let all: Catalogue | string | null = null
   let call: Call | null = null
   // One without a field is only told.
-  let drawn: { call: Call; rows: { which: Which; field: Field | null }[] } | null = null
+  let drawn: { call: Call; rows: Row[] } | null = null
 
   const asDrawn = (now: Call) =>
     drawn !== null &&
     shape(drawn.call) === shape(now) &&
-    drawn.rows.every(({ which, field }) => (field ? same(field.arg(), given(now, which)!.arg) : given(drawn!.call, which)!.text === given(now, which)!.text))
+    drawn.rows.every(({ which, field, typing }) => (field ? typing || same(field.arg(), given(now, which)!.arg) : given(drawn!.call, which)!.text === given(now, which)!.text))
+
+  /** For a change of which fields there are: what was typed until they are drawn anew would be lost. */
+  function reshaped(tell: () => void) {
+    drawn = null
+    for (const e of form.elements) (e as HTMLInputElement).disabled = true
+    tell()
+  }
 
   const told = (why: string) => {
     drawn = null
@@ -65,15 +75,20 @@ export function setForm(on: {
     // Else the field one is in would be gone at each change.
     if (asDrawn(made)) return
     const pages = on.pages()
-    const rows: { which: Which; field: Field | null }[] = []
+    const rows: Row[] = []
     /** The field for one argument, or its text. */
     const shown = (which: Which, field: Field | null) => {
       const { text, arg } = given(made, which)!
       const fits = arg && field?.set(arg) ? field : null
-      rows.push({ which, field: fits })
+      const row = { which, field: fits, typing: false }
+      rows.push(row)
       if (fits && !fits.element) return null
       const element = fits?.element ?? inText(text)
+      element.addEventListener("input", () => { row.typing = true })
+      // Typed back to what it was is no change.
+      element.addEventListener("focusout", () => { row.typing = false })
       element.addEventListener("change", () => {
+        row.typing = false
         const now = fits?.arg()
         if (now && !same(now, (call && given(call, which)?.arg) ?? null)) on.set(which, now)
       })
@@ -90,7 +105,7 @@ export function setForm(on: {
       const fields = one ? fieldsOf(one, found, pages) : takes.map(() => null)
       const elements = fields.flatMap((field, index) => shown({ option, index }, field) ?? [])
       const remove = el("button", { type: "button", title: `Remove ${name}`, ariaLabel: `Remove ${name}` }, "✕")
-      remove.addEventListener("click", () => on.remove(option))
+      remove.addEventListener("click", () => reshaped(() => on.remove(option)))
       return [el("div", { className: "option", title: one?.doc ?? "" }, el("label", {}, name, ...elements), remove)]
     })
     const others = made.options.flatMap(({ name, text }) => (name === null ? [inText(text)] : []))
@@ -124,7 +139,10 @@ export function setForm(on: {
         add,
       )
       one.oninput = check
-      add.addEventListener("click", () => on.option(chosen.name, takes()))
+      add.addEventListener("click", () => {
+        const given = takes()
+        reshaped(() => on.option(chosen.name, given))
+      })
       check()
     })
     return [which, one]

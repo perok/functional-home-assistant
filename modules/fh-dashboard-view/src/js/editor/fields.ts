@@ -72,7 +72,8 @@ function oneOf(all: Option[]) {
   select.addEventListener("change", () => { if (given !== null) given = select.value })
   if (all.length < 9) return { element: select, value, set }
   const find = el("input", { type: "search", placeholder: "Find…" })
-  find.addEventListener("input", () => {
+  find.addEventListener("input", (e) => {
+    e.stopPropagation()
     draw(find.value)
     const kept = all.find((o) => o.value === given)
     if (!kept) return
