@@ -481,4 +481,117 @@ class CardEditsSuite extends munit.FunSuite {
       "function f() = 1\na = new { b(); f() }"
     )
   }
+
+  private def call(before: String): Option[CardCall] = {
+    val (text, item) = marked(before)
+    CardEdits.of(text, item).call
+  }
+
+  private def set(before: String, index: Int, arg: Arg): String = {
+    val (text, item) = marked(before)
+    val edit =
+      CardEdits.set(text, item, index, arg, ownComponents = false).toOption.get
+    val after = made(text, edit)
+    val now = edit.item.get
+    // Still the one picked.
+    assertEquals(
+      CardEdits.of(after, now).call.map(_.takes(index).arg),
+      Some(Some(arg)),
+      clue = after
+    )
+    after
+  }
+
+  private val Imports = """import "@fh-dashboard/components.pkl" as c
+                          |import "@fh-home/dump.pkl"
+                          |import "../own.pkl"
+                          |""".stripMargin
+
+  test("what a form writes is what it reads back") {
+    val args = List(
+      Arg.Entity("light a"),
+      Arg.Area("a"),
+      Arg.Floor("1st"),
+      Arg.Text("Say \"hi\" \\(x)\n\tå"),
+      Arg.Number(BigDecimal("-1.5")),
+      Arg.Toggle("b"),
+      Arg.Open("pkl-demo/x"),
+      Arg.Cards
+    )
+    val card = NewCard(Library, "any", args, several = false)
+    val (text, item) = marked(s"${Imports}a = new { ‸b() }")
+    val edit = CardEdits
+      .add(text, item, CardEdits.Where.After, card, ownComponents = false)
+      .toOption
+      .get
+    val read = CardEdits.of(made(text, edit), edit.item.get).call.get
+    assertEquals((read.from, read.name), (Library, "any"))
+    assertEquals(read.takes.map(_.arg), args.map(Some(_)))
+  }
+
+  test("a call is found under what is made of it, and names its file") {
+    def named(card: String) = call(s"${Imports}a = new { ‸$card }")
+      .map(c => (c.from, c.name, c.takes.map(_.text)))
+    assertEquals(
+      named("""(c.row(1).columns(2).gap(3)) { x = f(4) }"""),
+      Some((Library, "row", List("1")))
+    )
+    assertEquals(named("c.row(1)!!"), Some((Library, "row", List("1"))))
+    assertEquals(named("mine(1, 2)"), Some(("a.pkl", "mine", List("1", "2"))))
+    // Above the workspace.
+    assertEquals(named("own.f()"), None)
+    // Of no module, or not of its own.
+    assertEquals(named("some.f()"), None)
+    assertEquals(named("c.a.b()"), None)
+    assertEquals(named("(c.frame) { x = f(4) }"), None)
+    assertEquals(named("card"), None)
+  }
+
+  test("what is given in another way is left to the text") {
+    val all = List(
+      "\"a \\(b)\"",
+      "#\"raw\"#",
+      "dump.entities.x.name",
+      "stue",
+      "c.tap.toggle(stue)",
+      "c.tap.toggle(dump.entities.x).confirm()",
+      "1 + 2",
+      "null"
+    )
+    val read = call(s"${Imports}a = new { ‸c.f(${all.mkString(", ")}) }").get
+    assertEquals(read.takes, all.map(CardCall.Given(_, None)))
+  }
+
+  test("one argument is changed, and nothing else of the text") {
+    assertEquals(
+      set(
+        s"""${Imports}a = new {
+           |  // of it
+           |  ‸(c.gauge(dump.entities.x, /* least */ 1, 2 /* most */).icon("m")) { y = 1 }
+           |}""".stripMargin,
+        1,
+        Arg.Number(-3)
+      ),
+      s"""${Imports}a = new {
+         |  // of it
+         |  (c.gauge(dump.entities.x, /* least */ -3, 2 /* most */).icon("m")) { y = 1 }
+         |}""".stripMargin
+    )
+    assertEquals(
+      set("import \"x.pkl\"\n\na = new { ‸b(1) }", 0, Arg.Entity("x")),
+      "import \"x.pkl\"\nimport \"@fh-home/dump.pkl\" as dump\n\na = new { b(dump.entities.x) }"
+    )
+  }
+
+  test("a card a loop makes has no form, and why is said") {
+    val (text, item) =
+      marked(s"${Imports}a = new { for (x in y) { ‸c.title(x) } }")
+    assertEquals(CardEdits.of(text, item).call, None)
+    assert(
+      CardEdits
+        .set(text, item, 0, Arg.Text("a"), ownComponents = false)
+        .left
+        .exists(_.contains("loop"))
+    )
+  }
 }

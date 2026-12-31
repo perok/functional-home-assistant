@@ -40,10 +40,12 @@
         <button id="fh-card-stay">Cancel</button>
         <button id="fh-card-add" title="Write another card by it">Add…</button>
         <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
-        <button id="fh-card-line">Go to line</button>
+        <button id="fh-card-line" title="Go to the line it is written on" aria-pressed="true">Text</button>
+        <button id="fh-card-form" title="Change what it is given" aria-pressed="false">Form</button>
         <button id="fh-card-debug" title="What Home Assistant says of its entities">Debug</button>
         <span id="fh-card-why"></span>
       </div>
+      <form id="fh-set" hidden></form>
       <form id="fh-add" hidden>
         <div id="fh-add-list">
           <input id="fh-add-find" type="search" placeholder="Find a card" aria-label="Find a card" />

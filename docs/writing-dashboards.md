@@ -198,6 +198,11 @@ brings the new one without touching your files.
   *Remove* takes it out of the text, with the comments about it. *Move to…*
   takes it further: tap another card, and put it *After it*, or *Inside it* where
   that is a row, a column or another that holds cards. It stays in its file.
+- **Change what a card shows without writing it**: pick it and press *Form*. It has
+  a field for each thing the card is given, such as its entity or its name, and
+  a change goes into the text at once. What you wrote in another way, as `stue` or
+  `"a" + b`, is shown and left to the text, and so are options like
+  `.icon(…)`. *Text* goes back, to the line.
 - **Add a card without writing it**: pick one in the preview, press *Add…*, choose
   a card and what it shows, and put it *After it* or *Inside it*. A row or a
   column is added empty; it is then the one picked, so add into it with *Inside

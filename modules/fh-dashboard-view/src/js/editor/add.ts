@@ -1,96 +1,9 @@
+import { type Arg, type Card, type Catalogue, el, type Field, fieldsOf, has, labelled, type Option } from "./fields"
 import { part } from "./dom"
 import type { Where } from "./card"
 
-/** What an argument is asked for as (`catalogue.pkl`). */
-type Input = {
-  kind: "entity" | "area" | "floor" | "text" | "icon" | "number" | "choice" | "tap" | "cards"
-  of?: string[]
-  choices?: string[]
-}
-type Card = { from: string; name: string; doc: string; several: boolean; takes: { name: string; input: Input }[] }
-type Member = { key: string; name: string }
-
-/** What can be added, and what of the home it can be given (`CardCatalogue`). */
-export type Catalogue = {
-  cards: Card[]
-  entities: (Member & { id: string; classes: string[] })[]
-  areas: Member[]
-  floors: Member[]
-}
-
-type Arg = { kind: "entity" | "area" | "floor" | "text" | "toggle" | "open"; value: string } | { kind: "number"; value: number } | { kind: "cards" }
 /** A card as chosen (`NewCard`). */
 export type NewCard = { from: string; name: string; several: boolean; takes: Arg[] }
-
-/** `null` for as long as nothing usable is given. */
-type Field = { element: HTMLElement | null; arg: () => Arg | null }
-type Option = { value: string; text: string }
-
-const Labels: Record<Input["kind"], string> = {
-  entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", choice: "Kind", tap: "A tap", cards: "",
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string | boolean> = {}, ...children: (Node | string)[]) {
-  const made: HTMLElementTagNameMap[K] = document.createElement(tag)
-  Object.assign(made, props)
-  made.append(...children)
-  return made
-}
-
-const has = (text: string, find: string) => find.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
-
-/** One of `all`, with a text to find it by where they are many. */
-function oneOf(all: Option[]) {
-  const select = el("select")
-  const draw = (find: string) =>
-    select.replaceChildren(...all.filter((o) => has(o.text, find)).map((o) => el("option", { value: o.value, textContent: o.text })))
-  draw("")
-  const value = () => select.value || null
-  if (all.length < 9) return { element: select, value }
-  const find = el("input", { type: "search", placeholder: "Find…" })
-  find.addEventListener("input", () => draw(find.value))
-  return { element: el("span", {}, find, " ", select), value }
-}
-
-function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
-  const picked = (kind: "entity" | "area" | "floor" | "text" | "toggle" | "open", options: Option[]): Field => {
-    const { element, value } = oneOf(options)
-    return { element, arg: () => { const v = value(); return v === null ? null : { kind, value: v } } }
-  }
-  const members = (of: Member[]) => of.map((m) => ({ value: m.key, text: m.name }))
-  const entities = (of?: string[]) =>
-    all.entities.filter((e) => !of || e.classes.some((c) => of.includes(c))).map((e) => ({ value: e.key, text: `${e.name} (${e.id})` }))
-  switch (input.kind) {
-    case "cards":
-      return { element: null, arg: () => ({ kind: "cards" }) }
-    case "entity":
-      return picked("entity", entities(input.of))
-    case "area":
-      return picked("area", members(all.areas))
-    case "floor":
-      return picked("floor", members(all.floors))
-    case "choice":
-      return picked("text", (input.choices ?? []).map((c) => ({ value: c, text: c })))
-    case "number": {
-      const element = el("input", { type: "number", step: "any" })
-      return { element, arg: () => (element.value === "" ? null : { kind: "number", value: element.valueAsNumber }) }
-    }
-    case "text":
-    case "icon": {
-      const element = el("input", { type: "text", placeholder: input.kind === "icon" ? "mdi:fan" : "" })
-      return { element, arg: () => (element.value === "" ? null : { kind: "text", value: element.value }) }
-    }
-    case "tap": {
-      const does = { toggle: picked("toggle", entities()), open: picked("open", pages) }
-      const what = el("select", {}, el("option", { value: "toggle", textContent: "toggles" }), el("option", { value: "open", textContent: "opens the page" }))
-      const now = () => does[what.value as keyof typeof does]
-      const show = () => { for (const one of Object.values(does)) one.element!.hidden = one !== now() }
-      what.addEventListener("change", show)
-      show()
-      return { element: el("span", {}, what, " ", does.toggle.element!, does.open.element!), arg: () => now().arg() }
-    }
-  }
-}
 
 /** The form a card is chosen in, and given what it shows. */
 export function addForm(on: {
@@ -141,17 +54,12 @@ export function addForm(on: {
 
   function choose(card: Card) {
     if (!all) return
-    const from = all
-    const fields = card.takes.map((t) => fieldOf(t.input, from, on.pages()))
+    const fields = fieldsOf(card, all, on.pages())
     chosen = { card, fields }
     part("fh-add-name").textContent = card.name
     part("fh-add-doc").textContent = card.doc
     part("fh-add-takes").replaceChildren(
-      ...fields.flatMap(({ element }, i) => {
-        const { name, input } = card.takes[i]
-        // The library's are often one letter, which tells nobody anything.
-        return element ? [el("label", {}, Labels[input.kind] + (name.length > 1 ? ` (${name})` : ""), element)] : []
-      }),
+      ...fields.flatMap(({ element }, i) => (element ? [labelled(card.takes[i], element)] : [])),
     )
     list.hidden = true
     one.hidden = false

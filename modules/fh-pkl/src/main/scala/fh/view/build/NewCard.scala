@@ -1,6 +1,7 @@
 package fh.view.build
 
-import io.circe.{Decoder, HCursor}
+import io.circe.syntax.*
+import io.circe.{Decoder, Encoder, HCursor, Json}
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 
 import scala.jdk.CollectionConverters.*
@@ -20,8 +21,8 @@ final case class NewCard(
 object NewCard {
 
   /** The library's, as a workspace imports it. */
-  private val Library = s"@${LibPackage.Name}/components.pkl"
-  private val Dump = s"@${DumpPackage.Name}/dump.pkl"
+  private[build] val Library = s"@${LibPackage.Name}/components.pkl"
+  private[build] val Dump = s"@${DumpPackage.Name}/dump.pkl"
 
   /** The workspace's own, which amends the library's. */
   val OwnComponents: String = "components.pkl"
@@ -55,6 +56,21 @@ object NewCard {
           Left(io.circe.DecodingFailure(s"no argument '$other'", c.history))
       }
     }
+
+    given Encoder[Arg] = {
+      def of[A: Encoder](kind: String, value: A) =
+        Json.obj("kind" -> kind.asJson, "value" -> value.asJson)
+      {
+        case Entity(key)   => of("entity", key)
+        case Area(key)     => of("area", key)
+        case Floor(key)    => of("floor", key)
+        case Text(value)   => of("text", value)
+        case Number(value) => of("number", value)
+        case Toggle(key)   => of("toggle", key)
+        case Open(path)    => of("open", path)
+        case Cards         => Json.obj("kind" -> "cards".asJson)
+      }
+    }
   }
 
   /** `card` as `file` writes it, and the imports it has to have first. */
@@ -63,25 +79,46 @@ object NewCard {
       imports: Option[CardEdits.Change]
   )
 
-  /** With the names `file` has for the modules it needs. `ownComponents`:
+  private[build] def write(card: NewCard, names: Names): Written = {
+    val of =
+      if (card.from == names.file) ""
+      else if (card.from == Library) names.library.name + "."
+      else names.own(card.from).name + "."
+    val call = (if (card.several) "..." else "") + of +
+      PklDump.tick(card.name) +
+      card.takes.map(names.arg).mkString("(", ", ", ")")
+    val own =
+      if (card.from == Library) List(names.library)
+      else if (card.from == names.file) Nil
+      else List(names.own(card.from))
+    Written(call, names.importing(own ++ card.takes.flatMap(names.neededBy)))
+  }
+
+  /** What a file calls a module, and the import that is missing for it. */
+  private[build] final case class Named(name: String, missing: Option[String])
+      derives CanEqual
+
+  /** The names `file` has for the modules a card needs. `ownComponents`:
     * whether the workspace has [[OwnComponents]].
     */
-  private[build] def write(
-      card: NewCard,
-      file: String,
+  private[build] final class Names(
+      val file: String,
       text: String,
       module: Node,
       ownComponents: Boolean
-  ): Written = {
-    val taken = identifiers(module, text)
-    val has = importsOf(module, text)
-    val here = os.sub / os.SubPath(file) / os.up
-    def path(of: String): String = os.SubPath(of).relativeTo(here).toString
-    val ownLibrary = path(OwnComponents)
+  ) {
+    private val taken = identifiers(module, text)
+    private val has = importsOf(module, text)
+    private val here = os.sub / os.SubPath(file) / os.up
+    private def path(of: String): String =
+      os.SubPath(of).relativeTo(here).toString
+    private val ownLibrary = path(OwnComponents)
 
-    def nameOf(uris: List[String], wanted: String): (String, Option[String]) =
+    private def nameOf(uris: List[String], wanted: String): Named =
       has
-        .collectFirst { case (uri, name) if uris.contains(uri) => name -> None }
+        .collectFirst {
+          case (uri, name) if uris.contains(uri) => Named(name, None)
+        }
         .getOrElse {
           val free = LazyList
             .from(2)
@@ -89,56 +126,62 @@ object NewCard {
             .prepended(wanted)
             .filterNot(taken)
             .head
-          val line = s"import ${PklDump.pklString(uris.head)} as $free"
-          (PklDump.tick(free), Some(line))
+          Named(
+            PklDump.tick(free),
+            Some(s"import ${PklDump.pklString(uris.head)} as $free")
+          )
         }
 
-    lazy val library =
+    lazy val library: Named =
       nameOf(
         if (ownComponents) List(ownLibrary, Library)
         else List(Library, ownLibrary),
         "c"
       )
-    lazy val dump = nameOf(List(Dump), "dump")
-    lazy val own = nameOf(List(path(card.from)), camel(card.from))
+    private lazy val dump = nameOf(List(Dump), "dump")
+    def own(from: String): Named = nameOf(List(path(from)), camel(from))
 
-    def home(in: String, key: String) =
-      s"${dump._1}.$in.${PklDump.tick(key)}"
-    val args = card.takes
-      .map {
-        case Arg.Entity(key)   => home("entities", key)
-        case Arg.Area(key)     => home("areas", key)
-        case Arg.Floor(key)    => home("floors", key)
-        case Arg.Text(value)   => PklDump.pklString(value)
-        case Arg.Number(value) => value.bigDecimal.toPlainString.nn
-        case Arg.Toggle(key)   =>
-          s"${library._1}.tap.toggle(${home("entities", key)})"
-        case Arg.Open(path) =>
-          s"${library._1}.view.navigate(${PklDump.pklString(path)})"
-        case Arg.Cards => "new {}"
+    private def home(in: String, key: String) =
+      s"${dump.name}.$in.${PklDump.tick(key)}"
+
+    def arg(of: Arg): String = of match {
+      case Arg.Entity(key)   => home("entities", key)
+      case Arg.Area(key)     => home("areas", key)
+      case Arg.Floor(key)    => home("floors", key)
+      case Arg.Text(value)   => PklDump.pklString(value)
+      case Arg.Number(value) => value.bigDecimal.toPlainString.nn
+      case Arg.Toggle(key)   =>
+        s"${library.name}.tap.toggle(${home("entities", key)})"
+      case Arg.Open(path) =>
+        s"${library.name}.view.navigate(${PklDump.pklString(path)})"
+      case Arg.Cards => "new {}"
+    }
+
+    def neededBy(arg: Arg): List[Named] = arg match {
+      case _: (Arg.Entity | Arg.Area | Arg.Floor) => List(dump)
+      case _: Arg.Toggle                          => List(library, dump)
+      case _: Arg.Open                            => List(library)
+      case _: (Arg.Text | Arg.Number) | Arg.Cards => Nil
+    }
+
+    def importing(needed: List[Named]): Option[CardEdits.Change] = {
+      // The library's first, then the home's, then the author's own.
+      val lines = (List(library, dump).filter(needed.contains) ++ needed)
+        .flatMap(_.missing)
+        .distinct
+      Option.when(lines.nonEmpty)(NewCard.importing(lines, text, module))
+    }
+
+    /** What `name` is of: the library, the dump, or a file of the workspace. */
+    def moduleOf(name: String): Option[String] =
+      has.collectFirst { case (uri, `name`) => uri }.flatMap {
+        case Library | `ownLibrary`         => Some(Library)
+        case Dump                           => Some(Dump)
+        case uri if uri.contains(":")       => None
+        case uri if "@/".contains(uri.head) => None
+        case uri                            =>
+          scala.util.Try((here / os.RelPath(uri)).toString).toOption
       }
-      .mkString("(", ", ", ")")
-    val of =
-      if (card.from == file) ""
-      else (if (card.from == Library) library else own)._1 + "."
-    val call = (if (card.several) "..." else "") + of +
-      PklDump.tick(card.name) + args
-
-    val needsLibrary = card.from == Library || card.takes.exists {
-      case _: (Arg.Toggle | Arg.Open) => true
-      case _                          => false
-    }
-    val needsDump = card.takes.exists {
-      case _: (Arg.Entity | Arg.Area | Arg.Floor | Arg.Toggle) => true
-      case _                                                   => false
-    }
-    val needsOwn = card.from != Library && card.from != file
-    val lines = List(
-      Option.when(needsLibrary)(library),
-      Option.when(needsDump)(dump),
-      Option.when(needsOwn)(own)
-    ).flatMap(_.flatMap(_._2))
-    Written(call, Option.when(lines.nonEmpty)(importing(lines, text, module)))
   }
 
   /** After those there are, or after what the module says of itself. */
