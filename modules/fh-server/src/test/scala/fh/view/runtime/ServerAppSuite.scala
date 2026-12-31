@@ -83,7 +83,11 @@ class ServerAppSuite extends DumpOnTimeout {
         assertEquals(unknown._1, Status.NotFound)
         assertEquals(base._1, Status.Ok)
         assertEquals(edit._1, Status.Ok)
-        assert(edit._2.contains("<fh-editor>"), clue = edit._2)
+        // With a draft of its own, and why there is no site to preview.
+        assert(
+          edit._2.contains("<fh-editor told=\"{&quot;draft&quot;:&quot;"),
+          clue = edit._2
+        )
         // It says its own chrome colour, and waits for no other host.
         assertEquals(
           """<meta name="theme-color"[^>]*content="([^"]*)"""".r

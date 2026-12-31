@@ -29,6 +29,7 @@ import fh.view.model.{
   TemplateSlot,
   Theme
 }
+import fh.view.fetch.DraftQuestion
 import fh.view.history.Window
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
@@ -260,6 +261,11 @@ class WireShapeSuite extends munit.FunSuite {
       "CardFetch",
       FetchTemplate.Card("x"),
       pklOnly = Set("provider", "question")
+    )
+    check(
+      "BuildFetch",
+      FetchTemplate.Draft(DraftQuestion.Build),
+      pklOnly = Set("provider")
     )
   }
 

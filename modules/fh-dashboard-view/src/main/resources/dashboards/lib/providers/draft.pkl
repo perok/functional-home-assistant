@@ -17,6 +17,18 @@ class CardFetch extends slotMod.Fetch {
   fixed at: String = variable.name
 }
 
+/// Which draft it is, and why the site as saved, and the text as it is, are not
+/// built.
+class BuildFetch extends slotMod.Fetch {
+  provider = "draft"
+  question: "build" = "build"
+}
+
+/// `{"draft": …, "site": …, "text": …}`: the draft's name, under which the
+/// editor writes to it, and what is wrong with each, `null` for nothing. Given
+/// again when a build ends otherwise than the last.
+const hidden build: BuildFetch = new {}
+
 /// What can be done to the card that stands where `picked` says,
 /// `site.pkl:12:5`: the file, the line and the column of its first character. A
 /// card's script chooses that with [[varMod.Variable.choosePosted]]. Nothing is

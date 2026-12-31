@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 import api.homeassistant.HomeAssistantApi
-import cats.effect.{ExitCode, IO, IOApp, Resource}
+import cats.effect.{Deferred, ExitCode, IO, IOApp, Resource}
 import cats.effect.std.{Env, Mutex}
 import cats.syntax.all.*
 import scala.concurrent.duration.*
@@ -479,6 +479,11 @@ object ServerApp extends IOApp {
         edges.minifier,
         loggerFactory.getLoggerFromClass(classOf[Draft])
       )
+      // They serve a draft's pages with the server, which opens drafts by them.
+      draftRoutes <- Deferred[IO, DraftRoutes].toResource
+      pageDrafts = DraftProvider.open(
+        draftRoutes.get.toResource.flatMap(_.opened)
+      )
       server <- Server.fromFeed(
         feed,
         site,
@@ -501,25 +506,25 @@ object ServerApp extends IOApp {
         windows = edges.sessionWindows,
         minifier = edges.minifier,
         historyClock = edges.historyClock,
-        drafts = DraftProvider.open(openDraft)
+        drafts = pageDrafts
       )
       editor = new EditorRoutes(
         workspace,
         gate,
         edges.languageServer,
         site.defaultPath,
-        site.paths,
-        site.problem
+        site.paths
       )
       drafts = new DraftRoutes(
         gate,
         openDraft,
         server.beside(_, _).map(_.routes)
       )
+      _ <- draftRoutes.complete(drafts).toResource
       adminSite <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
-      adminPages <- server.beside("admin", adminSite)
+      adminPages <- server.beside("admin", adminSite, Some(pageDrafts))
       loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
       admin = new AdminPages(gate, loaded, adminPages.routes)
 

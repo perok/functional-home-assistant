@@ -10,8 +10,10 @@ import com.microsoft.playwright.{
 }
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
+import fh.view.runtime.http.Server
 import fh.view.testkit.{HouseFixture, LspClient}
 
+import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
 /** `/edit` as an author has it: the page's own client, its socket and the
@@ -71,9 +73,10 @@ class EditorSmokeSuite extends SmokeSuite {
       }
     }
 
-  test(
-    "the editor is a card, and keeps its text while the page shows another"
-  ) {
+  /** A site with the editor on an island of its own, and a bar to both. */
+  private def withEditorCard(
+      windows: Server.SessionWindows = Server.SessionWindows.default
+  )(f: (Page, String => Unit, String) => Unit): IO[Unit] =
     withPageOn(
       TestServer.servedWorkspace(
         "home",
@@ -89,44 +92,75 @@ class EditorSmokeSuite extends SmokeSuite {
         ),
         bars =
           """nav = c.row(new { c.button("Home", c.view.navigate("home")) c.button("Admin", c.view.navigate("admin")) })""",
-        languageServer = Some(LspClient.pkls)
+        languageServer = Some(LspClient.pkls),
+        windows = windows
       )
     ) { (page, ts) =>
-      IO.blocking {
-        val origin = signedIn(page, ts)
-        def loaded: Boolean = page
-          .evaluate(
-            "() => performance.getEntriesByType('resource').some(r => /web[/]editor-/.test(r.name))"
-          ) == true
-        def go(to: String): Unit =
-          page.locator(s".fh-frame-bottom >> text=$to").click()
-        page.navigate(origin)
-        assertThat(page.locator("text=Kitchen").first()).isVisible()
-        assert(!loaded)
-        go("Admin")
-        ready(page)
-        assertThat(page.locator("#fh-preview-frame")).isVisible()
-        val card = page.locator("fh-editor").boundingBox()
-        val nav = page.locator(".fh-frame-bottom").boundingBox()
-        // It has what the bar leaves, but for the page's margin.
-        assert(nav.y - card.y - card.height < 20, clue = (card.height, nav.y))
-        assert(card.y < 20, clue = card.y)
+      IO.blocking(
+        f(
+          page,
+          to => page.locator(s".fh-frame-bottom >> text=$to").click(),
+          signedIn(page, ts)
+        )
+      )
+    }
 
-        write(page, "local mine = c.title(\"kept\")")
+  test(
+    "the editor is a card, and keeps its text while the page shows another"
+  ) {
+    withEditorCard() { (page, go, origin) =>
+      def loaded: Boolean = page
+        .evaluate(
+          "() => performance.getEntriesByType('resource').some(r => /web[/]editor-/.test(r.name))"
+        ) == true
+      page.navigate(origin)
+      assertThat(page.locator("text=Kitchen").first()).isVisible()
+      assert(!loaded)
+      go("Admin")
+      ready(page)
+      assertThat(page.locator("#fh-preview-frame")).isVisible()
+      val card = page.locator("fh-editor").boundingBox()
+      val nav = page.locator(".fh-frame-bottom").boundingBox()
+      // It has what the bar leaves, but for the page's margin.
+      assert(nav.y - card.y - card.height < 20, clue = (card.height, nav.y))
+      assert(card.y < 20, clue = card.y)
+
+      write(page, "local mine = c.title(\"kept\")")
+      go("Home")
+      assertThat(page.locator("fh-editor")).hasCount(0)
+      go("Admin")
+      assertThat(page.locator(".cm-content")).containsText("local mine")
+      assertThat(page.locator("#fh-status-file.unsaved")).hasCount(1)
+      ready(page)
+      write(page, "local a = mi")
+      assertThat(offered(page, "mine")).isVisible()
+      page.keyboard().press("Escape")
+
+      page.locator("#fh-preview-slug").selectOption("admin")
+      assertThat(page.frameLocator("#fh-preview-frame").locator("fh-editor"))
+        .containsText("not shown in its own preview")
+    }
+  }
+
+  test("a page away from the editor for long previews what is unsaved again") {
+    withEditorCard(Server.SessionWindows.default.copy(linger = 1.second)) {
+      (page, go, origin) =>
+        val preview = page.frameLocator("#fh-preview-frame")
+        def draft = page.locator("#fh-preview-frame").getAttribute("src")
+        page.navigate(s"$origin/d/admin?file=home-entry.pkl")
+        assertThat(preview.getByText("Kitchen").first).isVisible()
+        val first = draft
+        card(page, "c.title(\"unsaved\")")
+        page.locator("#fh-status-file").click()
+        assertThat(preview.getByText("unsaved")).isVisible()
+
         go("Home")
         assertThat(page.locator("fh-editor")).hasCount(0)
+        // Until its draft is let go of: twice the limit, and some.
+        page.waitForTimeout(3000)
         go("Admin")
-        assertThat(page.locator(".cm-content")).containsText("local mine")
-        assertThat(page.locator("#fh-status-file.unsaved")).hasCount(1)
-        ready(page)
-        write(page, "local a = mi")
-        assertThat(offered(page, "mine")).isVisible()
-        page.keyboard().press("Escape")
-
-        page.locator("#fh-preview-slug").selectOption("admin")
-        assertThat(page.frameLocator("#fh-preview-frame").locator("fh-editor"))
-          .containsText("not shown in its own preview")
-      }
+        assertThat(preview.getByText("unsaved")).isVisible()
+        assertNotEquals(draft, first)
     }
   }
 

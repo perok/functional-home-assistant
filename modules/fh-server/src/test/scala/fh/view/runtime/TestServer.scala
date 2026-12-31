@@ -226,7 +226,8 @@ object TestServer {
       // The frame's `header` and `nav`.
       bars: String = "",
       // `/edit`'s language server ([[LspClient.pkls]]), a process per page.
-      languageServer: Option[LanguageServer] = None
+      languageServer: Option[LanguageServer] = None,
+      windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, (TestServer, Uri)] =
     for {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
@@ -239,7 +240,8 @@ object TestServer {
         ServerApp.prepareRenderers(_, tmp, None, minifier = minifier),
         cdnClient,
         minifier = minifier,
-        languageServer = languageServer
+        languageServer = languageServer,
+        windows = windows
       )
       prepared = booted.assembled.prepared
       _ <- IO
@@ -321,7 +323,7 @@ object TestServer {
       workspace: os.Path,
       prepare: HaFeed => IO[ServerApp.Prepared],
       assetsClient: Client[IO] = NoCdn,
-      windows: Server.SessionWindows = Server.SessionWindows.default,
+      windows: Server.SessionWindows,
       minifier: Minifier = Minifier.none,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       otel: Telemetry.Otel = Telemetry.Otel.noop,

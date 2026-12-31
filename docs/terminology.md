@@ -644,7 +644,7 @@ moving rather than by a timer; its roll is when history ticks the fetch's key. A
 table.
 
 **Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
-what the `draft` says of one card.
+what the `draft` says of one card, or of why it is not built.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.

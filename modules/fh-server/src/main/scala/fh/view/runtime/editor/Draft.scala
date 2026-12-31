@@ -21,7 +21,7 @@ import fh.view.build.{
 import fh.view.model.{Dashboard, PagePath, SitePaths}
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
-import fs2.concurrent.SignallingRef
+import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.Json
 import io.circe.syntax.*
 import org.typelevel.log4cats.SelfAwareStructuredLogger
@@ -84,6 +84,27 @@ private[runtime] final class Draft private (
           )
       )
     } yield Answer(now.numbered, can.asJson)
+
+  /** Which draft this is, and why the site and its own text are not built. */
+  private[editor] def build: Resource[IO, Signal[IO, Answer]] =
+    live.problem
+      .map(_.map(BuildError.of(_, workspace)))
+      .hold1Resource
+      .flatMap(site =>
+        (site, failing: Signal[IO, Option[BuildError]])
+          .mapN((site, text) =>
+            Json.obj(
+              "draft" -> id.asJson,
+              "site" -> site.asJson,
+              "text" -> text.asJson
+            )
+          )
+          .discrete
+          .changes
+          .zipWithIndex
+          .map((told, n) => Answer(n, told))
+          .hold1Resource
+      )
 
   /** Once what is written now has been built; whether it could be. */
   def settled: IO[Boolean] =

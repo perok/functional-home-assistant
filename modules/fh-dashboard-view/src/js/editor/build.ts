@@ -12,29 +12,6 @@ export type Place = {
 /** Why the site on disk is not the one served (`BuildError`). */
 export type BuildError = { message: string; places: Place[] }
 
-const RETRY = 5_000
-
-/** Tells `on` each thing the server says at `url`, until what is returned is called. */
-export function listen<A>(url: string, on: (told: A) => void): () => void {
-  let stopped = false
-  let events: EventSource
-  const open = () => {
-    if (stopped) return
-    events = new EventSource(url)
-    events.onmessage = (e) => on(JSON.parse(e.data))
-    // It reconnects by itself, but not after an answer that is no stream, such as
-    // the ingress's while the add-on restarts.
-    events.onerror = () => {
-      if (events.readyState === EventSource.CLOSED) setTimeout(open, RETRY)
-    }
-  }
-  open()
-  return () => {
-    stopped = true
-    events.close()
-  }
-}
-
 class Message extends WidgetType {
   constructor(readonly text: string) {
     super()

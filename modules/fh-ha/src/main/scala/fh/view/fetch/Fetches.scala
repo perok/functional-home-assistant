@@ -94,6 +94,9 @@ enum DraftQuestion derives CanEqual {
     * counted from 1.
     */
   case Card(file: String, line: Int, column: Int)
+
+  /** Which draft it is, and why neither the site nor its text is built. */
+  case Build
 }
 
 object DraftQuestion {
