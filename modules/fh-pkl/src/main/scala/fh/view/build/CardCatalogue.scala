@@ -78,7 +78,12 @@ object CardCatalogue {
       .map { found =>
         val cards =
           found.flatMap(_.hcursor.get[List[Json]]("cards").getOrElse(Nil))
-        found.head.deepMerge(Json.obj("cards" -> Json.fromValues(cards)))
+        // Each has a name, by its class, for what can be called on its cards.
+        found
+          .reduce(_ deepMerge _)
+          .deepMerge(
+            Json.obj("cards" -> Json.fromValues(cards))
+          )
       }
   }
 
@@ -96,5 +101,6 @@ object CardCatalogue {
     s"""import "$Base" as catalogue
        |import ${PklDump.pklString(file)} as own
        |cards = catalogue.cardsOf(${PklDump.pklString(file)}, own)
+       |options = catalogue.optionsOf(own)
        |""".stripMargin
 }

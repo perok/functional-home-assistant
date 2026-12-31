@@ -201,9 +201,11 @@ brings the new one without touching your files.
   that is a row, a column or another that holds cards. It stays in its file.
 - **Change what a card shows without writing it**: press *Form* above the text, and
   pick a card. The form takes the text's place, and has a field for each thing the card is given, such as its entity or its name, and
-  a change goes into the text at once. What you wrote in another way, as `stue` or
-  `"a" + b`, is shown and left to the text, and so are options like
-  `.icon(…)` and what stands in its braces. *Text* goes back, to the line.
+  a change goes into the text at once. Below are the options you have set, whether as
+  `.icon(…)` or in braces, each with a ✕ that takes it out, and *Add an option…* with those
+  the card has. What you wrote in another way, as `stue` or
+  `"a" + b`, is shown and left to the text, and so are the options that take a condition, as
+  `.disabled(…)`. *Text* goes back, to the line.
   Where a card has no form, such as one in a loop, it says so there.
   A card that stands alone in a place, `.end(card)`, is picked as the card it is
   in; in a `new { … }` it is picked itself.

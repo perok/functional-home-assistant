@@ -105,7 +105,7 @@ class EditorSuite extends munit.FunSuite {
       val resp = routes(ws).orNotFound
         .run(
           Request[IO](Method.POST, uri"/edit/card").withEntity(
-            """{ "text": "a = new { b(); d() }",
+            """{ "text": "a = new { b().e(); d() }",
               |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
           )
         )
@@ -115,12 +115,14 @@ class EditorSuite extends munit.FunSuite {
         parse(resp.as[String].unsafeRunSync()),
         parse(
           """{ "up": null, "why": null, "down": {
-            |  "changes": [{ "from": 10, "to": 18, "insert": "d(); b()" }],
+            |  "changes": [{ "from": 10, "to": 22, "insert": "d(); b().e()" }],
             |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
-            |  "changes": [{ "from": 10, "to": 15, "insert": "" }],
+            |  "changes": [{ "from": 10, "to": 19, "insert": "" }],
             |  "item": null }, "after": true, "inside": false,
             |  "call": { "from": "a.pkl", "name": "b", "takes": [],
-            |  "options": [] } }""".stripMargin
+            |  "options": [{ "text": ".e()", "name": "e", "takes": [], "remove": {
+            |  "changes": [{ "from": 13, "to": 17, "insert": "" }],
+            |  "item": { "file": "a.pkl", "line": 1, "column": 11 } } }] } }""".stripMargin
         )
       )
     }
@@ -173,6 +175,37 @@ class EditorSuite extends munit.FunSuite {
       assertEquals(
         set.hcursor.downField("edit").downField("changes").focus,
         parse("""[{ "from": 15, "to": 16, "insert": "3" }]""").toOption
+      )
+    }
+  }
+
+  test("an option of a card is given something else, or another is added") {
+    workspace { ws =>
+      def changes(to: Uri, what: String) =
+        routes(ws).orNotFound
+          .run(
+            Request[IO](Method.POST, to).withEntity(
+              s"""{ "text": "a = new { b(1).c(2) }", $what,
+                 |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
+            )
+          )
+          .flatMap(_.as[String])
+          .map(parse(_).toOption.get.hcursor)
+          .map(_.downField("edit").downField("changes").focus)
+          .unsafeRunSync()
+      assertEquals(
+        changes(
+          uri"/edit/card/set",
+          """"option": 0, "index": 0, "arg": { "kind": "number", "value": 3 }"""
+        ),
+        parse("""[{ "from": 17, "to": 18, "insert": "3" }]""").toOption
+      )
+      assertEquals(
+        changes(
+          uri"/edit/card/option",
+          """"name": "d", "takes": [{ "kind": "text", "value": "x" }]"""
+        ),
+        parse("""[{ "from": 19, "to": 19, "insert": ".d(\"x\")" }]""").toOption
       )
     }
   }

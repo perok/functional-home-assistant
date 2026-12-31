@@ -53,6 +53,16 @@ function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
   const cellOf = (el: EventTarget | null | undefined) =>
     el instanceof Element ? el.closest(".fh-cell[id]") : null
 
+  /** The card tapped. A disabled button sends no click, so the card around it has it (`overlay.css`). */
+  function tapped({ target, clientX: x, clientY: y }: MouseEvent) {
+    const cell = cellOf(target)
+    const off = [...(cell?.querySelectorAll(".fh-cell[id]:disabled") ?? [])].find((el) => {
+      const r = el.getBoundingClientRect()
+      return x >= r.left && x < r.right && y >= r.top && y < r.bottom
+    })
+    return off ?? cell
+  }
+
   document.addEventListener("mouseover", (e) => {
     const over = cellOf(e.target)
     if (over && !picking) show(over.id)
@@ -91,7 +101,7 @@ function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
       e.stopImmediatePropagation()
       if (type !== "click") return
       e.preventDefault()
-      pick(cellOf(e.target))
+      pick(tapped(e as MouseEvent))
     }, true)
 
   document.documentElement.addEventListener("mouseleave", () => {

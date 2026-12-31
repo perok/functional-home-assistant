@@ -32,6 +32,15 @@ class Card {
   several: Boolean
   /// `null` for one that is no function, but amended: `(c.tabs) { … }`.
   takes: List<Parameter>?
+  /// Which of [[optionsOf]] can be called on it; `null` for several cards.
+  options: String?
+}
+
+/// What can be called on a card, as `.icon(…)`.
+class Option {
+  name: String
+  doc: String
+  takes: List<Parameter>
 }
 
 local node = reflect.Class(nodeMod.LayoutNode)
@@ -85,11 +94,37 @@ local function offered(m: reflect.Property|reflect.Method): Boolean = !m.modifie
 /// What makes a card, or several, in `m`, which a file has as `from`: its own,
 /// and that of the modules it gives a name, as `c.climate`.
 function cardsOf(from: String, m: Module): List<Card> =
+  partsOf(m).entries.toList().flatMap((part) -> cardsIn(from, part.key, part.value))
+
+/// `m`, and the modules it gives a name, each by what stands before its functions' names.
+local function partsOf(m: Module): Map<String, reflect.Class> =
   let (cls = reflect.Module(m).moduleClass)
-    cardsIn(from, "", cls)
+    Map("", cls)
       + cls.properties.values.toList()
         .filter((p) -> offered(p) && (classOf(p.type)?.isSubclassOf(reflect.Class(Module)) ?? false))
-        .flatMap((p) -> cardsIn(from, p.name + ".", classOf(p.type)!!))
+        .toMap((p) -> p.name + ".", (p) -> classOf(p.type)!!)
+
+/// By the classes of the cards `m` makes, what can be called on each that the editor has a way to ask for.
+function optionsOf(m: Module): Map<String, List<Option>> =
+  partsOf(m).values.toList()
+    .flatMap((cls) -> cls.methods.values.toList())
+    .filter((f) -> offered(f) && isCard(f.returnType))
+    .map((f) -> classOf(f.returnType)!!)
+    .distinctBy((cls) -> keyOf(cls))
+    .toMap((cls) -> keyOf(cls), (cls) -> methodsOf(cls)
+      .filter((o) -> offered(o) && o.returnType is reflect.ThisType)
+      .distinctBy((o) -> o.name)
+      .map((o) -> new Option { name = o.name; doc = o.docComment ?? ""; takes = parametersOf(o) })
+      .filter((o) -> o.takes.every((p) -> p.input != null && p.input.kind != "cards")))
+
+local function keyOf(cls: reflect.Class): String = "\(cls.enclosingDeclaration.uri)#\(cls.name)"
+
+/// Its own before those of the class it extends, which every card has.
+local function methodsOf(cls: reflect.Class): List<reflect.Method> =
+  cls.methods.values.toList() + (if (cls.superclass == null) List() else methodsOf(cls.superclass!!))
+
+local function parametersOf(m: reflect.Method): List<Parameter> =
+  m.parameters.values.toList().map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
 
 local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<Card> =
   let (functions = cls.methods.values.toList()
@@ -99,8 +134,8 @@ local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<C
       name = prefix + f.name
       doc = f.docComment ?? ""
       several = isCards(f.returnType)
-      takes = f.parameters.values.toList()
-        .map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
+      takes = parametersOf(f)
+      options = if (isCard(f.returnType)) keyOf(classOf(f.returnType)!!) else null
     })
       + cls.properties.values.toList()
         .filter((p) -> offered(p) && isCard(p.type) && !functions.any((f) -> f.name == p.name))
@@ -110,6 +145,7 @@ local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<C
           doc = p.docComment ?? ""
           several = false
           takes = null
+          options = null
         })
 
 local function classesOf(cls: reflect.Class): List<String> =
@@ -122,6 +158,7 @@ local function membersOf(namespace: Typed): Map<String, Any> =
     .toMap((k) -> k, (k) -> namespace.getProperty(k))
 
 cards: List<Card> = cardsOf("@fh-dashboard/components.pkl", c)
+options: Map<String, List<Option>> = optionsOf(c)
 
 entities = membersOf(dump.entities).entries.map((e) -> new Dynamic {
   key = e.key
