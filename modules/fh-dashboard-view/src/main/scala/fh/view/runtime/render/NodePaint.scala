@@ -47,8 +47,6 @@ private[runtime] final case class NodePlan(
     slots: Map[SlotKey, Planned],
     signalled: Map[SlotKey, Signalled],
     signalNameBySlot: Map[SlotKey, SignalId],
-    // Whether its signals' values are every viewer's.
-    signalsShared: Boolean,
     // The address variables are looked up by, never their values: a plan is
     // shared across sessions.
     id: NodeId,

@@ -1551,8 +1551,6 @@ class Renderer(val validated: Dashboard.Validated) {
       signalNameBySlot = named.map { case (slot, _, signal) =>
         slot -> signal
       }.toMap,
-      signalsShared =
-        !named.exists((slot, _, _) => c.slots(slot).bound.perViewer),
       id = id,
       besideHole = besideHole(id),
       signalSeed = Datastar.seedFor(named.map(_._3)),
@@ -1658,10 +1656,7 @@ class Renderer(val validated: Dashboard.Validated) {
     // Not gated on own rendering: structure's signal slots would be seeded
     // once and then never move.
     node match {
-      // An answer has a version of its own, so two viewers at one version of the
-      // store may hold different ones.
-      case c: Ready.Component
-          if c.fetching.isEmpty && planOf(id, c, shared).signalsShared =>
+      case c: Ready.Component if c.signalsShared =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }
