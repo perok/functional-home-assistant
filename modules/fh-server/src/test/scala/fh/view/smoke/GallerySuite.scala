@@ -185,8 +185,11 @@ class GallerySuite extends SmokeSuite {
         // A served workspace does not say which card is which.
         seen += "editor"
         val steady = new Page.ScreenshotOptions()
-          // It comes and goes while the cards there are are looked up.
-          .setStyle("#fh-status-cards { visibility: hidden }")
+          // What says that the cards are looked up comes and goes, and the
+          // system's fonts, which the editor uses, are another machine's.
+          .setStyle(
+            "#fh-status-cards { visibility: hidden } #fh-tree * { font-family: Inter !important }"
+          )
         VisualSnapshot.check("page/editor", page.screenshot(steady))
       }
     }
