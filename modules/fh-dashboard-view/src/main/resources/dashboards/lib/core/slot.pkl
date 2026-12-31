@@ -251,8 +251,9 @@ class CallSlot extends Slot {
 }
 
 /// CEL computed from nothing before it, so it has no `value`: over its named
-/// `inputs`, `time_zone` and `page_path`, the path of the page it is on
-/// (`upstairs/bedroom`), written out where the URL stops at a default.
+/// `inputs`, `time_zone`, `page_path`, the path of the page it is on
+/// (`upstairs/bedroom`), written out where the URL stops at a default, and
+/// `viewer_role`, `admin`, `user` or, with nobody logged in, `guest`.
 class CelRead extends Value {
   kind: "Cel" = "Cel"
   src: String

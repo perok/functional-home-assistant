@@ -38,7 +38,9 @@ string convention in the browser, or buried in a CEL string, could not be.
    that reads a variable declared differently around each.
 9. A value is per viewer, kept on the session and addressed by declarer and name, so a write to an
    inner declaration cannot move a reader of an outer one.
-10. Only a viewer's choice writes a value — a press of a declared choice, a `v.` link, or what a
+10. Two variables are the page's, and no node declares them: `page_path` (ADR 0002) and `viewer_role`
+    (ADR 0023). The session sets them.
+11. Only a viewer's choice writes any other value — a press of a declared choice, a `v.` link, or what a
     reconnect carries — and every reader in the island that declares it must accept it, or the write is
     refused. An island inside never refuses one.
 

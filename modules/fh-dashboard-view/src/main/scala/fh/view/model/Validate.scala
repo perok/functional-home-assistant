@@ -395,7 +395,7 @@ private[model] object Validate:
             s"$nodeId: input '$name' is not a name an expression " +
               "can read — letters, digits and '_', not starting with a digit"
           )
-        else if (Cel.fixedNames.contains(name) || name == PagePath.Name)
+        else if (Cel.fixedNames.contains(name) || Dashboard.PageVars(name))
           List(
             s"$nodeId: input '$name' would hide the '$name' every " +
               "expression already reads — rename it"
@@ -622,9 +622,9 @@ private[model] object Validate:
         .toList
         .sorted ++ vars.sortBy(_.name).flatMap { d =>
         Option
-          .when(d.name == PagePath.Name)(
-            s"$nodeId: the variable '${d.name}' is the page's path, which " +
-              "the page itself sets — name it something else"
+          .when(Dashboard.PageVars(d.name))(
+            s"$nodeId: the variable '${d.name}' is one the page itself sets " +
+              "— name it something else"
           )
           .toList ++ above
           .get(d.name)
@@ -1329,7 +1329,7 @@ private[model] object Validate:
       // its own island's to choose, and this one shows nothing for it.
       walk(
         index.root,
-        around.view.mapValues(_ => None).toMap + (PagePath.Name -> None)
+        (around.keySet ++ Dashboard.PageVars).map(_ -> None).toMap
       )
     if errors.nonEmpty then Left(errors)
     else

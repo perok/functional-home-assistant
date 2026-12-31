@@ -129,6 +129,17 @@ class ValueIs extends slotMod.Expr {
   steps { let (v = value) new simpleMod.CompareStep { op = "eq"; to = v } }
 }
 
+/// Who is looking at the page. It decides what is shown to them and protects
+/// nothing: a card hidden so can still be pressed by a request of one's own,
+/// which only an island's `access` refuses (`core/access.pkl`).
+class Viewer {
+  /// Set by the session alone (`fh.view.model.Role`).
+  local role: Variable = new { name = "viewer_role" }
+
+  /// Whether they are a Home Assistant admin, the owner included.
+  fixed isAdmin: ValueIs = role.valueIs("admin")
+}
+
 /// Where a session opens a variable: CEL over one entity's state, which the
 /// dashboard then watches.
 class InitialTransform {

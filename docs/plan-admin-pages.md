@@ -23,15 +23,10 @@
 
 ## Steps, a PR each
 
-### 1. Showing by role
+### 1. Showing by role: built
 
-    c.iff(c.viewer.isAdmin).then(c.button("Edit", c.view.navigate("admin/edit")))
-
-A value only the session sets, as `page_path` is, read by the picks there are for each viewer. It is
-decided again when the viewer's role changes.
-
-There is no card for a menu. It is a bar of the author's own, a `c.row` or a popup behind a button, with
-`c.iff` round what is for admins; the authors' guide shows one.
+`c.viewer.isAdmin` (ADR 0023). There is no card for a menu: it is a bar of the author's own, with
+`c.iff` round what is for admins, as the authors' guide shows.
 
 ### 2. Fetches with parameters the page posts
 
@@ -64,8 +59,14 @@ open in a hidden tab and count against the six connections a browser has for a s
 with a few tabs open, a pick waited for ever. A question is a short request of its own, as a tap is,
 and the language server keeps its socket.
 
-The draft belongs to the page's session, so it lasts as long as that does: two minutes after the stream
-is gone (`LingerWindow`).
+**The draft is held by the page's session.** A session has an end (it is reaped two minutes after its
+stream is gone, `LingerWindow`) and nothing to hang on it yet. It gets that: something opened for a
+session, once per key, and closed when the session ends, however it does. The draft is the first.
+
+The draft's fetches need nothing of the kind. An answer is held while a session shows a card that reads
+it, and a session counts until it is reaped (ADR 0031), so they end within it. A fetch cannot hold the
+draft itself: its answers are shared by everyone who asks the same, and are let go of when nobody shows
+them, which going to another page and back would do to unsaved text.
 
 ### 4. The built-in site
 

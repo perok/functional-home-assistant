@@ -395,6 +395,9 @@ Fresh ──(a stream adopts)──▸ Held(1) ──(that stream ends)──▸
   └──(AdoptionWindow passes)──▸ Reaped ◂──(LingerWindow passes)───┘
 ```
 
+A session knows its viewer's role (`SessionState.role`). The stream follows it (`AuthGate.roles`), from
+its opening on, and a change is a step that repaints the page (`SessionSteps.seenBy`).
+
 Every transition names the tenure it expects to replace, so a reaper cannot race a stream: both
 decide on the same ref. A later stream displaces an earlier one by taking the next epoch.
 
@@ -403,7 +406,7 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 `POST /sse/navigate`, when both pages share a `reloadHash`; anything else is a page load (ADR
 0002). The page keeps its stream, `conn` and session; the navigation is one step of that session
 (`Server.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
-parts up to the first that differs stay: they keep their state, and `page_path`, the one variable the
+parts up to the first that differs stay: they keep their state, and `page_path`, a variable the
 session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
 target and opens as a page load would, never resumed (`Opening.ofNavigation`). It is one `Send`: the
 page's `_path` and the values its HTML reads, with what the change of `page_path` reaches in the parts that
@@ -809,7 +812,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the site (ids apart on its pages, links to pages there are) |
 | what keeps two islands' ids apart | `model/Dashboard.scala` · `withOwnIds`, `idPrefix` |
 | what an open popup blocks | `src/js/modal.ts`; the cells beside a hole, `runtime/render/Renderer.scala` · `besideHole` |
-| which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |
+| which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), beside the viewer's role, `RoleKey` (`viewer_role`; `model/Access.scala` · `Role`), both set by `runtime/session/Sessions.scala` · `PagePart.values` |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
 | the login flow | `auth/HaOAuth.scala` · `authorizeUri`, `exchange`, `refresh`, `revoke`; `auth/AuthRoutes.scala` |

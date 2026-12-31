@@ -32,6 +32,7 @@ import fh.view.model.{
   CallId,
   ChromeColors,
   PagePath,
+  Role,
   Shown,
   SignalId,
   Step
@@ -216,7 +217,7 @@ class Server(
       req,
       Requirement.FromSite(Shown.Page(path)),
       AuthGate.orLogIn(req)
-    )(pages.pageResponse(path, req))
+    )(gate.roleOf(req).flatMap(pages.pageResponse(path, _, req)))
 
   /** A server of `drafted` alone, for an admin alone: pages and sessions of its
     * own, over the same home.
@@ -368,7 +369,7 @@ class Server(
       pageOpt <- site.pageOf(path)
       // Only for a stream that will run: nothing else gives a session back.
       adopted <- pageOpt.traverse(page =>
-        adoptOrMint(page, conn).tupleLeft(page)
+        adoptOrMint(page, conn, gate.roleOf(req)).tupleLeft(page)
       )
       _ <- PageWire
         .cursorAnomaly(req)
@@ -417,6 +418,14 @@ class Server(
                   .concurrently(
                     healthy.discrete.changes
                       .evalMap(h => session.run(steps.tellHaDown(!h)))
+                  )
+                  // It may have changed while no stream was here. Not knowing it
+                  // leaves the page as it is.
+                  .concurrently(
+                    gate
+                      .roles(req)
+                      .handleErrorWith(_ => Stream.empty)
+                      .evalMap(role => session.run(steps.seenBy(role)))
                   )
                   .merge(heldOf(req))
                   .merge(keepAliveComments))
@@ -632,7 +641,11 @@ class Server(
     * so its opening repaints (bytes, never staleness). The reaper may win the
     * race with the adopt for the same reason.
     */
-  private def adoptOrMint(page: LivePage, conn: String): IO[(Session, Int)] =
+  private def adoptOrMint(
+      page: LivePage,
+      conn: String,
+      role: IO[Role]
+  ): IO[(Session, Int)] =
     sessions
       .get(conn)
       .flatMap(_.flatTraverse(s => s.adopt.map(_.map(s -> _))))
@@ -640,8 +653,10 @@ class Server(
         case Some(adopted) => IO.pure(adopted)
         // A session minted by its own stream is Held(1) from birth.
         case None =>
-          Session
-            .create(SessionState.on(page), supervisor, logger)
+          role
+            .flatMap(r =>
+              Session.create(SessionState.on(page, r), supervisor, logger)
+            )
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)

@@ -430,6 +430,11 @@ another pick that flips, is in that placement instead. ADR 0007.
 (`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
 expression is the path of the page an island is on, defaults filled in. ADR 0002.
 
+**Page variable** — one of the two the session sets and no node declares, the same on every island
+of a page (`Dashboard.PageVars`): `page_path`, and `viewer_role`, the viewer's **role** in Home
+Assistant (`Role`: `admin`, `user`, or `guest` for nobody logged in). A role decides what is shown,
+`access` what may be opened. ADR 0023.
+
 **Hole** — where the next island goes in the one around it: the node of the card `islands`
 (`Renderer.holeNode`), in an element the server writes. What can stand in it, and which by default, is
 the site's to know (`SitePaths.Hole`). Not a template's hole, a `{{name}}` in a card's markup. ADR 0002.

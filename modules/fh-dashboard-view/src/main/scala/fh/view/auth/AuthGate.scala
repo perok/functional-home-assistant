@@ -3,7 +3,7 @@ package fh.view.auth
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{Access, Admits, Shown}
+import fh.view.model.{Access, Admits, Role, Shown}
 import com.comcast.ip4s.Ipv4Address
 import fs2.Stream
 import org.http4s.headers.{Authorization, Location}
@@ -78,6 +78,18 @@ open class AuthGate(
         }
     }
 
+  def roleOf(req: Request[IO]): IO[Role] = of(req).map(Role.of)
+
+  /** [[roleOf]], and again as it changes under a login. */
+  def roles(req: Request[IO]): Stream[IO, Role] =
+    Stream
+      .eval(watchable(req))
+      .flatMap(
+        _.fold(Stream.eval(roleOf(req)))(id =>
+          sessions.watch(Some(id), Role.of)
+        )
+      )
+
   private def ingressUser(req: Request[IO]): IO[Option[HaUser]] =
     trustedProxy
       .flatMap(Ingress.userIdOf(req, _))
@@ -151,14 +163,12 @@ open class AuthGate(
       req: Request[IO],
       access: Admits
   ): IO[Stream[IO, Boolean]] =
-    ingressUser(req).flatMap {
-      case Some(_) => IO.pure(Stream.never[IO])
-      case None    =>
-        sessionOf(req).map {
-          case Some(id) => sessions.watch(Some(id), access.permits)
-          case None     => Stream.never[IO]
-        }
-    }
+    watchable(req).map(
+      _.fold(Stream.never[IO])(id => sessions.watch(Some(id), access.permits))
+    )
+
+  private def watchable(req: Request[IO]): IO[Option[String]] =
+    ingressUser(req).flatMap(_.fold(sessionOf(req))(_ => IO.none))
 
   private def session(req: Request[IO]): IO[Option[AuthSession]] =
     AuthSessions.cookieOf(req).flatTraverse(sessions.get)

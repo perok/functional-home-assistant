@@ -337,6 +337,9 @@ use `c.iff(v.valueIs(x))`; to show a different set of members, or the same ones
 in another order, read it in the set (below); to give a slot a value only for
 some viewers, read it in its `valueWhile`.
 
+Who is looking is read the same way: `c.viewer.isAdmin` goes wherever
+`v.valueIs(x)` does, and nothing has to declare it.
+
 The one exception is a class: `cellClassWhen` takes `v.valueIs(x)` on any card.
 It is how a tab bar lights the open tab:
 
