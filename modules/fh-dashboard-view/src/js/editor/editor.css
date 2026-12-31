@@ -1,6 +1,7 @@
 * { box-sizing: border-box }
-:host { display: block; font-family: system-ui, sans-serif; line-height: normal; background: #1e1e1e; color: #ddd }
-#fh-tree { height: 100% }
+:host { display: block }
+/* Not on the host, where the page's own rules win. */
+#fh-tree { height: 100%; font: 16px system-ui, sans-serif; letter-spacing: normal; text-align: start; background: #1e1e1e; color: #ddd }
 #fh-editor { display: grid; grid-template: "files text preview" minmax(0, 1fr) "bar status preview" auto / 200px minmax(0, 1fr) 40%; height: 100% }
 #fh-files { grid-area: files; border-right: 1px solid #333; overflow: auto }
 .fh-hd { padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; border-bottom: 1px solid #333 }

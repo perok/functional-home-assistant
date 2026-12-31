@@ -2,7 +2,12 @@ package fh.view.smoke
 
 import cats.effect.{IO, Resource}
 import com.microsoft.playwright.{Browser, Page}
-import com.microsoft.playwright.options.{ServiceWorkerPolicy, ViewportSize}
+import com.microsoft.playwright.options.{
+  Cookie,
+  ServiceWorkerPolicy,
+  ViewportSize
+}
+import fh.view.auth.AuthSessions
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FakeConfig, Scene}
 import org.http4s.Uri
@@ -108,6 +113,20 @@ abstract class SmokeSuite extends BrowserSuite {
       // The test fails by itself, and these may say why.
       .onError(_ => IO(pageErrors.foreach(e => println(s"page error: $e"))))
       .flatTap(_ => IO(assert(pageErrors.isEmpty, clue = pageErrors.toList)))
+  }
+
+  /** `page` as an admin's from the next page it loads; the server's address. */
+  def signedIn(page: Page, ts: TestServer): String = {
+    val origin = page.evaluate("() => location.origin").toString
+    page
+      .context()
+      .addCookies(
+        java.util.List.of(
+          new Cookie(AuthSessions.CookieName, ts.auth.defaultSession)
+            .setUrl(origin)
+        )
+      )
+    origin
   }
 
   /** For what is not a DOM state, such as a recorded service call. */

@@ -2,6 +2,7 @@ package fh.view.smoke
 
 import cats.effect.IO
 import com.microsoft.playwright.{Browser, Locator, Page}
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.{
   AriaRole,
   ColorScheme,
@@ -150,6 +151,43 @@ class GallerySuite extends SmokeSuite {
           seen ++= visibleCards(page.locator("[data-card=popup]:visible"))
           VisualSnapshot.check(s"page/$name", panel.screenshot(steady))
         }
+      }
+    }
+  }
+
+  // On a page of the theme's, none of which reaches it.
+  test("the editor looks right") {
+    def entry(rest: String) =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |$rest
+         |""".stripMargin
+    val served = TestServer.servedWorkspace(
+      "home",
+      entry("access = c.access.public\ncard = c.title(\"Home\")"),
+      Nil,
+      others = List(
+        "admin" -> entry("access = c.access.admin\ncard = c.admin.editor")
+      ),
+      bars = """nav = c.button("Home", c.view.navigate("home"))"""
+    )
+    withPageOn(served, Some(1200 -> 700)) { (page, ts) =>
+      IO.blocking {
+        page.navigate(s"${signedIn(page, ts)}/d/admin")
+        assertThat(
+          page
+            .frameLocator("#fh-preview-frame")
+            .locator("h1, h2, .fh-title")
+            .first
+        ).isVisible()
+        assertThat(page.locator(".cm-line .hl-keyword").first).isVisible()
+        settle(page)
+        // A served workspace does not say which card is which.
+        seen += "editor"
+        val steady = new Page.ScreenshotOptions()
+          // It comes and goes while the cards there are are looked up.
+          .setStyle("#fh-status-cards { visibility: hidden }")
+        VisualSnapshot.check("page/editor", page.screenshot(steady))
       }
     }
   }

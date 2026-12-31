@@ -282,7 +282,12 @@ let draft: string | null = null
 const draftUrl = () => base.pathname + "edit/draft/" + draft + "/"
 
 function loadPreview() {
-  if (draft && previewSel.value) previewFrame.src = draftUrl() + "d/" + previewSel.value
+  if (!draft || !previewSel.value) return
+  // Off the page first: the one before would see its islands go, and reload over this.
+  const before = previewFrame.previousElementSibling!
+  previewFrame.remove()
+  previewFrame.src = draftUrl() + "d/" + previewSel.value
+  before.after(previewFrame)
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 

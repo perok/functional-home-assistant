@@ -9,8 +9,6 @@ import com.microsoft.playwright.{
   WebSocketRoute
 }
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
-import com.microsoft.playwright.options.Cookie
-import fh.view.auth.AuthSessions
 import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, LspClient}
 
@@ -49,15 +47,7 @@ class EditorSmokeSuite extends SmokeSuite {
       )
     ) { (page, ts) =>
       IO.blocking {
-        val origin = page.evaluate("() => location.origin").toString
-        page
-          .context()
-          .addCookies(
-            java.util.List.of(
-              new Cookie(AuthSessions.CookieName, ts.auth.defaultSession)
-                .setUrl(origin)
-            )
-          )
+        val origin = signedIn(page, ts)
         route.foreach(r => page.routeWebSocket("**/lsp/pkl", ws => r(ws)))
         val said = scala.collection.mutable.Queue.empty[String]
         def note(way: String)(frame: WebSocketFrame): Unit = {
@@ -80,6 +70,65 @@ class EditorSmokeSuite extends SmokeSuite {
         }
       }
     }
+
+  test(
+    "the editor is a card, and keeps its text while the page shows another"
+  ) {
+    withPageOn(
+      TestServer.servedWorkspace(
+        "home",
+        Entry,
+        List(HouseFixture.kitchenLight),
+        others = List(
+          "admin" ->
+            """amends "@fh-dashboard/entry.pkl"
+              |import "@fh-dashboard/components.pkl" as c
+              |access = c.access.admin
+              |card = c.admin.editor
+              |""".stripMargin
+        ),
+        bars =
+          """nav = c.row(new { c.button("Home", c.view.navigate("home")) c.button("Admin", c.view.navigate("admin")) })""",
+        languageServer = Some(LspClient.pkls)
+      )
+    ) { (page, ts) =>
+      IO.blocking {
+        val origin = signedIn(page, ts)
+        def loaded: Boolean = page
+          .evaluate(
+            "() => performance.getEntriesByType('resource').some(r => /web[/]editor-/.test(r.name))"
+          ) == true
+        def go(to: String): Unit =
+          page.locator(s".fh-frame-bottom >> text=$to").click()
+        page.navigate(origin)
+        assertThat(page.locator("text=Kitchen").first()).isVisible()
+        assert(!loaded)
+        go("Admin")
+        ready(page)
+        assertThat(page.locator("#fh-preview-frame")).isVisible()
+        val card = page.locator("fh-editor").boundingBox()
+        val nav = page.locator(".fh-frame-bottom").boundingBox()
+        // It has what the bar leaves, but for the page's margin.
+        assert(nav.y - card.y - card.height < 20, clue = (card.height, nav.y))
+        assert(card.y < 20, clue = card.y)
+
+        write(page, "local mine = c.title(\"kept\")")
+        go("Home")
+        assertThat(page.locator("fh-editor")).hasCount(0)
+        go("Admin")
+        assertThat(page.locator(".cm-content")).containsText("local mine")
+        assertThat(page.locator("#fh-status-file.unsaved")).hasCount(1)
+        ready(page)
+        write(page, "local a = mi")
+        assertThat(offered(page, "mine")).isVisible()
+        page.keyboard().press("Escape")
+
+        page.locator("#fh-preview-slug").selectOption("admin")
+        assertThat(page.frameLocator("#fh-preview-frame").locator("fh-editor"))
+          .containsText("not shown in its own preview")
+      }
+    }
+  }
 
   /** `text` as the card of the entry, which ends with it. */
   private def card(page: Page, text: String): Unit = {

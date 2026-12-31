@@ -58,6 +58,7 @@ import "core/variable.pkl" as varMod
 import "recipes.pkl" as recipesMod
 import "components/defaults.pkl" as defaultsMod
 import "components/examples.pkl" as examplesMod
+import "components/admin.pkl" as adminMod
 
 // ---- namespaces ----
 
@@ -107,6 +108,10 @@ hidden history: historyMod = historyMod
 /// Cards to use as they are, or to copy and change:
 /// `c.examples.historyReadings(s)`, the lowest and highest of the last day.
 hidden examples: examplesMod = examplesMod
+
+/// For whoever looks after the dashboards: `c.admin.editor`, on an island with
+/// `access = c.access.admin`.
+hidden admin: adminMod = adminMod
 
 /// Whole sections: `c.recipes.floorView(floor)`.
 hidden recipes: recipesMod.Recipes = new { defaults = module.defaults }
