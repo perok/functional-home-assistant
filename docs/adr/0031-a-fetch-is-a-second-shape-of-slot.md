@@ -123,7 +123,7 @@ the session's.
   instance, which remembers nothing: what must outlive one is the page's to send again.
 - **Its moved answers go into the session's own log**, as a variable's change does
   (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
-- **Nothing every viewer shares may read one**, a decision or a signal slot: a build error. Its drawn
+- **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
   answers are not kept in the stage cache either.
 - **Only an admin is answered by the draft**, whatever the island's `access`: every dashboard's text is
   not one island's to give away. Anyone else's card has the error its step says.

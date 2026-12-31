@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.decide.{Shared, VarKey, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.Slots
 
@@ -325,6 +325,44 @@ class FetchValueSuite extends munit.FunSuite {
           )
         )
       ).contains("fetches, so it is read as the answer, with no steps")
+    )
+  }
+
+  test("a signal over a window the viewer chooses is each viewer's own") {
+    val chosen =
+      history.copy(window =
+        DashboardBuilders.chosenBy("window", Windows.presets)
+      )
+    val d = dashboard(of(Map("past" -> ValueExpr(Value.Fetch(chosen)))))
+    val r = TestRenderer(
+      d.copy(card = d.card match
+        case c: LayoutNode.Component =>
+          c.copy(
+            vars = DashboardBuilders.declared("window" -> "24h"),
+            id = Some("bar")
+          ))
+    )
+    val answers = Map("24h" -> 101, "7d" -> 303).map((w, top) =>
+      SlotRead(
+        FetchRequest.History("sensor.left", Windows.presets(w)),
+        Step.Json
+      ) -> Staged(1L, s"""{"points":[[0,0.0],[60000,$top.0]]}""")
+    )
+    // One version, so what one viewer is sent could reach the next.
+    val at = Shared.of(states("90"))
+    val key = VarKey(NodeId.derived("bar"), "window")
+    val sent = List("24h", "7d", "24h").map { w =>
+      val env = r.vars.env(Map(key -> w))
+      r.signalsFor(
+        NodeId.derived("bar"),
+        at.viewing(env),
+        FetchSnapshot.of(answers, env)
+      ).values
+        .toList
+    }
+    assertEquals(
+      sent.map(_.map(_.toString)),
+      List("101", "303", "101").map(List(_))
     )
   }
 

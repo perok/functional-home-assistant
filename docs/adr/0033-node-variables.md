@@ -132,8 +132,7 @@ own, reads the ask while one is out, and is written for the viewer in the docume
 **An expression is decided where its most local source lives**: one reading only entities, fetches
 and literals is decided once per state version for every viewer; one reading a variable is decided
 per viewer. So a variable read stands only where bytes render per viewer — `validate` refuses one
-in a call (evaluated once, for the press), in any signal slot (shared by name), and on structure, and a
-fetch that asks by one with it.
+in a call (evaluated once, for the press), in any signal slot (shared by name), and on structure.
 
 A pick, a set's guard or order, and a slot's `valueWhile` may read a variable: each is then decided
 at the viewer's values, kept in that session's decisions, and what changed logged in its own log; a write

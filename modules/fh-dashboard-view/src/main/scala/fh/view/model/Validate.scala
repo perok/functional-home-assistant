@@ -518,11 +518,9 @@ private[model] object Validate:
     ): List[String] =
       val structural = cards.get(cardName).exists(_.isStructure)
       slots.flatMap { (_, name, s) =>
-        // What a fetch asks by is checked with it ([[askErrors]]).
-        val read =
-          (s.variables ++ s.fetches.flatMap(_.fetch.variables)).distinct.sorted
+        val read = s.variables.sorted
         val where = read.map(v => s"'$v'").mkString(", ")
-        s.variables.sorted
+        read
           .filterNot(scope.contains)
           .map(v =>
             s"$nodeId: slot '$name' reads the variable '$v', which no " +

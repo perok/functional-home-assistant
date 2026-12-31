@@ -17,19 +17,13 @@ class DraftFetchSuite extends munit.FunSuite {
 
   private def shown(
       expr: ValueExpr,
-      vars: List[Dashboard.Declaration] = declared("picked" -> "site.pkl:1:1"),
-      signal: Option[SignalBind] = None
+      vars: List[Dashboard.Declaration] = declared("picked" -> "site.pkl:1:1")
   ): Dashboard =
     Dashboard(
-      cards = Sets.cards + ("peek" -> TestCard(
-        signal.fold("<code>{{answer}}</code>")(_ =>
-          "<code {{{answer.bind}}}></code>"
-        )
-      )),
+      cards = Sets.cards + ("peek" -> TestCard("<code>{{answer}}</code>")),
       card = LayoutNode.Component(
         "peek",
-        slots =
-          Slots.values(Map("answer" -> TemplateSlot(expr, signal = signal))),
+        slots = Slots.values(Map("answer" -> TemplateSlot(expr))),
         vars = vars
       )
     )
@@ -68,13 +62,9 @@ class DraftFetchSuite extends munit.FunSuite {
     )
   }
 
-  test("nothing every viewer shares reads it: a decision, or a signal") {
+  test("a decision, which every viewer shares, does not read it") {
     val guard = ValueExpr(
       Value.Cel("size(past) > 0", Map("past" -> ValueExpr(asked)))
-    )
-    refused(
-      shown(json, signal = Some(SignalBind.Text)),
-      "which every viewer shares"
     )
     refused(
       Dashboard(
