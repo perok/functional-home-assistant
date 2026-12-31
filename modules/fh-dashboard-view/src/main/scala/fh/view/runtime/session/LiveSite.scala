@@ -279,7 +279,7 @@ private[runtime] class LiveSite(
       Taken(islands, paths, written, from)
     }
 
-  /** At each change of [[taken]]. */
+  /** [[taken]] as it is, and at each change of it. */
   def moves: Stream[IO, Unit] =
     states.void.merge(places.discrete.void)
 
@@ -564,7 +564,7 @@ private[runtime] object LiveSite {
       paths: SitePaths,
       places: CardPlaces.Places,
       sources: PklDraft.Sources
-  )
+  ) derives CanEqual
 
   /** What a page of `parts` asks of who opens it: each part's own rule, and the
     * site's where no island sets one. An island without one asks nothing more

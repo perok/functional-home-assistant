@@ -133,7 +133,7 @@ class DraftProviderSuite extends CatsEffectSuite {
     "an answer that has not moved is told of to nobody, however soon asked"
   ) {
     asking(a =>
-      (1 to 200).toList.traverse_(_ =>
+      a.card("home.pkl", line, column) *> (1 to 200).toList.traverse_(_ =>
         DraftProvider
           .open(Resource.pure(a.draft))(a.told.offer)
           .use(p =>
