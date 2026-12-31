@@ -285,8 +285,8 @@ private[runtime] final class Snapshots(
         )
     }
 
-  /** [[answer]] to `s`, which has the editor's too where its viewer is an admin:
-    * the text is an admin's to read, whatever island asks of it.
+  /** [[answer]] to `s`, which has the editor's too where its viewer is an
+    * admin: the text is an admin's to read, whatever island asks of it.
     */
   def answerFor(
       s: PagePart,
