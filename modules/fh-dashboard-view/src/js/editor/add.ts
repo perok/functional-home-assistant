@@ -35,31 +35,37 @@ export function addForm(on: {
     for (const where of places) puts[where].disabled = !ready || !can[where]
   }
 
+  /** Whether all it takes can be asked for here. */
+  const askable = (card: Card) => card.takes?.every((t) => t.input) ?? false
+
   function browse() {
     chosen = null
     list.hidden = false
     one.hidden = true
     if (!all) return
+    const found = all.cards.filter((c) => has(`${c.name} ${c.doc} ${c.from}`, find.value))
+    const listed = (c: Card) => {
+      const own = c.from.startsWith("@") ? "" : ` ${c.from}`
+      const button = el("button", { type: "button", disabled: !askable(c) }, c.name, " ", el("small", {}, c.doc.split("\n")[0] + own))
+      button.addEventListener("click", () => choose(c))
+      return el("li", {}, button)
+    }
+    const others = found.filter((c) => !askable(c))
     cards.replaceChildren(
-      ...all.cards
-        .filter((c) => has(`${c.name} ${c.doc} ${c.from}`, find.value))
-        .map((c) => {
-          const own = c.from.startsWith("@") ? "" : ` ${c.from}`
-          const button = el("button", { type: "button" }, c.name, " ", el("small", {}, c.doc.split("\n")[0] + own))
-          button.addEventListener("click", () => choose(c))
-          return el("li", {}, button)
-        }),
+      ...found.filter(askable).map(listed),
+      ...(others.length ? [el("li", {}, "Only to be written in the text:")] : []),
+      ...others.map(listed),
     )
   }
 
   function choose(card: Card) {
     if (!all) return
-    const fields = fieldsOf(card, all, on.pages())
+    const fields = fieldsOf(card, all, on.pages()).filter((f) => f !== null)
     chosen = { card, fields }
     part("fh-add-name").textContent = card.name
     part("fh-add-doc").textContent = card.doc
     part("fh-add-takes").replaceChildren(
-      ...fields.flatMap(({ element }, i) => (element ? [labelled(card.takes[i], element)] : [])),
+      ...fields.flatMap(({ element }, i) => (element ? [labelled(card.takes![i], element)] : [])),
     )
     list.hidden = true
     one.hidden = false

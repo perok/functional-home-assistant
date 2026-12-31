@@ -119,7 +119,8 @@ class EditorSuite extends munit.FunSuite {
             |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
             |  "changes": [{ "from": 10, "to": 15, "insert": "" }],
             |  "item": null }, "after": true, "inside": false,
-            |  "call": { "from": "a.pkl", "name": "b", "takes": [] } }""".stripMargin
+            |  "call": { "from": "a.pkl", "name": "b", "takes": [],
+            |  "options": [] } }""".stripMargin
         )
       )
     }

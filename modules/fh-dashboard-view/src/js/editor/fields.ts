@@ -4,7 +4,19 @@ type Input = {
   of?: string[]
   choices?: string[]
 }
-export type Card = { from: string; name: string; doc: string; several: boolean; takes: { name: string; input: Input }[] }
+type Parameter = {
+  name: string
+  /** None where there is no way to ask for it. */
+  input?: Input
+}
+export type Card = {
+  from: string
+  name: string
+  doc: string
+  several: boolean
+  /** None for one that is no function. */
+  takes?: Parameter[]
+}
 type Member = { key: string; name: string }
 
 /** What can be added, and what of the home it can be given (`CardCatalogue`). */
@@ -117,8 +129,9 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
   }
 }
 
-export const fieldsOf = (card: Card, all: Catalogue, pages: Option[]) => card.takes.map((t) => fieldOf(t.input, all, pages))
+/** One for each it takes, `null` where there is none. */
+export const fieldsOf = (card: Card, all: Catalogue, pages: Option[]) => (card.takes ?? []).map((t) => (t.input ? fieldOf(t.input, all, pages) : null))
 
 /** `element` under what the argument is called; the library's are often one letter, which tells nobody anything. */
-export const labelled = ({ name, input }: Card["takes"][number], element: HTMLElement) =>
-  el("label", {}, Labels[input.kind] + (name.length > 1 ? ` (${name})` : ""), element)
+export const labelled = ({ name, input }: Parameter, element: HTMLElement) =>
+  el("label", {}, (input ? Labels[input.kind] : "Given") + (name.length > 1 ? ` (${name})` : ""), element)

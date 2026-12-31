@@ -19,16 +19,19 @@ class Input {
 
 class Parameter {
   name: String
+  /// `null` where the editor has no way to ask for it.
   input: Input?
 }
 
 class Card {
   from: String
+  /// `climate.thermostat` where `from` has it in a module of its own.
   name: String
   doc: String
   /// It returns a list of cards.
   several: Boolean
-  takes: List<Parameter>
+  /// `null` for one that is no function, but amended: `(c.tabs) { … }`.
+  takes: List<Parameter>?
 }
 
 local node = reflect.Class(nodeMod.LayoutNode)
@@ -48,8 +51,7 @@ local function isCards(t: reflect.Type): Boolean =
     && !t.typeArguments.isEmpty
     && isCard(t.typeArguments.first)
 
-/// `null` where the editor has no way to ask for it, and the function is not
-/// offered. Of a union, what the first of its types that can be asked for takes.
+/// Of a union, what the first of its types that can be asked for takes.
 local function inputOf(t: reflect.Type): Input? =
   if (t is reflect.NullableType) inputOf(t.member)
   else if (t is reflect.UnionType)
@@ -78,21 +80,37 @@ local function ofClass(cls: reflect.Class): Input? =
   else if (cls.name == "TapAction") new { kind = "tap" }
   else null
 
-/// The functions of `m`, which a file has as `from`, that make a card, or
-/// several.
+local function offered(m: reflect.Property|reflect.Method): Boolean = !m.modifiers.contains("local")
+
+/// What makes a card, or several, in `m`, which a file has as `from`: its own,
+/// and that of the modules it gives a name, as `c.climate`.
 function cardsOf(from: String, m: Module): List<Card> =
-  let (file = from)
-    reflect.Module(m).moduleClass.methods.toMap().values.toList()
-      .filter((f) -> !f.modifiers.contains("local") && (isCard(f.returnType) || isCards(f.returnType)))
-      .map((f) -> new Card {
-        from = file
-        name = f.name
-        doc = f.docComment ?? ""
-        several = isCards(f.returnType)
-        takes = f.parameters.toMap().values.toList()
-          .map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
-      })
-      .filter((f) -> f.takes.every((p) -> p.input != null))
+  let (cls = reflect.Module(m).moduleClass)
+    cardsIn(from, "", cls)
+      + cls.properties.values.toList()
+        .filter((p) -> offered(p) && (classOf(p.type)?.isSubclassOf(reflect.Class(Module)) ?? false))
+        .flatMap((p) -> cardsIn(from, p.name + ".", classOf(p.type)!!))
+
+local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<Card> =
+  let (functions = cls.methods.values.toList()
+      .filter((f) -> offered(f) && (isCard(f.returnType) || isCards(f.returnType))))
+    functions.map((f) -> new Card {
+      from = file
+      name = prefix + f.name
+      doc = f.docComment ?? ""
+      several = isCards(f.returnType)
+      takes = f.parameters.values.toList()
+        .map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
+    })
+      + cls.properties.values.toList()
+        .filter((p) -> offered(p) && isCard(p.type) && !functions.any((f) -> f.name == p.name))
+        .map((p) -> new Card {
+          from = file
+          name = prefix + p.name
+          doc = p.docComment ?? ""
+          several = false
+          takes = null
+        })
 
 local function classesOf(cls: reflect.Class): List<String> =
   if (cls.superclass == null) List() else List(cls.name) + classesOf(cls.superclass)

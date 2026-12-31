@@ -9,7 +9,8 @@ import scala.jdk.CollectionConverters.*
 import NewCard.*
 
 /** A card yet to be written, as an author chose it from [[CardCatalogue]]:
-  * `from` is the library's module or a file of the workspace.
+  * `from` is the library's module or a file of the workspace, and `name` is
+  * `climate.thermostat` where that has it in a module of its own.
   */
 final case class NewCard(
     from: String,
@@ -85,7 +86,7 @@ object NewCard {
       else if (card.from == Library) names.library.name + "."
       else names.own(card.from).name + "."
     val call = (if (card.several) "..." else "") + of +
-      PklDump.tick(card.name) +
+      card.name.split('.').map(PklDump.tick).mkString(".") +
       card.takes.map(names.arg).mkString("(", ", ", ")")
     val own =
       if (card.from == Library) List(names.library)

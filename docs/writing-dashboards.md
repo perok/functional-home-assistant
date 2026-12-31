@@ -202,13 +202,14 @@ brings the new one without touching your files.
   a field for each thing the card is given, such as its entity or its name, and
   a change goes into the text at once. What you wrote in another way, as `stue` or
   `"a" + b`, is shown and left to the text, and so are options like
-  `.icon(…)`. *Text* goes back, to the line.
+  `.icon(…)` and what stands in its braces. *Text* goes back, to the line. *Form*
+  is greyed where a card has none, such as one in a loop, and the line below says why.
 - **Add a card without writing it**: pick one in the preview, press *Add…*, choose
   a card and what it shows, and put it *After it* or *Inside it*. A row or a
   column is added empty; it is then the one picked, so add into it with *Inside
   it*. Your own functions are listed too, if they say that they return a card
   or a list of cards: `function sections(f: hass.Floor): List<c.LayoutNode>`.
-  A function that takes what the editor cannot ask for is not listed. The list
+  Last come those you can only write in the text, such as `c.iff` and `c.tabs`. The list
   is there at once; after a change of your home, the library or those functions
   the status bar says *Refreshing cards…* until the new one is.
 - An edit that does not compile changes nothing: every page stays as it was

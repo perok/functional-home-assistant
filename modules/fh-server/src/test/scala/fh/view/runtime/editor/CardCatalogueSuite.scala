@@ -39,6 +39,18 @@ class CardCatalogueSuite extends CatsEffectSuite {
       .get
       .find(_.hcursor.get[String]("name").contains(name))
 
+  /** What it takes that cannot be asked for; `None` where it is no function. */
+  private def unasked(card: Option[Json]): Option[List[String]] =
+    card.get.hcursor
+      .get[Option[List[Json]]]("takes")
+      .toOption
+      .get
+      .map(
+        _.map(_.hcursor)
+          .filter(_.downField("input").focus.forall(_.isNull))
+          .map(_.get[String]("name").toOption.get)
+      )
+
   private def kinds(card: Option[Json]): List[(String, List[String])] =
     card.get.hcursor
       .get[List[Json]]("takes")
@@ -69,8 +81,16 @@ class CardCatalogueSuite extends CatsEffectSuite {
         kinds(card(all, "progress")),
         List("entity" -> List("SensorEntity"))
       )
-      // They take what the editor cannot ask for, or return no card.
-      List("iff", "chooser", "expr", "variable")
+      assertEquals(
+        kinds(card(all, "climate.thermostat")),
+        List("entity" -> List("ClimateEntity"))
+      )
+      assertEquals(unasked(card(all, "iff")), Some(List("p")))
+      assertEquals(unasked(card(all, "chooser")), Some(List("s")))
+      // Amended, not called.
+      assertEquals(unasked(card(all, "tabs")), None)
+      // They return no card.
+      List("expr", "variable", "climate.tint", "tap.toggle", "row.columns")
         .foreach(n => assertEquals(card(all, n), None))
       val light = all.hcursor
         .get[List[Json]]("entities")
@@ -113,7 +133,7 @@ class CardCatalogueSuite extends CatsEffectSuite {
         List("entity" -> List("LightEntity", "SwitchEntity"))
       )
       assertEquals(card(all, "untyped"), None)
-      assertEquals(card(all, "unasked"), None)
+      assertEquals(unasked(card(all, "unasked")), Some(List("f")))
     }
   }
 
