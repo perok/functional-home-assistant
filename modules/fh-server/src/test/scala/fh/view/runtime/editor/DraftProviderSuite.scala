@@ -2,6 +2,7 @@ package fh.view.runtime.editor
 
 import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
+import cats.syntax.all.*
 import fh.view.build.{CardEdits, Minifier}
 import fh.view.fetch.{DraftQuestion, FetchKey, SessionProvider}
 import fh.view.telemetry.Logging
@@ -26,7 +27,7 @@ class DraftProviderSuite extends CatsEffectSuite {
       val ws: Workspace,
       val draft: Draft,
       provider: SessionProvider[DraftQuestion],
-      told: Queue[IO, List[FetchKey]]
+      val told: Queue[IO, List[FetchKey]]
   ) {
     def answer(question: DraftQuestion): IO[Json] =
       provider.answer(question, List(key)).map(_.data)
@@ -126,6 +127,22 @@ class DraftProviderSuite extends CatsEffectSuite {
         _ <- assertIO(why, (id, Some("boom"), Some(8)))
       } yield ()
     }
+  }
+
+  test(
+    "an answer that has not moved is told of to nobody, however soon asked"
+  ) {
+    asking(a =>
+      (1 to 200).toList.traverse_(_ =>
+        DraftProvider
+          .open(Resource.pure(a.draft))(a.told.offer)
+          .use(p =>
+            p.answer(DraftQuestion.Build, List(key)) *>
+              p.answer(DraftQuestion.Card("home.pkl", line, column), List(key))
+              *> IO.sleep(2.millis)
+          )
+      ) *> a.nothingTold
+    )
   }
 
   test("a file is one the workspace names, and never a path to one") {

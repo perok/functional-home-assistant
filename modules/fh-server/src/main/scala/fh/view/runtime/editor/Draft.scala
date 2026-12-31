@@ -65,9 +65,9 @@ private[runtime] final class Draft private (
   def write(unsaved: PklDraft.Sources): IO[Unit] =
     asked.update(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
 
-  /** The number of the text as it is, and of each it becomes. */
-  private[editor] def numbered: Stream[IO, Long] =
-    asked.discrete.map(_.numbered).changes
+  /** The number of the text as it is. */
+  private[editor] def numbered: Signal[IO, Long] =
+    Signal.mapped(asked)(_.numbered).changes
 
   /** What can be done to the card that stands at `item`, in the text as it is
     * ([[CardEdits.of]]).
