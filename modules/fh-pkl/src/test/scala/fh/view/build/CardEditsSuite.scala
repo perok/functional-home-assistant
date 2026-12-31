@@ -6,8 +6,8 @@ import org.pkl.parser.syntax.generic.{Node, NodeType}
 
 import scala.jdk.CollectionConverters.*
 
-/** What `/edit` lets be done to a card, and what is left of the text round it:
-  * `‸` is where the card starts, before and after.
+/** What the editor lets be done to a card, and what is left of the text round
+  * it: `‸` is where the card starts, before and after.
   */
 class CardEditsSuite extends munit.FunSuite {
 

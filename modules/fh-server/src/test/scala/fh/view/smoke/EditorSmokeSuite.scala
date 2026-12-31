@@ -9,6 +9,7 @@ import com.microsoft.playwright.{
   WebSocketRoute
 }
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
+import fh.view.build.AdminSite
 import fh.view.runtime.TestServer
 import fh.view.runtime.http.Server
 import fh.view.testkit.{HouseFixture, LspClient}
@@ -16,7 +17,7 @@ import fh.view.testkit.{HouseFixture, LspClient}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
-/** `/edit` as an author has it: the page's own client, its socket and the
+/** The editor as an author has it: the page's own client, its socket and the
   * language server it runs by default. What that knows of the library is
   * `PklEditorSupportSuite`'s; here, that its answers reach the page.
   */
@@ -60,7 +61,7 @@ class EditorSmokeSuite extends SmokeSuite {
           ws.onFrameSent(f => note("->")(f))
           ws.onFrameReceived(f => note("<-")(f))
         }
-        page.navigate(s"$origin/edit?file=home-entry.pkl")
+        page.navigate(s"$origin/${AdminSite.editor.url}?file=home-entry.pkl")
         assertThat(page.locator(".cm-content")).containsText("light_kitchen")
         try f(page, ts)
         catch {
@@ -83,7 +84,7 @@ class EditorSmokeSuite extends SmokeSuite {
         Entry,
         List(HouseFixture.kitchenLight),
         others = List(
-          "admin" ->
+          "manage" ->
             """amends "@fh-dashboard/entry.pkl"
               |import "@fh-dashboard/components.pkl" as c
               |access = c.access.admin
@@ -91,7 +92,7 @@ class EditorSmokeSuite extends SmokeSuite {
               |""".stripMargin
         ),
         bars =
-          """nav = c.row(new { c.button("Home", c.view.navigate("home")) c.button("Admin", c.view.navigate("admin")) })""",
+          """nav = c.row(new { c.button("Home", c.view.navigate("home")) c.button("Admin", c.view.navigate("manage")) })""",
         languageServer = Some(LspClient.pkls),
         windows = windows
       )
@@ -136,7 +137,7 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(offered(page, "mine")).isVisible()
       page.keyboard().press("Escape")
 
-      page.locator("#fh-preview-slug").selectOption("admin")
+      page.locator("#fh-preview-slug").selectOption("manage")
       assertThat(page.frameLocator("#fh-preview-frame").locator("fh-editor"))
         .containsText("not shown in its own preview")
     }
@@ -147,7 +148,7 @@ class EditorSmokeSuite extends SmokeSuite {
       (page, go, origin) =>
         val preview = page.frameLocator("#fh-preview-frame")
         def draft = page.locator("#fh-preview-frame").getAttribute("src")
-        page.navigate(s"$origin/d/admin?file=home-entry.pkl")
+        page.navigate(s"$origin/d/manage?file=home-entry.pkl")
         assertThat(preview.getByText("Kitchen").first).isVisible()
         val first = draft
         card(page, "c.title(\"unsaved\")")

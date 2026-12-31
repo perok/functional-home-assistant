@@ -74,7 +74,7 @@ schema:
   # It costs a few percent and needs a restart to take effect, which is why
   # it is an option and not something the running server can switch on.
   memory_tracking: bool?
-  # What /edit asks about Pkl. pkls unless this says otherwise; pkl-lsp is
+  # What the editor asks about Pkl. pkls unless this says otherwise; pkl-lsp is
   # Apple's, slower to start and ten times the memory, to go back to if pkls
   # gets something wrong.
   language_server: list(pkls|pkl-lsp)?

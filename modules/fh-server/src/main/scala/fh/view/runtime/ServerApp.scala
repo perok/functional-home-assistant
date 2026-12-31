@@ -22,6 +22,7 @@ import fh.view.FHError
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.build.{
   AddonBootstrap,
+  AdminSite,
   BundledLib,
   CardPlaces,
   DashboardBuild,
@@ -524,9 +525,15 @@ object ServerApp extends IOApp {
       adminSite <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
-      adminPages <- server.beside("admin", adminSite, Some(pageDrafts))
+      adminServer <- server.beside("admin", adminSite, Some(pageDrafts))
       loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
-      admin = new AdminPages(gate, loaded, adminPages.routes)
+      admin = new AdminPages(
+        AdminSite.pages,
+        loaded,
+        adminServer.routes,
+        adminSite.file(_).map(_.isDefined),
+        adminServer.has
+      )
 
       watcher <- edges.sourceWatcher
       _ <- watchSources(watcher, reload, importsRef).compile.drain.background
@@ -587,7 +594,7 @@ object ServerApp extends IOApp {
                 {
                   val own = server.routes <+> editor
                     .routes(wsb) <+> drafts.routes
-                  authRoutes.routes <+> own <+> admin.routes(own)
+                  authRoutes.routes <+> admin.routes(own)
                 }
               ).orNotFound
             )
@@ -1152,10 +1159,10 @@ object ServerApp extends IOApp {
     servers
       .findM(s => IO.blocking(os.exists(s.path)))
       .flatTap {
-        case Some(s) => log.info(s"/edit's language server is ${s.name}")
+        case Some(s) => log.info(s"the editor's language server is ${s.name}")
         case None    =>
           log.warn(
-            "no language server at PKLS_BIN or PKL_LSP_JAR: /edit has no completion"
+            "no language server at PKLS_BIN or PKL_LSP_JAR: the editor has no completion"
           )
       }
 }

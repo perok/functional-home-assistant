@@ -11,7 +11,7 @@
 # load.
 #
 # The JDK floor is 23: pkl-lsp is class file 67 and its subprocess runs on this
-# same runtime, so anything lower gives an /edit set to it no completion, via an
+# same runtime, so anything lower gives an editor set to it no completion, via an
 # UnsupportedClassVersionError nothing surfaces to the user.
 # https://hub.docker.com/_/eclipse-temurin#creating-a-jre-using-jlink
 FROM eclipse-temurin:25-jdk AS jre-build
@@ -66,7 +66,7 @@ COPY --from=jre-build /javaruntime $JAVA_HOME
 # The sbt-assembly fat jar (sbt fh-server/assembly).
 COPY target/addon/fh-dashboard.jar /opt/fh-dashboard.jar
 
-# /edit's language server, a static binary. `--chmod`, because the CI artifact
+# The editor's language server, a static binary. `--chmod`, because the CI artifact
 # it arrives in keeps no permissions.
 ARG TARGETARCH
 COPY --chmod=755 target/addon/pkls-${TARGETARCH} /opt/pkls

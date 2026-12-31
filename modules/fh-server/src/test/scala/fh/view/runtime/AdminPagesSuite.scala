@@ -1,135 +1,102 @@
 package fh.view.runtime
 
-import cats.effect.{IO, Resource}
+import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.build.{AdminSite, Site}
 import fh.view.model.{Access, PagePath}
-import fh.view.testkit.TestAuth
 import munit.CatsEffectSuite
 import org.http4s.*
 import org.http4s.implicits.*
-import org.typelevel.ci.CIString
 
-/** Who answers what under `/admin`, over routes that only say what they were
-  * asked for. That it is there beside a broken site is `ServerAppSuite`'s, and
-  * the editor on it `EditorSmokeSuite`'s.
+/** Which site a request is for, over two that only say what they were asked.
+  * That it is there beside a broken site is `ServerAppSuite`'s, and the editor
+  * on it `EditorSmokeSuite`'s.
   */
 class AdminPagesSuite extends CatsEffectSuite {
 
-  private val Ingress = CIString("X-Ingress-Path")
-
-  private final class Asked(all: HttpApp[IO], auth: TestAuth) {
-    def apply(
-        path: String,
-        as: Option[String] = Some(auth.defaultSession)
-    ): IO[Response[IO]] = {
-      val req = Request[IO](Method.GET, Uri.unsafeFromString(path))
-        .putHeaders(Header.Raw(Ingress, "/in"))
-      all.run(as.fold(req)(req.addCookie(AuthSessions.CookieName, _)))
+  private def saying(who: String): HttpRoutes[IO] =
+    HttpRoutes.of[IO] { req =>
+      req.bodyText.compile.string
+        .map(body => Response[IO]().withEntity(s"$who: ${req.uri} $body".trim))
     }
 
-    def said(path: String): IO[String] = apply(path).flatMap(_.as[String])
-
-    def guest: IO[String] = auth.sessionFor(TestAuth.guest)
+  private def asking(loaded: IO[Unit] = IO.unit): Request[IO] => IO[String] = {
+    val app = AdminPages(
+      List(PagePath(List("ours")), PagePath(List("ours", "edit"))),
+      loaded,
+      saying("ours"),
+      name => IO.pure(name == "ours.css"),
+      conn => IO.pure(conn == "our-page")
+    ).routes(saying("own")).orNotFound
+    app.run(_).flatMap(_.as[String])
   }
 
-  private def saying(who: String): HttpRoutes[IO] = HttpRoutes.of[IO] { req =>
-    val base = req.headers.get(Ingress).fold("")(_.head.value)
-    IO.pure(Response[IO]().withEntity(s"$who: ${req.uri} under $base"))
+  private def get(path: String) =
+    Request[IO](Method.GET, Uri.unsafeFromString(path))
+
+  private def post(path: String, body: String) =
+    Request[IO](Method.POST, Uri.unsafeFromString(path)).withEntity(body)
+
+  test("a page, its stream and its files are the site's that has them") {
+    val ask = asking()
+    List(
+      "/d/ours" -> "ours",
+      "/d/ours/edit?file=a.pkl" -> "ours",
+      "/sse/dashboard/ours/edit/patch" -> "ours",
+      "/assets/ours.css" -> "ours",
+      "/" -> "own",
+      "/d/home" -> "own",
+      "/d/home/ours" -> "own",
+      "/sse/dashboard/home/patch" -> "own",
+      "/assets/other.css" -> "own",
+      "/edit/files" -> "own",
+      // An island's own, whatever its name: only a path has keys.
+      "/sse/dashboard/ours/recover" -> "own"
+    ).traverse_((path, whose) =>
+      assertIO(ask(get(path)), s"$whose: $path", clue = path)
+    )
   }
 
-  private val asked: Resource[IO, Asked] = Resource.eval(
+  test("what a page posts is for the site it is of, and is read there too") {
+    val ask = asking()
+    def says(conn: String) = s"""{"conn":"$conn"}"""
+    List(
+      ("/sse/navigate", says("our-page"), "ours"),
+      ("/sse/call/x/y", says("our-page"), "ours"),
+      ("/sse/navigate", says("another"), "own"),
+      ("/sse/call/x/y", "", "own"),
+      // Not a page's: `fh push` and the editor's.
+      ("/system/push/x", says("our-page"), "own")
+    ).traverse_((path, body, whose) =>
+      assertIO(
+        ask(post(path, body)),
+        s"$whose: $path $body".trim,
+        clue = (path, body)
+      )
+    )
+  }
+
+  test("the site is loaded by the first of its pages, or their streams") {
     for {
-      sessions <- AuthSessions.create(SessionStore.ephemeral)
-      auth <- TestAuth.admitted(sessions)
-      gate = AuthGate(
-        sessions,
-        _ => IO.raiseError(new Exception("no HA here")),
-        _ => IO.pure(Access.Public)
-      )
-      admin = AdminPages(gate, IO.unit, saying("pages"))
-    } yield Asked(admin.routes(saying("own")).orNotFound, auth)
-  )
-
-  test("a page and what it loads are the site's, under its own base") {
-    asked.use(ask =>
-      for {
-        _ <- assertIO(
-          ask.said("/admin/d/edit?file=a.pkl"),
-          "pages: /d/edit?file=a.pkl under /in/admin"
-        )
-        _ <- assertIO(
-          ask.said("/admin/sse/dashboard/edit/patch"),
-          "pages: /sse/dashboard/edit/patch under /in/admin"
-        )
-      } yield ()
-    )
-  }
-
-  test("what the editor asks is asked of the server itself") {
-    asked.use(ask =>
-      for {
-        _ <- assertIO(
-          ask.said("/admin/edit/files"),
-          "own: /edit/files under /in/admin"
-        )
-        _ <- assertIO(
-          ask.said("/admin/lsp/pkl"),
-          "own: /lsp/pkl under /in/admin"
-        )
-        _ <- assertIO(
-          ask.said("/admin/system/dump/refresh"),
-          "own: /system/dump/refresh under /in/admin"
-        )
-      } yield ()
-    )
-  }
-
-  test("it is an admin's, and a page sends who is not logged in to do so") {
-    asked.use(ask =>
-      for {
-        guest <- ask.guest
-        page <- ask("/admin/d/edit", None)
-        _ = assertEquals(page.status, Status.SeeOther)
-        _ <- assertIO(
-          ask("/admin/d/edit", Some(guest)).map(_.status),
-          Status.Forbidden
-        )
-        _ <- assertIO(
-          ask("/admin/sse/navigate", None).map(_.status),
-          Status.Unauthorized
-        )
-      } yield ()
-    )
-  }
-
-  test("the short addresses go to the editor, with the file they name") {
-    asked.use(ask =>
-      List("/edit", "/admin/edit", "/admin").traverse_(short =>
-        ask(s"$short?file=a.pkl").map { r =>
-          assertEquals(r.status, Status.SeeOther, clue = short)
-          assertEquals(
-            r.headers.get[headers.Location].map(_.uri.renderString),
-            Some("/in/admin/d/edit?file=a.pkl"),
-            clue = short
-          )
-        }
-      )
-    )
+      loads <- Ref[IO].of(0)
+      ask = asking(loads.update(_ + 1))
+      _ <- List("/d/home", "/assets/ours.css").traverse_(p => ask(get(p)))
+      _ <- assertIO(loads.get, 0)
+      _ <- ask(get("/d/ours/edit"))
+      _ <- ask(get("/sse/dashboard/ours/edit/patch"))
+      _ <- assertIO(loads.get, 2)
+    } yield ()
   }
 
   test("the site in the jar compiles, for admins, and opens on the editor") {
-    AdminSite.json.flatMap(Site.decode(_)).map { site =>
+    AdminSite.json.flatMap(Site.decode(_, beside = Nil)).map { site =>
       assertEquals(
         site.islands.collect { case (name, Left(why)) => name -> why },
         Nil
       )
       assertEquals(site.defaults.access, Access.Admin)
-      assertEquals(
-        site.paths.at(PagePath.default).map(_.path),
-        Some(PagePath(List("edit")))
-      )
+      assertEquals(AdminSite.editor.url, "d/admin/edit")
+      assert(AdminSite.pages.contains(AdminSite.editor))
     }
   }
 }

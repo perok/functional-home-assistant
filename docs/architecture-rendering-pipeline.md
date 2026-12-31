@@ -803,7 +803,8 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
 `SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft`, `PklLspProject`).
 `modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, the editor in
-`runtime/editor/` (`EditorRoutes`, `DraftRoutes`, `Draft`, `LspBridge`, `LanguageServer`), its site beside the workspace's (`runtime/AdminPages`, `Server.beside`; ADR 0037),
+`runtime/editor/` (`EditorRoutes`, `DraftRoutes`, `Draft`, `LspBridge`, `LanguageServer`), the add-on's own site beside the workspace's
+(`build/AdminSite`; `runtime/AdminPages`, which site a request is for; `Server.beside`; ADR 0037),
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and the suites of that wiring
 (`TestServer`); those of the dashboard's own server are beside it, on `TestDashboard`.
 

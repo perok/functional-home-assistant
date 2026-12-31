@@ -312,6 +312,40 @@ lazy val `fh-dashboard-view` = project
           .toVirtualFile(jar.toPath): xsbti.HashedVirtualFileRef
       )
     },
+    // The add-on's own site, evaluated here and not on a Pi (`AdminSite`).
+    Compile / resourceGenerators += Def.task {
+      val dashboards =
+        (Compile / resourceDirectory).value / "dashboards"
+      val source = dashboards / "admin_site.pkl"
+      val out = (Compile / resourceManaged).value / "admin_site.json"
+      val stamp = target.value / "admin-site.stamp"
+      val build = (ThisBuild / baseDirectory).value / "build.sbt"
+      val conv = fileConverter.value
+      val cp = (`fh-pkl` / Compile / fullClasspath).value
+        .map(e => conv.toPath(e.data).toString)
+      val log = streams.value.log
+      Def.uncached {
+        NpmPlugin.stamped(
+          stamp,
+          (dashboards / "lib").allPaths.get() ++ Seq(source, build),
+          force = !out.exists
+        ) {
+          log.info(s"evaluating $source")
+          val code = Fork.java(
+            ForkOptions().withOutputStrategy(OutputStrategy.LoggedOutput(log)),
+            Seq(
+              "-cp",
+              cp.mkString(java.io.File.pathSeparator),
+              "fh.view.build.PklText",
+              source.getPath,
+              out.getPath
+            )
+          )
+          if (code != 0) sys.error(s"$source did not evaluate")
+        }
+        Seq(out)
+      }
+    }.taskValue,
     // The browser suites are tagged "Slow", as in `fh-server`.
     Test / testQuick / testOptions +=
       Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
@@ -348,40 +382,6 @@ lazy val `fh-server` = project
   .settings(
     commonSettings,
     run / fork := true,
-    // The site at `/admin`, evaluated here and not on a Pi (`AdminSite`).
-    Compile / resourceGenerators += Def.task {
-      val dashboards =
-        (`fh-dashboard-view` / Compile / resourceDirectory).value / "dashboards"
-      val source = dashboards / "admin_site.pkl"
-      val out = (Compile / resourceManaged).value / "admin_site.json"
-      val stamp = target.value / "admin-site.stamp"
-      val build = (ThisBuild / baseDirectory).value / "build.sbt"
-      val conv = fileConverter.value
-      val cp = (`fh-dashboard-view` / Compile / fullClasspath).value
-        .map(e => conv.toPath(e.data).toString)
-      val log = streams.value.log
-      Def.uncached {
-        NpmPlugin.stamped(
-          stamp,
-          (dashboards / "lib").allPaths.get() ++ Seq(source, build),
-          force = !out.exists
-        ) {
-          log.info(s"evaluating $source")
-          val code = Fork.java(
-            ForkOptions().withOutputStrategy(OutputStrategy.LoggedOutput(log)),
-            Seq(
-              "-cp",
-              cp.mkString(java.io.File.pathSeparator),
-              "fh.view.build.AdminSite",
-              source.getPath,
-              out.getPath
-            )
-          )
-          if (code != 0) sys.error(s"$source did not evaluate")
-        }
-        Seq(out)
-      }
-    }.taskValue,
     // Where the suites find the language servers: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
@@ -475,7 +475,7 @@ lazy val `fh-server` = project
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,
-      // The language server /edit can go back to, in the other hidden configuration:
+      // The language server the editor can go back to, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
       // Logging, and the ONE slf4j binding in the build. log4cats and an

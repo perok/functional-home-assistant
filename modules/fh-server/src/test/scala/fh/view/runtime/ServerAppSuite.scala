@@ -10,7 +10,7 @@ import fh.view.runtime.http.Server
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}
-import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace, Scene}
+import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace, Scene, TestAuth}
 import org.http4s.*
 
 import scala.concurrent.duration.*
@@ -74,7 +74,7 @@ class ServerAppSuite extends DumpOnTimeout {
         broken <- get(app, s"/d/${SitePaths.DefaultKey}")
         unknown <- get(app, "/d/unknown")
         base <- get(app, "/system/pkl/base.pkl")
-        edit <- get(app, "/admin/d/edit")
+        edit <- get(app, "/d/admin/edit")
       } yield {
         assertEquals(root._1, Status.Ok)
         assert(root._2.contains("failed to build"), clue = root._2)
@@ -98,6 +98,20 @@ class ServerAppSuite extends DumpOnTimeout {
         )
         assert(!edit._2.contains("https://"), clue = edit._2)
       }
+    }
+  }
+
+  test("the add-on's own pages are an admin's, and send a stranger to log in") {
+    served("this is not valid pkl").use { case (ts, _) =>
+      def status(as: Option[String]) = ts
+        .run(Request[IO](Method.GET, uri"/d/admin/edit"), as = as)
+        .map(_.status)
+      for {
+        guest <- ts.auth.sessionFor(TestAuth.guest)
+        _ <- assertIO(status(None), Status.SeeOther)
+        _ <- assertIO(status(Some(guest)), Status.Forbidden)
+        _ <- assertIO(status(Some(ts.auth.defaultSession)), Status.Ok)
+      } yield ()
     }
   }
 
@@ -193,6 +207,11 @@ class ServerAppSuite extends DumpOnTimeout {
   private def staged(
       entrypoint: String
   ): Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =
+    served(entrypoint).map((ts, prepared) => (prepared, ts.gatedApp))
+
+  private def served(
+      entrypoint: String
+  ): Resource[IO, (TestServer, ServerApp.Prepared)] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-all-failed")).toResource
       _ <- IO.blocking {
@@ -200,7 +219,7 @@ class ServerAppSuite extends DumpOnTimeout {
         os.write.over(tmp / Site.EntryFile, entrypoint)
       }.toResource
       booted <- TestServer.ofWorkspace(tmp)
-    } yield (booted._2, booted._1.gatedApp)
+    } yield booted
 
   private def get(app: HttpApp[IO], path: String): IO[(Status, String)] =
     app
@@ -216,7 +235,9 @@ class ServerAppSuite extends DumpOnTimeout {
   private def htmlEscape(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-  test("/edit's language server is pkls, unless the setting names the other") {
+  test(
+    "the editor's language server is pkls, unless the setting names the other"
+  ) {
     def first(preferred: Option[String], pkls: Option[String] = Some("/pkls")) =
       ServerApp
         .languageServers(pkls, Some("/pkl-lsp.jar"), preferred)

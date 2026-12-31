@@ -225,7 +225,7 @@ object TestServer {
       settings: String = "",
       // The frame's `header` and `nav`.
       bars: String = "",
-      // `/edit`'s language server ([[LspClient.pkls]]), a process per page.
+      // The editor's language server ([[LspClient.pkls]]), a process per page.
       languageServer: Option[LanguageServer] = None,
       windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, (TestServer, Uri)] =

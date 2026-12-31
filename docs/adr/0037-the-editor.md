@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Scope:** `/edit`: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
+- **Scope:** the editor: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
   `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft` and `PklLspProject`
 - **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
   that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
@@ -16,7 +16,7 @@ text. They should see what they write before it is anyone else's, and do some of
 
 ### Who knows what
 
-`/edit` does more to the text than take what is typed. Each thing it can do is held to this:
+The editor does more to the text than take what is typed. Each thing it can do is held to this:
 
 1. **The text is the only source.** What is done to a card is one change of the text in the editor, so
    undo, the unsaved mark and the draft work as for typing. Nothing about a card is kept elsewhere.
@@ -53,24 +53,27 @@ text. They should see what they write before it is anyone else's, and do some of
 
 ### The add-on's own page for it
 
-`/admin` is a site beside the workspace's (`AdminPages`, `dashboards/admin_site.pkl`), whose one page is the
-editor; `/admin/edit` and `/edit` go to it. It is there whatever `site.pkl` says, so a broken site is
-mended on it.
+`/d/admin/edit` is a page of a site the add-on brings (`AdminSite`, `dashboards/admin_site.pkl`), whose one
+page is the editor. It is there whatever `site.pkl` says, so a broken site is mended on it.
 
+- **It is under the site's own addresses**, and `admin` is a key no workspace's site can use: it is
+  refused at the build, or the page that mends a site would be the one a site could hide. A dashboard links
+  to it as to any page, and the build knows which there are (`SitePaths.beside`). Going there is a page
+  load, since it wears another theme.
 - **It is evaluated when the add-on is built**, to JSON in the jar. It reads nothing of a home or a
   workspace, so there is nothing to evaluate it anew for, and Pkl is seconds on a Pi.
-- **It is a second `LiveSite` and `Server` over the same home**, for admins alone, mounted under `/admin/` as a
-  draft is under its address (`Server.beside`). What the editor on it asks is passed to the server itself.
-  It is compiled at the first request, since most starts of the add-on see none.
-- **Its pages are under `d/` like any site's**, so the browser shows `/admin/d/edit`. An address without
-  it would be an exception through the page's script and the wire, for looks alone.
+- **It is a second `LiveSite` and `Server` over the same home** (`Server.beside`), for admins alone, so nothing
+  of the workspace's, its bars, theme or a script that throws, is on it. As the two share their addresses,
+  `AdminPages` tells by the request which one it is for: by the path, by the file, or by the page that posts it.
+  As one `LiveSite`, every list of islands, reload and setting would have to leave it out.
+- **It is compiled at the first request**, since most starts of the add-on see none.
 - **It has no bar and loads nothing from another host**, theme and icon font included.
 - **It is not there before the add-on has reached Home Assistant once**: no port is open until then. When
   Home Assistant goes away later, it stays.
 
 ### A draft: unsaved text, for its author alone
 
-`/edit`'s preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
+The editor's preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
 own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
 `/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone some
 minutes after the page is closed or shows no editor. The alternative was a third kind of entry in the
@@ -142,7 +145,7 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
   that returns several is written with `...`.
 - **The list is kept, and shown while a new one is made** (`CardCatalogue.Kept`). It is made anew when
   what it depends on has changed: the library, the dump, or a file of the author's that amends nothing.
-  Those are compared, with no evaluation, when `/edit` opens, when *Add…* does and after the dump is
+  Those are compared, with no evaluation, when the editor opens, when *Add…* does and after the dump is
   refreshed, so an edit of a page never makes one. The status bar says while one is made. What is picked
   from the old one meanwhile may be gone; the text then does not compile, and says where. A list with
   unsaved functions is its own draft's, and not written to disk.
@@ -171,7 +174,7 @@ makes it, the same as *Add…* has, and for each option it is given; each change
   was chosen, and brings the text to the card's line. Under the preview is a bar for what is done there:
   where a card is to go, and on a narrow page, where the text is another pane, what was picked.
 
-### `/edit` runs a language server beside itself
+### The editor runs a language server beside itself
 
 The editor's completion comes from a language server run as a **subprocess** of the server against
 the on-disk workspace, one per page. There are two, and `docs/pkl-editor-support.md` records what
@@ -184,7 +187,7 @@ they answer:
   `language_server` option goes back to it. It is a jar and never embedded: it would exit the server
   when an editor tab closes (`exit` calls `exitProcess`), and it clashes with other dependencies.
 
-The build stages both, and with neither `/edit` still serves, with no completion. The image has no
+The build stages both, and with neither the editor still serves, with no completion. The image has no
 `pkl` CLI, which both ask about the project, so the build writes down what it would say, and pkls is
 told to ask at the start of every session. It gets none of the server's environment, where Home
 Assistant's token is.

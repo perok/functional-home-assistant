@@ -884,7 +884,7 @@ it happens beside an evaluation of several seconds. The per-frame paths are a se
 
 2026-12-30. **Not worth doing.**
 
-**Question.** `/edit` colours the CEL in a Pkl string. Would a CEL language server complete in it too?
+**Question.** The editor colours the CEL in a Pkl string. Would a CEL language server complete in it too?
 
 **How.** Read the packages and their repositories; nothing was built. The one that runs in a browser is
 `codemirror-cel` 0.1.1, a fork of `celsp` (Rust) as WASM in a worker.

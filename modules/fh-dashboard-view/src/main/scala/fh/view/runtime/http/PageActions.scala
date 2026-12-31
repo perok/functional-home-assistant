@@ -310,7 +310,7 @@ private[runtime] final class PageActions(
           )
         )
     req.bodyText.compile.string
-      .map(io.circe.parser.parse(_).toOption.flatMap(connOf))
+      .map(PageWire.connIn)
       .flatMap {
         case None       => lost(asked)("missing conn")
         case Some(conn) =>
@@ -452,9 +452,6 @@ private[runtime] final class PageActions(
       .handleErrorWith(e =>
         logger.error(e)("a page could not be told of its moved answers")
       )
-
-  private def connOf(body: Json): Option[String] =
-    body.hcursor.get[String](PageWire.ConnSignal).toOption
 
   /** The press is answered within [[Server.SessionWindows]]' `answer`; a call
     * still running then goes on, and its failure is told to the page

@@ -5,7 +5,7 @@
 - **Scope:** the build phase, the workspace bootstrap, the `fh` script
 - **See also:** ADR [0006](0006-pkl-authoring-track.md) (Pkl as the authoring language), ADR
   [0013](0013-dump-codegen-and-typing.md) (what the dump contains and how it is typed), ADR [0037](0037-the-editor.md)
-  (`/edit`).
+  (the editor).
 
 ## Context
 
@@ -26,7 +26,7 @@ invariant the whole design hangs on:
 
 | | evaluates on | `@fh-dashboard` from | `@fh-home` from |
 |---|---|---|---|
-| **End user, `/edit`** | the HA server | the bundled lib | the server's own dump, at startup |
+| **End user, the editor** | the HA server | the bundled lib | the server's own dump, at startup |
 | **End user, local editor** | their laptop | the instance (`/system/pkl/packages/`) | `fh pull` re-pins from the instance |
 | **Repo developer** | laptop, local server | the repo's `lib/`, seeded on start | the server's dump, from a dev HA |
 | **Component developer** | their laptop | the lib package + their own cards | `fh pull` |

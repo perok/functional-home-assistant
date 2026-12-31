@@ -1,4 +1,4 @@
-/// What `/edit` can add: the functions that return a card, by reflection, and
+/// What the editor can add: the functions that return a card, by reflection, and
 /// what of the home their arguments can be (ADR 0037). `CardCatalogue`
 /// evaluates it beside the workspace's own modules, so `@` is the workspace's.
 module fhCatalogue

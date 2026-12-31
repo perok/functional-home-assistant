@@ -84,8 +84,8 @@ class UseCaseSuite extends DumpOnTimeout {
        |}
        |""".stripMargin
 
-  test("end user on /edit: the seeded workspace builds server-side") {
-    // pkl-lsp behind /edit resolves the same manifests and cache, through the
+  test("end user on the editor: the seeded workspace builds server-side") {
+    // pkl-lsp behind the editor resolves the same manifests and cache, through the
     // state the build writes for it (`PklEditorSupportSuite`).
     val root = os.temp.dir()
     val ws = root / "fh-dashboards"
@@ -102,7 +102,7 @@ class UseCaseSuite extends DumpOnTimeout {
     assert(result.isRight, clue = result)
   }
 
-  test("end user on /edit: a saved file says whether the site reads it") {
+  test("end user on the editor: a saved file says whether the site reads it") {
     // A workspace whose analysis really runs, unlike EditorSuite's stub.
     // `mine.pkl` is named by nothing, and the answer flips once the entrypoint
     // imports it, without a reload: it comes from the sources, not the live

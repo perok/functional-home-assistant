@@ -28,7 +28,8 @@ card = (c.frame) {
 }
 ```
 
-A file is an island only because a key points at it; the key is its part of the URL (ADR 0002). Two
+A file is an island only because a key points at it; the key is its part of the URL (ADR 0002). One key
+the site cannot use, `admin`: the add-on's own pages are under it (ADR 0037). Two
 authoring forms, one type: amend a key into existence, or assign an imported module (the CALL form,
 `import("x.pkl")`). The file is named `site.pkl` because it is the site — naming it after one of the
 things it contains would also have collided with existing workspaces' files.

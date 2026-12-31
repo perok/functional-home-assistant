@@ -4,7 +4,7 @@ import cats.effect.IO
 import fh.view.model.{ClientModule, PagePath}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
-import fh.view.build.Site
+import fh.view.build.{AdminSite, Site}
 import io.circe.Json
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -216,7 +216,7 @@ private[runtime] object PageShell {
          |    <h1>Island $title failed to build</h1>
          |    <pre>${PageShell.escapeHtml(message)}</pre>
          |    <p>Fix the source in the editor — the dashboard reloads automatically.</p>
-         |    <p><a href="admin/edit?file=${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
+         |    <p><a href="${AdminSite.editor.url}?file=${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
          |  </div>
          |</body>
          |</html>""".stripMargin
@@ -230,7 +230,7 @@ private[runtime] object PageShell {
   def pageInto(
       out: Sink,
       path: PagePath,
-      // Its last island, which names the page and is what `/edit` opens.
+      // Its last island, which names the page and is what the editor opens.
       slug: String,
       bodyInto: Sink => Unit,
       // [[PageShell.moduleTags]].

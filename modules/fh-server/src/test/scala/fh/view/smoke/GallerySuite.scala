@@ -167,13 +167,13 @@ class GallerySuite extends SmokeSuite {
       entry("access = c.access.public\ncard = c.title(\"Home\")"),
       Nil,
       others = List(
-        "admin" -> entry("access = c.access.admin\ncard = c.admin.editor")
+        "manage" -> entry("access = c.access.admin\ncard = c.admin.editor")
       ),
       bars = """nav = c.button("Home", c.view.navigate("home"))"""
     )
     withPageOn(served, Some(1200 -> 700)) { (page, ts) =>
       IO.blocking {
-        page.navigate(s"${signedIn(page, ts)}/d/admin")
+        page.navigate(s"${signedIn(page, ts)}/d/manage")
         assertThat(
           page
             .frameLocator("#fh-preview-frame")

@@ -2,31 +2,35 @@ package fh.view.build
 
 import cats.effect.IO
 import cats.syntax.all.*
+import fh.view.model.{PagePath, SitePaths}
 import io.circe.Json
-import org.pkl.core.{Evaluator, ModuleSource}
 
 /** The site the add-on brings, `dashboards/admin_site.pkl`, as its wire JSON:
-  * evaluated by the build (`adminSite` in `build.sbt`), since it reads no home
-  * and an evaluation is seconds on a Pi.
+  * evaluated by the build (`build.sbt`), since it reads no home and an
+  * evaluation is seconds on a Pi. It stands beside the workspace's, under a key
+  * that one cannot use.
   */
 object AdminSite {
 
-  /** `<admin_site.pkl> <out>`: the build's. */
-  def main(args: Array[String]): Unit = {
-    val evaluator = Evaluator.preconfigured()
-    try
-      os.write.over(
-        os.Path(args(1)),
-        evaluator.evaluateOutputText(
-          ModuleSource.path(os.Path(args(0)).toNIO)
-        ),
-        createFolders = true
-      )
-    finally evaluator.close()
-  }
+  def json: IO[Json] = IO.blocking(read).flatMap(_.liftTo[IO])
 
-  def json: IO[Json] =
-    IO.blocking(
+  private def read: Either[Throwable, Json] =
+    io.circe.parser.parse(
       os.read(os.resource(using getClass.getClassLoader.nn) / "admin_site.json")
-    ).flatMap(io.circe.parser.parse(_).liftTo[IO])
+    )
+
+  private lazy val paths: SitePaths =
+    read
+      .flatMap(
+        Site.pathsIn(_, beside = Nil).leftMap(IllegalStateException(_))
+      )
+      .fold(throw _, identity)
+
+  /** Every address in it. */
+  lazy val pages: List[PagePath] =
+    paths.all.map(_._1).filter(_ != PagePath.default)
+
+  /** The editor's, which is what it opens on. */
+  lazy val editor: PagePath =
+    paths.at(PagePath.default).fold(PagePath.default)(_.path)
 }

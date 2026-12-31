@@ -8,7 +8,7 @@ import scala.util.Try
 
 import NewCard.Arg
 
-/** The call that makes a card, as `/edit`'s form shows it: `from` and `name`
+/** The call that makes a card, as the editor's form shows it: `from` and `name`
   * are [[CardCatalogue]]'s. `options`: what is called on it, as `.icon(…)`, and
   * set in its braces, in the order they are written.
   */
