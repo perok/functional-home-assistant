@@ -588,12 +588,14 @@ class EditorSmokeSuite extends SmokeSuite {
 
       held("**/edit/card/set") {
         title.fill("first")
-        columns.fill("4")
+        columns.fill("1")
       }
       assertThat(text).containsText("c.button(\"first\"")
-      assertThat(columns).hasValue("4")
+      // Drawn anew, it would have lost the focus, and the rest of what is typed.
+      page.keyboard().`type`("2")
+      assertThat(columns).hasValue("12")
       page.keyboard().press("Tab")
-      assertThat(text).containsText(".columns(4)")
+      assertThat(text).containsText(".columns(12)")
 
       // Its fields are drawn anew by another option, so until then none is typed in.
       held("**/edit/card/option") {
