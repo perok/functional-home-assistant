@@ -451,7 +451,10 @@ class EditorSmokeSuite extends SmokeSuite {
       page.locator("#fh-pick").click()
       tap("one")
       assertThat(form).isHidden()
+      // The text is at what was picked, and the form takes its place.
+      assertThat(page.locator(".cm-activeLine")).containsText("\"one\"")
       page.locator("#fh-card-form").click()
+      assertThat(text).isHidden()
       assertThat(fields).hasValue("one")
       assertThat(form.locator("code")).hasText(".columns(6)")
 
@@ -481,17 +484,26 @@ class EditorSmokeSuite extends SmokeSuite {
       val why = page.locator("#fh-card-why")
       tap("four")
       assertThat(why).containsText("a loop")
-      assertThat(asForm).isDisabled()
+      assertThat(asForm).hasAttribute("aria-pressed", "true")
       assertThat(form).isHidden()
       tap("five")
       assertThat(why).containsText("no form")
-      assertThat(asForm).isDisabled()
+      assertThat(form).isHidden()
       tap("second")
       assertThat(why).isEmpty()
       assertThat(fields).hasValue("second")
 
       page.locator("#fh-card-line").click()
       assertThat(form).isHidden()
+      assertThat(text).isVisible()
+      assertThat(page.locator(".cm-activeLine")).containsText("second")
+
+      // With none picked, what to do; and a file is opened as its text.
+      page.locator("#fh-card-form").click()
+      page.locator("#fh-pick").click()
+      assertThat(page.locator("#fh-form-none")).isVisible()
+      page.locator("#fh-file-list li[data-name='site.pkl']").click()
+      assertThat(text).isVisible()
     }
   }
 
@@ -743,7 +755,7 @@ class EditorSmokeSuite extends SmokeSuite {
     editing() { page =>
       val panes = Map(
         "Files" -> "#fh-files",
-        "Text" -> "#fh-main",
+        "Editor" -> "#fh-main",
         "Preview" -> "#fh-preview"
       )
       def tab(name: String): Locator =
@@ -759,7 +771,7 @@ class EditorSmokeSuite extends SmokeSuite {
       panes.keys.foreach(name => assertThat(tab(name)).isHidden())
 
       page.setViewportSize(390, 700)
-      shown("Text")
+      shown("Editor")
       val save = page.locator("#fh-save")
       assertThat(save).isDisabled()
       write(page, "// mine")
@@ -774,14 +786,54 @@ class EditorSmokeSuite extends SmokeSuite {
       val preview = page.frameLocator("#fh-preview-frame")
       preview.getByText("Kitchen").first.hover()
       preview.getByText("go to line").click()
-      shown("Text")
+      shown("Editor")
       assertThat(page.locator(".cm-activeLine")).containsText("entityCard")
 
       tab("Files").click()
       shown("Files")
       page.locator("#fh-file-list li[data-name='site.pkl']").click()
-      shown("Text")
+      shown("Editor")
       assertThat(page.locator(".cm-content")).containsText("Over it")
+    }
+  }
+
+  test("a narrow page tells what was picked under the preview") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val main = page.locator("#fh-main")
+      val peek = page.locator("#fh-peek")
+      def tap(text: String): Unit =
+        preview
+          .getByText(text)
+          .first
+          .click(new Locator.ClickOptions().setForce(true))
+      card(
+        page,
+        "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n  c.title(\"three\")\n})"
+      )
+      page.locator("#fh-pick").click()
+      tap("one")
+      assertThat(page.locator("#fh-card-text")).containsText("one")
+      assertThat(peek).isHidden()
+
+      page.setViewportSize(390, 700)
+      page.locator("[data-pane=preview]").click()
+      tap("two")
+      assertThat(peek).containsText("c.title(\"two\")")
+      page.locator("#fh-peek-edit").click()
+      assertThat(main).isVisible()
+      page.locator("#fh-card-form").click()
+      assertThat(page.locator("#fh-set input")).hasValue("two")
+
+      // Where it is to go is in the preview.
+      page.locator("#fh-card-move").click()
+      assertThat(main).isHidden()
+      tap("three")
+      assertThat(peek).containsText("Put c.title(\"two\") here?")
+      page.locator("#fh-card-after").click()
+      assertThat(page.locator(".cm-content"))
+        .containsText("c.title(\"three\")  c.title(\"two\")")
+      assertThat(peek).containsText("c.title(\"two\")")
     }
   }
 

@@ -9,7 +9,7 @@ import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
 import { catalogue } from "./catalogue"
-import { cardPanel, type Can, type Put, type Written } from "./card"
+import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
@@ -25,8 +25,6 @@ type DumpRefresh =
   | { status: "unchanged" | "waiting" }
   | { status: "swapped"; backup?: string | null }
   | { status: "rejected"; errors: { slug: string; error: string }[] }
-
-type Pane = "files" | "text" | "preview"
 
 const cfg: { defaultPath: string; basePath: string; lsp: boolean } = JSON.parse(part("fh-editor-config").textContent!)
 
@@ -170,9 +168,16 @@ function goTo(line: Line) {
 
 /** To `text` in the file `name`, or to where it was; false where it is none of the files. */
 async function goToPlace(name: string, line: number, text?: string) {
+  if (!files.some((f) => f.name === name)) return false
+  show("text")
+  card.asText()
+  return toPlace(name, line, text)
+}
+
+/** `goToPlace`, whatever is shown. */
+async function toPlace(name: string, line: number, text?: string) {
   const file = files.find((f) => f.name === name)
   if (!file) return false
-  show("text")
   if (current?.name !== name) await openFile(file)
   // It did not load, or another was opened meanwhile.
   if (!view || current?.name !== name) return true
@@ -333,7 +338,8 @@ const card = cardPanel({
     return res.ok && (await res.json()).builds
   },
   fromDraft: (path) => fetch(draftUrl() + path),
-  toLine: goToCard,
+  pane: show,
+  toLine: ({ file, line, text }) => void toPlace(file, line, text),
   async textOf(name) {
     if (view && current?.name === name) return view.state.doc.toString()
     const file = unsaved.get(name)
@@ -438,7 +444,7 @@ async function loadFiles() {
     // Dim what is not the entrypoint: the lib sources, PklProject, and the
     // modules the entrypoint imports.
     if (f.kind !== "entry") li.classList.add("aux")
-    li.addEventListener("click", () => { show("text"); openFile(f) })
+    li.addEventListener("click", () => { show("text"); card.asText(); openFile(f) })
     list.appendChild(li)
   }
   for (const path of paths) {

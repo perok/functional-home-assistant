@@ -189,21 +189,22 @@ brings the new one without touching your files.
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
-- **`/edit` moves and removes a card**: press *Pick a card*, tap one in the preview, and ↑
-  and ↓ move it past the card before or after it in the text, with the comments
+- **`/edit` moves and removes a card**: press *Pick a card* and tap one in the preview.
+  The text goes to its line, and what can be done to it is above the text; on a phone,
+  press *Edit* under the preview to get there. ↑ and ↓ move it past the card before or after it in the text, with the comments
   right above it. *Around it* picks the row or column it is in. Nothing is saved
   until you save, and *Undo* takes a change back. A loop, a `when` and
   a `...` are passed as one. A card can be moved where it is written as an item
   of a list; where a loop or a function of yours makes it, the editor says so.
   *Remove* takes it out of the text, with the comments about it. *Move to…*
-  takes it further: tap another card, and put it *After it*, or *Inside it* where
+  takes it further: tap another card, and under the preview put it *After it*, or *Inside it* where
   that is a row, a column or another that holds cards. It stays in its file.
-- **Change what a card shows without writing it**: pick it and press *Form*. It has
-  a field for each thing the card is given, such as its entity or its name, and
+- **Change what a card shows without writing it**: press *Form* above the text, and
+  pick a card. The form takes the text's place, and has a field for each thing the card is given, such as its entity or its name, and
   a change goes into the text at once. What you wrote in another way, as `stue` or
   `"a" + b`, is shown and left to the text, and so are options like
-  `.icon(…)` and what stands in its braces. *Text* goes back, to the line. *Form*
-  is greyed where a card has none, such as one in a loop, and the line below says why.
+  `.icon(…)` and what stands in its braces. *Text* goes back, to the line.
+  Where a card has no form, such as one in a loop, it says so there.
   A card that stands alone in a place, `.end(card)`, is picked as the card it is
   in; in a `new { … }` it is picked itself.
 - **Add a card without writing it**: pick one in the preview, press *Add…*, choose
