@@ -68,13 +68,11 @@ on the draft.
 the two streams the editor held open itself. The draft is the page's own, opened through `DraftRoutes`
 (ADR 0037).
 
+**A browser with no connection left, built:** the banner did not show it, and does, on every page; a press
+that waits is said in a toast (ADR 0011).
+
 **Left:** the workspace's files, the cards there are to add, and what can be done to the picked card. Each
 is a short request of its own today, so none holds a connection.
-
-## To find out first
-
-- Step 5: whether the page's connection banner shows when the browser has no connection left for the
-  stream, or for a question. Where it does not, that is mended in the banner, for every page.
 
 ## Settled elsewhere
 

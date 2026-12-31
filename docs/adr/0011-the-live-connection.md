@@ -169,6 +169,11 @@ once, as it starts, and nothing when a retry succeeds, so the first patch is wha
 "Reconnecting…" down. The document's cursor is also on a URL, not in a signal the next reconnect
 would carry (below).
 
+So a connect that has told nothing for five seconds is not being answered, and the banner says
+"Reconnecting…". Nothing else would: a browser has six connections for a server over plain HTTP, and a
+request that waits for one neither fails nor ends. A press that waits so, past the time the server
+answers any call in (ADR 0019), is said in a toast, since the stream may be well meanwhile (`shell.ts`).
+
 A session with no stream sends nothing: its frames go nowhere, and the next opening sends what
 changed after the echo. There is no backlog, and no order between the two to reason about.
 

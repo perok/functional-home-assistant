@@ -631,6 +631,27 @@ document.addEventListener("datastar-fetch", (e: Event) => {
 })
 
 /**
+ * What waits for a connection fails nothing and says nothing: a browser has six
+ * for a server over plain HTTP, and each page open takes one for its stream.
+ */
+const StreamAnswersMs = 5_000
+/** Past the server's own answer to a call that goes on (`Server.AnswerWindow`). */
+const ActionAnswersMs = 15_000
+
+const unanswered = new Map<Element, ReturnType<typeof setTimeout>>()
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const { type, el } = (e as CustomEvent<{ type: string; el: Element | null }>).detail
+  if (!el || el === document.body) return
+  clearTimeout(unanswered.get(el))
+  unanswered.delete(el)
+  if (type !== "started") return
+  unanswered.set(el, setTimeout(() => {
+    unanswered.delete(el)
+    showToast("No answer yet. Many open tabs of this server can be why")
+  }, ActionAnswersMs))
+})
+
+/**
  * The connection banner's half of the same split, as its own event.
  *
  * `datastar-fetch` fires for EVERY fetch on the page, but only one of them is
@@ -648,14 +669,19 @@ document.addEventListener("datastar-fetch", (e: Event) => {
  * again — leaving nothing on screen to say the tap could not be answered.
  *
  * `detail` carries the fetch `type` and nothing else; classifying it is the
- * banner's job (`PageShell.page`), not this bridge's.
+ * banner's job (`PageShell.page`), not this bridge's. One that nothing answers
+ * is said to be retrying: every connect is sent a patch at once (ADR 0011).
  */
+const tellStream = (type: string) =>
+  document.dispatchEvent(new CustomEvent("fh-stream", { detail: { type } }))
+let streamUnanswered: ReturnType<typeof setTimeout> | undefined
 document.addEventListener("datastar-fetch", (e: Event) => {
   const detail = (e as CustomEvent<{ type: string; el: Element | null }>).detail
   if (!detail || detail.el !== document.body) return
-  document.dispatchEvent(
-    new CustomEvent("fh-stream", { detail: { type: detail.type } })
-  )
+  clearTimeout(streamUnanswered)
+  if (detail.type === "started")
+    streamUnanswered = setTimeout(() => tellStream("retrying"), StreamAnswersMs)
+  tellStream(detail.type)
 })
 
 /**
