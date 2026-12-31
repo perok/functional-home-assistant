@@ -74,7 +74,7 @@ missing is who will report it. The log has it once per node and message, with it
 - **Not contained**: a decision that raises in the island's shared step starts the island over (the
   architecture doc, §1); a node the page's next island stands in raises as before, since sending it
   whole would empty its hole; and a template that raises after its values are known.
-- **In our own suites it is loud**: `TestRenderer` raises, and a `TestServer` whose renderer kept a
+- **In our own suites it is loud**: `TestRenderer` raises, and a `TestDashboard` whose renderer kept a
   failure fails as it is released. `OracleRaising` holds that a live page ends as a fresh one.
 
 ## The no-JS path costs nothing

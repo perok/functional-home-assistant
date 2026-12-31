@@ -31,7 +31,7 @@ class FailedDashboardSuite extends ServerHarness {
     * written before `use` runs.
     */
   private def withLiveServer(start: Option[RendererState])(
-      use: (TestServer, RendererState => IO[Unit]) => IO[Unit]
+      use: (TestDashboard, RendererState => IO[Unit]) => IO[Unit]
   ): IO[Unit] =
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "a0"))) { ts =>
       for {
