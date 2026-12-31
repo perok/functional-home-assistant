@@ -53,7 +53,8 @@ silent: dashboards keep working and rebuild forever (`entity_picture` carries a 
 `color_mode` is a live value).
 
 **An attribute that is always there but whose value moves is carried by name alone**
-(`RegistryDump.isLive`): `icon`, and `min`/`max` outside the domains where they are settings. The
+(`RegistryDump.isLive`): `icon`, `min`/`max` outside the domains where they are settings, and a
+media player's `supported_features` (a Chromecast's change with the app it plays). The
 entity's own class declares it as a `hass.Live`, a reading, so "does this entity have X" is still
 whether X is there, and a card shows the current value without a rebuild. Not a value kept outside
 the content hash: Pkl could branch on it, and that branch would go stale in silence. In a day on the

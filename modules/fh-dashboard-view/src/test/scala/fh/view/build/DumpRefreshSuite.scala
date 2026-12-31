@@ -118,10 +118,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
       case DumpRefresh.Swapped(version, seedLog, moved) =>
         assertNotEquals(version, before)
         assertEquals(Pins.homeVersion(ws), Some(version))
-        assertEquals(
-          moved,
-          List(RegistryDump.entityKey(HouseFixture.tv.entityId))
-        )
+        assertEquals(moved, List(HouseFixture.tv.entityId))
         // A laptop pinned to the previous snapshot keeps resolving.
         assert(
           homeVersions(ws).contains(s"fh-home@$before"),
