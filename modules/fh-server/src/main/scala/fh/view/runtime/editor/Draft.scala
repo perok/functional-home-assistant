@@ -166,12 +166,15 @@ private[runtime] final class Draft private (
       built: Long
   ): IO[Option[(NodeId, CardPlaces.Place)]] =
     // In this order: a later text has the earlier's places kept before it is
-    // shown, so with none kept what was read is of `built`.
+    // shown, so with none kept since, what was read is of `built`.
     (ended.get, shown.placeOf(slug, card), before.get).mapN(
       (last, now, earlier) =>
         earlier.get(built) match {
           case Some(places) => places(slug, card)
-          case None         => now.filter(_ => last.writing == built)
+          case None         =>
+            now.filter(_ =>
+              last.writing == built && earlier.lastOption.forall(_._1 < built)
+            )
         }
     )
 

@@ -211,11 +211,15 @@ class DraftSuite extends CatsEffectSuite {
             .flatMap(n => eventually(told.get)(_ >= n, s"text $n built"))
         // The next is shown a moment before it is told of: asked without a
         // pause, for many texts.
-        asked = told.get.flatMap(n =>
-          draft
-            .placeOf("home", id, n)
-            .map(at => assertEquals(at.map(_._2.line), Some(was + n.toInt)))
-        )
+        asked =
+          for {
+            n <- told.get
+            at <- draft.placeOf("home", id, n)
+            now <- told.get
+            // None only once three more were built while it was asked.
+            _ = if (at.nonEmpty || now < n + 3)
+              assertEquals(at.map(_._2.line), Some(was + n.toInt), clue = now)
+          } yield ()
         telling = draft.build.use(
           _.discrete
             .evalMap(a =>
