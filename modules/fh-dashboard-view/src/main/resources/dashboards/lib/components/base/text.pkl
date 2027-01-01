@@ -21,7 +21,7 @@ const local headDef: nodeMod.CardDef = new {
 }
 
 /// A title, with places before it ([[start]]) and after it ([[end]]):
-/// `(c.title(a.area_name)) { end { c.tap.lights.toggle(a) } }`.
+/// `c.title(a.area_name).end(c.tap.lights.toggle(a))`.
 class SectionTitle extends nodeMod.Node {
   variants = new Mapping {
     ["sectionTitle"] = new nodeMod.CardDef {
@@ -56,6 +56,10 @@ class SectionTitle extends nodeMod.Node {
       endSlot.of(buttonMod.placed(end.toList()))
     }
   }
+  /// Adds to [[start]], as `.end(…)`.
+  function start(xs: buttonMod.Placing): this = (this) { start { ...buttonMod.several(xs) } }
+  /// Adds to [[end]]: `.end(c.tap.toggle(l))`, or several, `.end(new { a; b })`.
+  function end(xs: buttonMod.Placing): this = (this) { end { ...buttonMod.several(xs) } }
 }
 
 /// A title as a call: `c.title("Active now")`.

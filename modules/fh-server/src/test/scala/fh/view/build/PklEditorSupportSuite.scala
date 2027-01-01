@@ -49,6 +49,20 @@ class PklEditorSupportSuite extends DumpOnTimeout {
 
   val cases: List[Case] = List(
     Case(
+      "the components inside a place's method",
+      "card = c.entityCard(light).bottom(new { c.‸ })",
+      "thinSlider(light)",
+      Ask.Completion(Set("thinSlider", "entityCard")),
+      Status.PklLspGap("it offers nothing there")
+    ),
+    Case(
+      "one card for a place, not flagged",
+      "card = c.entityCard(light).end(c.tap.tog‸gle(light)).bottom(c.thinSlider(light))",
+      "",
+      Ask.Clean,
+      Status.Works
+    ),
+    Case(
       "a card's builders after a layout builder",
       "card = c.entityCard(light).columns(3).‸",
       """label("Hall")""",

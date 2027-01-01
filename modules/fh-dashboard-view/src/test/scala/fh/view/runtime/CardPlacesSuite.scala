@@ -175,6 +175,8 @@ class CardPlacesSuite extends munit.FunSuite {
           |    c.row(new { cards.both })
           |    ...cards.more
           |    ...List(c.title("made"))
+          |    c.title("over").end(new { c.title("placed") }).fullWidth()
+          |    c.title("head").end(c.title("alone"))
           |  }) }
           |  ["single"] { card = c.title("single") }""".stripMargin
       )
@@ -202,7 +204,14 @@ class CardPlacesSuite extends munit.FunSuite {
         ),
         "both" -> None,
         "spread" -> Some("cards.pkl: c.title(\"spread\") }"),
-        "made" -> None
+        "made" -> None,
+        "over" -> Some(
+          "site.pkl: c.title(\"over\").end(new { c.title(\"placed\") }).fullWidth()"
+        ),
+        "placed" -> Some("site.pkl: c.title(\"placed\") }).fullWidth()"),
+        // In no list, so the card it is in.
+        "head" -> Some("site.pkl: c.title(\"head\").end(c.title(\"alone\"))"),
+        "alone" -> Some("site.pkl: c.title(\"head\").end(c.title(\"alone\"))")
       )
     )
     assertEquals(items("single"), Map("single" -> None))
