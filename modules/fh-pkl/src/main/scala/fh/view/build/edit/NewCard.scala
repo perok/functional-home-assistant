@@ -1,5 +1,6 @@
-package fh.view.build
+package fh.view.build.edit
 
+import fh.view.build.{DumpPackage, LibPackage, PklDump}
 import io.circe.syntax.*
 import io.circe.{Decoder, Encoder, HCursor, Json}
 import org.pkl.parser.syntax.generic.{Node, NodeType}
@@ -21,8 +22,8 @@ final case class NewCard(
 object NewCard {
 
   /** The library's, as a workspace imports it. */
-  private[build] val Library = s"@${LibPackage.Name}/components.pkl"
-  private[build] val Dump = s"@${DumpPackage.Name}/dump.pkl"
+  private[edit] val Library = s"@${LibPackage.Name}/components.pkl"
+  private[edit] val Dump = s"@${DumpPackage.Name}/dump.pkl"
 
   /** The workspace's own, which amends the library's. */
   val OwnComponents: String = "components.pkl"
@@ -88,12 +89,12 @@ object NewCard {
   }
 
   /** `card` as `file` writes it, and the imports it has to have first. */
-  private[build] final case class Written(
+  private[edit] final case class Written(
       text: String,
       imports: Option[CardEdits.Change]
   )
 
-  private[build] def write(card: NewCard, names: Names): Written = {
+  private[edit] def write(card: NewCard, names: Names): Written = {
     val call = Arg.Call(card.from, card.name, card.takes)
     Written(
       (if (card.several) "..." else "") + names.arg(call),
@@ -102,13 +103,13 @@ object NewCard {
   }
 
   /** What a file calls a module, and the import that is missing for it. */
-  private[build] final case class Named(name: String, missing: Option[String])
+  private[edit] final case class Named(name: String, missing: Option[String])
       derives CanEqual
 
   /** The names `file` has for the modules a card needs. `ownComponents`:
     * whether the workspace has [[OwnComponents]].
     */
-  private[build] final class Names(
+  private[edit] final class Names(
       val file: String,
       text: String,
       module: Node,

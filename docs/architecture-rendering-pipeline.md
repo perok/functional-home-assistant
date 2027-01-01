@@ -780,8 +780,9 @@ Four modules share the packages under `src/main/scala/fh/view/`:
 - **`fh-ha`**, what knows no dashboard: `runtime/homeassistant/`, `fetch/` (but `FetchSnapshot`), `history/`,
   `telemetry/` (but `Diagnostics`), the value language in `model/` (`ValueExpr`, `Reading`, `CallDecl`) and its
   evaluator in `runtime/decide/` (`Evaluator`, `Steps`, `Cel`, `SourceKey`, `SourceLog`, `VarKey`), `FHError`.
-- **`fh-pkl`**, the part of `build/` that takes a home and a `.pkl` entry to JSON, and what the editor asks of a
-  text (`CardPlaces`, `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft`).
+- **`fh-pkl`**, the part of `build/` that takes a home and a `.pkl` entry to JSON, unsaved text included
+  (`PklDraft`), and says where each card is written (`CardPlaces`). `build/edit/` is the editor's alone: what
+  can be done to a text (`CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`).
 - **`fh-dashboard-view`**, the rest: what the JSON means, the live runtime, its routes.
 - **`fh-server`**, the add-on around it: `runtime/ServerApp`, the login in `auth/`, the editor in
   `runtime/editor/`, `runtime/AdminPages`, which says whether a request is for the workspace's site or the

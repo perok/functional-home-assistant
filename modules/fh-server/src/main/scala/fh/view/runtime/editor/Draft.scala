@@ -7,7 +7,6 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.build.{
   BuildError,
-  CardCatalogue,
   CardPlaces,
   DashboardBuild,
   Minifier,
@@ -16,6 +15,7 @@ import fh.view.build.{
   PlacedIslands,
   Site
 }
+import fh.view.build.edit.CardCatalogue
 import fh.view.model.{Dashboard, NodeId, PagePath, SitePaths}
 import fh.view.runtime.ServerApp
 import fh.view.runtime.session.LiveSite

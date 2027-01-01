@@ -2,7 +2,8 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.build.{CardCatalogue, PklDraft}
+import fh.view.build.PklDraft
+import fh.view.build.edit.CardCatalogue
 import fh.view.testkit.HouseFixture
 import io.circe.Json
 import munit.CatsEffectSuite

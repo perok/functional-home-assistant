@@ -1,4 +1,4 @@
-package fh.view.build
+package fh.view.build.edit
 
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 
@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters.*
 /** Reading the tree Pkl's parser makes of a text, which has its comments and
   * its punctuation too. Offsets are UTF-16's.
   */
-private[build] object PklTree {
+private[edit] object PklTree {
 
   def start(node: Node): Int = node.span.charIndex
   def end(node: Node): Int = start(node) + node.span.length

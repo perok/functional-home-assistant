@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Scope:** the editor: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
-  `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft` and `PklLspProject`
+- **Scope:** the editor: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl`
+  `fh.view.build.edit`, `CardPlaces`, `PklDraft` and `PklLspProject`
 - **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
   that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
 
