@@ -1,6 +1,6 @@
 package fh.view.fetch
 
-import cats.effect.std.{Mutex, Supervisor}
+import cats.effect.std.Supervisor
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
@@ -79,24 +79,17 @@ object Instance {
       limit: FiniteDuration,
       supervisor: Supervisor[IO]
   ): IO[Running] =
-    (Ref[IO].of(Option.empty[Held]), Mutex[IO])
-      .mapN((current, lock) =>
-        new WhileShown(
-          open,
-          rolled,
-          shown,
-          limit,
-          supervisor,
-          current,
-          lock
-        )
-      )
+    Ref[IO]
+      .of(Option.empty[Held])
+      .map(new WhileShown(open, rolled, shown, limit, supervisor, _))
 
+  private type Opened = (Instance, Rolls)
+
+  /** `asked`: since the clock last looked. */
   private final case class Held(
-      provider: Instance,
-      rolls: Rolls,
-      keys: Ref[IO, Set[FetchKey]],
-      asked: Ref[IO, Boolean]
+      ready: Deferred[IO, Either[Throwable, Opened]],
+      keys: Set[FetchKey],
+      asked: Boolean
   )
 
   private final class WhileShown(
@@ -105,61 +98,65 @@ object Instance {
       shown: Set[FetchKey] => IO[Boolean],
       limit: FiniteDuration,
       supervisor: Supervisor[IO],
-      current: Ref[IO, Option[Held]],
-      // An instance is not let go of while a question is on its way to it.
-      lock: Mutex[IO]
+      current: Ref[IO, Option[Held]]
   ) extends Running {
 
     def answer(
         request: FetchRequest,
         keys: Iterable[FetchKey]
     ): IO[Answer] =
-      used(_.keys.update(_ ++ keys)).flatMap(i =>
-        i.rolls.watched(request, keys)(
-          i.provider.answer(request)
-        )
+      used(keys).flatMap((i, rolls) =>
+        rolls.watched(request, keys)(i.answer(request))
       )
 
     def run(command: String, input: Json): IO[Json] =
-      used(_ => IO.unit).flatMap(_.provider.run(command, input))
+      used(Nil).flatMap(_._1.run(command, input))
 
-    private def used(
-        noting: Held => IO[Unit]
-    ): IO[Held] =
-      lock.lock
-        .surround(
-          current.get
-            .flatMap(_.fold(opened)(IO.pure))
-            .flatTap(i => noting(i) *> i.asked.set(true))
+    private def used(keys: Iterable[FetchKey]): IO[Opened] =
+      Deferred[IO, Either[Throwable, Opened]]
+        .flatMap(mine =>
+          current
+            .modify {
+              case Some(h) =>
+                (Some(h.copy(keys = h.keys ++ keys, asked = true)), IO.pure(h))
+              case None =>
+                val h = Held(mine, keys.toSet, asked = true)
+                // On a fiber of its own: the asker is a step, over long before.
+                (Some(h), supervisor.supervise(life(mine)).as(h))
+            }
+            .flatten
+            .uncancelable
         )
+        .flatMap(_.ready.get.rethrow)
 
-    // On a fiber of its own: the asker is a step, over long before.
-    private def opened: IO[Held] =
-      Deferred[IO, Either[Throwable, Held]].flatMap(ready =>
-        supervisor.supervise(
-          (open, Rolls.create()).tupled
-            .flatTap((_, rolls) => rolls.ticks(rolled).background)
-            .use((provider, rolls) =>
-              (Ref[IO].of(Set.empty[FetchKey]), Ref[IO].of(false))
-                .mapN(Held(provider, rolls, _, _))
-                .flatMap(i =>
-                  current.set(Some(i)) *> ready.complete(Right(i)) *>
-                    (IO.sleep(limit) *> stays(i)).iterateWhile(identity) *>
-                    i.keys.get
-                )
-            )
-            .flatMap(keys => IO.whenA(keys.nonEmpty)(rolled(keys.toList)))
-            .handleErrorWith(e => ready.complete(Left(e)).void)
-        ) *> ready.get.rethrow
-      )
+    private def life(ready: Deferred[IO, Either[Throwable, Opened]]): IO[Unit] =
+      (open, Rolls.create()).tupled
+        .flatTap((_, rolls) => rolls.ticks(rolled).background)
+        .use(o =>
+          ready.complete(Right(o)) *> (IO.sleep(limit) *> left).untilDefinedM
+        )
+        .flatMap(keys => IO.whenA(keys.nonEmpty)(rolled(keys.toList)))
+        .handleErrorWith(e => current.set(None) *> ready.complete(Left(e)).void)
 
-    private def stays(i: Held): IO[Boolean] =
-      lock.lock.surround(
-        i.asked
-          .getAndSet(false)
-          // Not known to be left is not left; it is looked at again.
-          .ifM(IO.pure(true), i.keys.get.flatMap(shown).handleError(_ => true))
-          .flatTap(IO.unlessA(_)(current.set(None)))
-      )
+    /** What was read of it, once it is let go of: not where it is asked while
+      * the page is looked at.
+      */
+    private def left: IO[Option[Set[FetchKey]]] =
+      current
+        .getAndUpdate(_.map(_.copy(asked = false)))
+        .flatMap(
+          _.filterNot(_.asked).flatTraverse(h =>
+            // Not known to be left is not left; it is looked at again.
+            shown(h.keys)
+              .handleError(_ => true)
+              .ifM(
+                IO.none,
+                current.modify {
+                  case Some(h) if !h.asked => (None, Some(h.keys))
+                  case h                   => (h, None)
+                }
+              )
+          )
+        )
   }
 }

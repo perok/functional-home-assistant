@@ -150,6 +150,40 @@ class InstanceSuite extends DumpOnTimeout {
     )
   }
 
+  test("an asker that goes as it opens leaves it to the next") {
+    TestControl.executeEmbed(
+      Supervisor[IO].use(supervisor =>
+        for {
+          opened <- Ref[IO].of(0)
+          closed <- Ref[IO].of(0)
+          open = Resource
+            .make(IO.sleep(1.second) *> opened.updateAndGet(_ + 1))(_ =>
+              closed.update(_ + 1)
+            )
+            .map(n =>
+              new Instance {
+                def answer(request: FetchRequest) =
+                  IO.pure(Answer(n.toLong, Json.Null, Holds.Always))
+                def run(command: String, input: Json) = IO.pure(Json.Null)
+              }
+            )
+          i <- Instance.whileShown(
+            open,
+            _ => IO.unit,
+            _ => IO.pure(true),
+            limit,
+            supervisor
+          )
+          _ <- i.answer(asked, List(key)).timeoutTo(500.millis, IO.unit)
+          second <- i.answer(asked, List(key)).map(_.version)
+          _ <- IO.sleep(1.hour)
+          later <- i.answer(asked, List(key)).map(_.version)
+          n <- opened.get
+        } yield assertEquals((second, later, n), (1L, 1L, 1))
+      )
+    )
+  }
+
   test("it closes with the server") {
     for {
       closed <- Ref[IO].of(false)
