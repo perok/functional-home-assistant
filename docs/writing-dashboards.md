@@ -241,9 +241,9 @@ brings the new one without touching your files.
   A card that stands alone in a place, `.end(card)`, is picked as the card it is
   in; in a `new { … }` it is picked itself.
 - **Add a card without writing it**: pick one in the preview, press *Add…*, choose
-  a card and what it shows, and put it *After it* or *Inside it*. A row or a
-  column is added empty; it is then the one picked, so add into it with *Inside
-  it*. Your own functions are listed too, if they say that they return a card
+  a card and what it shows, and press *Add after it* or *Add inside it*. A row or a
+  column is added empty; it is then the one picked, so add into it with *Add
+  inside it*. Your own functions are listed too, if they say that they return a card
   or a list of cards: `function sections(f: hass.Floor): List<c.LayoutNode>`.
   Last come those you can only write in the text, such as `c.iff` and `c.tabs`. The list
   is there at once; after a change of your home, the library or those functions

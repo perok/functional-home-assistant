@@ -16,8 +16,8 @@
       <button id="fh-card-down" title="Move it after the one below it in the text" aria-label="Move down">↓</button>
       <button id="fh-card-move" title="Put it by another card, which you pick next">Move to…</button>
       <button id="fh-card-add" title="Write another card by it">Add…</button>
-      <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
       <button id="fh-card-debug" title="What Home Assistant says of its entities">Debug</button>
+      <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
       <span id="fh-card-why"></span>
     </div>
     <div id="fh-views">
@@ -29,14 +29,14 @@
             <ul id="fh-add-cards"></ul>
           </div>
           <div id="fh-add-one" hidden>
+            <button type="button" id="fh-add-back">← All cards</button>
             <b id="fh-add-name"></b>
             <p id="fh-add-doc"></p>
             <div id="fh-add-takes"></div>
-            <button type="button" id="fh-add-after" title="Write it after the card picked">After it</button>
-            <button type="button" id="fh-add-inside" title="Write it last inside the card picked">Inside it</button>
-            <button type="button" id="fh-add-back">Another card</button>
+            <button type="button" id="fh-add-after" class="does" title="Write it after the card picked">Add after it</button>
+            <button type="button" id="fh-add-inside" class="does" title="Write it last inside the card picked">Add inside it</button>
           </div>
-          <button type="button" id="fh-add-close">Close</button>
+          <button type="button" id="fh-add-close" title="Close" aria-label="Close">✕</button>
         </form>
         <form id="fh-set" hidden></form>
         <p id="fh-form-none">Press <i>Pick a card</i>, then tap one in the preview.</p>

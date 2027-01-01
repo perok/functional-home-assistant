@@ -158,7 +158,7 @@ after the picked card or last inside it (`NewCard`, the command `add`).
   text, a number, one of a union's texts, or for a tap an entity to toggle or a page to open. A
   function that takes anything else, and a card that is amended and not called (`c.tabs`), are listed as
   the text's: leaving them out said there is no such card. A container is made empty, and filled by
-  *Inside it*.
+  *Add inside it*.
 - **A module the library gives a name is looked into**, so `c.climate.thermostat` is one of the list.
 - **The call is written as the file would**: by its own names for the library and the dump, with an
   import where one is missing, which is the workspace's `components.pkl` if there is one. A function
