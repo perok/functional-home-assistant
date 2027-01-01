@@ -37,7 +37,7 @@ import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchSnapshot}
 import fh.view.model.{
   Access,
-  ClientModule,
+  JsModule,
   Choice,
   Dashboard,
   DomId,
@@ -1138,8 +1138,8 @@ class Renderer(val validated: Dashboard.Validated) {
   /** What the cards of the page as shown need; a set counts whole, whoever is
     * in it now.
     */
-  def modulesShown(shared: Shared): Set[ClientModule] =
-    if (dashboard.cards.values.forall(_.modules.isEmpty)) Set.empty
+  def modulesShown(shared: Shared): Set[JsModule] =
+    if (dashboard.cards.values.forall(_.jsModules.isEmpty)) Set.empty
     else
       containersShown(shared).iterator
         .flatMap(containerNodeIds)
@@ -1150,7 +1150,7 @@ class Renderer(val validated: Dashboard.Validated) {
               Ready.components(c)
             case _ => Iterator(c)
         }
-        .flatMap(c => dashboard.cards.get(c.card).toList.flatMap(_.modules))
+        .flatMap(c => dashboard.cards.get(c.card).toList.flatMap(_.jsModules))
         .toSet
 
   /** The resume's second candidate set: nothing may have recorded a shown case

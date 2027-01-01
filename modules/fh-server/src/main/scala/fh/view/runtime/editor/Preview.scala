@@ -25,8 +25,6 @@ private[runtime] object Preview {
         )
     HttpRoutes.of { req =>
       (req.method, req.uri.path.segments.map(_.decoded()).toList) match {
-        case (GET, List("edit", EditorRoutes.OverlayCss)) =>
-          EditorRoutes.overlayCss(req)
         case (GET, Nil)         => page(PagePath.default, req)
         case (GET, "d" :: keys) => page(PagePath(keys), req)
         case _                  => pages.routes.orNotFound(req)

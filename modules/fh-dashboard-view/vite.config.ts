@@ -67,16 +67,14 @@ function importsWithoutPreload(): Plugin {
 }
 
 // One build, six entries. The output tree mirrors the CLASSPATH, because
-// sbt's NpmPlugin copies it straight into managed resources: `fh/shell.js` is
-// read and inlined by `Server`, `editor/*.js` are served by `EditorRoutes` next
-// to the hand-written index.html and overlay.css that stay in
-// src/main/resources.
+// sbt's NpmPlugin copies it straight into managed resources: `shell` is
+// read and inlined by `PageShell`, the rest are served by name (`FrontendAssets`).
 //
 //   shell    inlined into every dashboard page by `PageShell.page`. Must work as a
 //            CLASSIC script: it defines helpers that a mid-body <script> and
 //            Datastar's first effect both call, so a deferred module is too
 //            late.
-//   editor   `<fh-editor>`, for a page with the editor's card (`ClientModule`).
+//   editor   `<fh-editor>`, for a page with the editor's card (`JsModule`).
 //            Where one is shown it imports the editor itself, `app`: its markup
 //            and CSS, CodeMirror and lsp-client are bundled in, which is the
 //            point: one file, one @codemirror/state instance, no CDN, no import
@@ -86,7 +84,7 @@ function importsWithoutPreload(): Plugin {
 //            Datastar bundle plus our own attributes, so the page has one
 //            Datastar instance and nothing hands it around. Also `<fh-chart>`.
 //   apex     the chart library, which a page showing a chart loads as a module
-//            script and any other chart imports (`ClientModule`).
+//            script and any other chart imports (`JsModule`).
 //   sw       the service worker, served at the fixed root URL `sw.js` — see the
 //            `entryFileNames` override below. CLASSIC script, import-free.
 //

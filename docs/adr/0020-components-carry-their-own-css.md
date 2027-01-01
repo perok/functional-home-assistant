@@ -93,8 +93,9 @@ one built without the workspace's `c`, and is for what a card does, not how it i
   page by its card, so it belongs to one card (two carrying the same script fail the build). The
   page runs each once per version, undoing the old one first and one whose card left (`fhScripts`
   in `shell.ts`), of every island's cards at once, so a navigation neither starts nor stops one.
-- **A card names the script files it needs** (`cardDef.modules`, of those the server ships:
-  `ClientModule`), and the page loads each once: from its head where a card it opens showing needs it,
+- **A card names the script files it needs** (`cardDef.jsModules`) by their address,
+  `classpath:/web/apex.js`, of those the server ships; another is a build error. The address is without the
+  hash in the file's name, and one slash, since after two a URL has a host. And the page loads each once: from its head where a card it opens showing needs it,
   so that card is whole in the first paint, else once the page has loaded. The split matters: most
   cards open a more-info popup, which has a chart, and its library would otherwise delay every page.
   "Needs" is the site's: what another island's cards name is loaded too, so it is there to go to.

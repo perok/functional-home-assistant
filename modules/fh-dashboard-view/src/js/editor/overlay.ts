@@ -5,7 +5,8 @@
 // and the toolbar is the editor's own: here it would cover the next card.
 // The editor may say it is another card that is picked.
 // Injected into the dashboard page only under ?edit=1, reading window.__FH_EDIT__.
-// A classic script: it may import types and nothing else.
+// A classic script: besides types it may import only its own stylesheet, as text.
+import css from "./overlay.css?inline"
 import type { FromPreview, ToPreview } from "./messages"
 
 declare global {
@@ -22,6 +23,7 @@ function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
   tip.id = "fh-edit-tip"
   document.body.appendChild(bar)
   document.body.appendChild(tip)
+  document.head.appendChild(document.createElement("style")).textContent = css
   // A rule and not a class: what the server sends next would take that away.
   const outline = document.head.appendChild(document.createElement("style"))
 

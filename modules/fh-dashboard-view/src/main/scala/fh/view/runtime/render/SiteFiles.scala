@@ -1,6 +1,6 @@
 package fh.view.runtime.render
 
-import fh.view.model.{CardScript, ClientModule, Dashboard}
+import fh.view.model.{CardScript, JsModule, Dashboard}
 
 import io.circe.Json
 
@@ -13,7 +13,7 @@ private[runtime] final class SiteFiles private (
     // Oldest first.
     of: List[Renderer.Stamp],
     val byTheme: Map[CompiledTheme, SiteFiles.Pair],
-    val modules: List[ClientModule],
+    val modules: List[JsModule],
     // By name, newest first: a page written before an edit asks for its own.
     kept: List[(String, String)]
 ) {
@@ -75,7 +75,7 @@ private[runtime] object SiteFiles {
       made.map { case (theme, (css, js)) =>
         theme -> Pair(s"assets/${css._1}", s"assets/${js._1}")
       }.toMap,
-      cards.flatMap(_._2.modules).distinct.sortBy(_.entry),
+      cards.flatMap(_._2.jsModules).distinct.sortBy(_.address),
       (made.flatMap { case (_, (css, js)) => List(css, js) } ++ before)
         .distinctBy(_._1)
         .take(Kept)

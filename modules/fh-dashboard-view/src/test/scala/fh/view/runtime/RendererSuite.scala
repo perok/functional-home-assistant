@@ -17,7 +17,7 @@ import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
 
 import fh.view.model.{
-  ClientModule,
+  JsModule,
   SortTerm,
   Part,
   CardDef,
@@ -1012,11 +1012,11 @@ class RendererSuite extends munit.FunSuite {
         name: String,
         css: String,
         t: Theme = theme,
-        modules: List[ClientModule] = Nil
+        modules: List[JsModule] = Nil
     ) = Dashboard(
       Map(
         name -> TestCard("<i></i>", css = css, script = Some(s"'$name';"))
-          .copy(modules = modules)
+          .copy(jsModules = modules)
       ),
       LayoutNode.Component(card = name),
       theme = Some(t),
@@ -1033,7 +1033,11 @@ class RendererSuite extends munit.FunSuite {
       h.call.fold("")(_.toSse.render) + h.elements
     }
     val one = island("one", ".a{color:green}")
-    val two = island("two", ".b{color:blue}", modules = List(ClientModule.Apex))
+    val two = island(
+      "two",
+      ".b{color:blue}",
+      modules = JsModule.at("classpath:/web/apex.js").toOption.toList
+    )
     // Of one site, though their cards differ in styles, script and modules.
     val List(from, to) = site(one, two).runtimeChecked
     assertEquals(sent(to, Some(from)), """<title id="fh-title">two</title>""")
