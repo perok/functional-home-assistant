@@ -105,6 +105,8 @@ abstract class SmokeSuite extends BrowserSuite {
     resource
       .use { case (p, ts) => f(p, ts) }
       .timeout(90.seconds)
+      // The test fails by itself, and these may say why.
+      .onError(_ => IO(pageErrors.foreach(e => println(s"page error: $e"))))
       .flatTap(_ => IO(assert(pageErrors.isEmpty, clue = pageErrors.toList)))
   }
 
