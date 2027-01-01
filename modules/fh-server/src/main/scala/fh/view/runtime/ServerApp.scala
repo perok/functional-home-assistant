@@ -404,7 +404,7 @@ object ServerApp extends IOApp {
       built = prepared.built
       // Backs only the `/system/pkl/*` route; the server's own eval resolves
       // from the seeded cache (ADR 0010).
-      systemPkl = SystemPkl.fromDisk(workspace)
+      systemPkl <- SystemPkl.fromDisk(workspace).toResource
 
       // Collected at boot: a reload that introduces new URLs passes them
       // through until restart.

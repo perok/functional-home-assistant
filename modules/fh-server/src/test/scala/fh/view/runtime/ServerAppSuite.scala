@@ -249,12 +249,13 @@ class ServerAppSuite extends DumpOnTimeout {
 
   test("pkls is not handed Home Assistant's token") {
     val ws = os.temp.dir()
-    val env = LanguageServer.Pkls(ws / "pkls").process(ws)
-    assert(!env.inheritEnv)
-    assertEquals(
-      env.extraEnv.keySet,
-      Set("PATH", "XDG_CACHE_HOME", "FH_PKL_DESCRIBED")
-    )
+    LanguageServer.Pkls(ws / "pkls").launch(ws).map(_.process).map { env =>
+      assert(!env.inheritEnv)
+      assertEquals(
+        env.extraEnv.keySet,
+        Set("PATH", "XDG_CACHE_HOME", "FH_PKL_DESCRIBED")
+      )
+    }
   }
 
   test(

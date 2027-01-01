@@ -1,5 +1,6 @@
 package fh.view.runtime.editor
 
+import cats.syntax.all.*
 import cats.effect.{IO, Ref, Resource}
 import com.comcast.ip4s.port
 import com.comcast.ip4s.host
@@ -50,14 +51,15 @@ class LspSocketSuite extends DumpOnTimeout {
   ) {
     val ws = os.temp.dir()
     List(LanguageServer.Pkls(ws / "pkls"), LanguageServer.PklLsp(ws / "jar"))
-      .foreach { s =>
-        val started = s.process(ws)
-        assert(!started.inheritEnv, clue = s)
-        assertEquals(
-          started.extraEnv.keySet -- Set("PATH", "XDG_CACHE_HOME"),
-          Set(fh.view.build.PklLspProject.DescribedEnv)
-        )
-      }
+      .traverse_(s =>
+        s.launch(ws).map(_.process).map { started =>
+          assert(!started.inheritEnv, clue = s)
+          assertEquals(
+            started.extraEnv.keySet -- Set("PATH", "XDG_CACHE_HOME"),
+            Set(fh.view.build.PklLspProject.DescribedEnv)
+          )
+        }
+      )
   }
 
   // An author reading their page: minutes with nothing sent.

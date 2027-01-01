@@ -2,6 +2,7 @@ package fh.view.runtime.editor
 
 import fh.view.build.{PklBuild, PklLspProject}
 
+import cats.effect.IO
 import fs2.io.process.ProcessBuilder
 import io.circe.Json
 import io.circe.parser.parse
@@ -25,10 +26,16 @@ private[view] enum LanguageServer {
     case Pkls(binary) => binary
     case PklLsp(jar)  => jar
 
-  private[runtime] def process(workspace: os.Path): ProcessBuilder = {
-    // Both find packages only under this, through the link the build keeps.
-    val cache =
-      PklLspProject.cacheHome(PklBuild.workspaceCacheDir(workspace)).toString
+  /** Once a connection: it evaluates the workspace's project, and waits for an
+    * evaluation under way.
+    */
+  private[runtime] def launch(workspace: os.Path): IO[LanguageServer.Launch] =
+    IO.blocking {
+      val cache = PklBuild.workspaceCacheDir(workspace)
+      LanguageServer.Launch(process(workspace, cache), options(cache))
+    }
+
+  private def process(workspace: os.Path, cache: os.Path): ProcessBuilder = {
     val program = this match
       case Pkls(binary) => ProcessBuilder(binary.toString)
       case PklLsp(jar)  =>
@@ -42,7 +49,8 @@ private[view] enum LanguageServer {
       .withExtraEnv(
         Map(
           "PATH" -> sys.env.getOrElse("PATH", "/usr/bin:/bin"),
-          "XDG_CACHE_HOME" -> cache,
+          // Both find packages only under this, through the link the build keeps.
+          "XDG_CACHE_HOME" -> PklLspProject.cacheHome(cache).toString,
           PklLspProject.DescribedEnv -> PklLspProject
             .described(workspace)
             .toString
@@ -50,10 +58,9 @@ private[view] enum LanguageServer {
       )
   }
 
-  /** What `initialize` says besides the client's own. */
-  private[editor] def options(workspace: os.Path): Json = this match
+  private def options(cache: os.Path): Json = this match
     case Pkls(_) =>
-      val cli = PklLspProject.cli(PklBuild.workspaceCacheDir(workspace))
+      val cli = PklLspProject.cli(cache)
       Json.obj(
         "pkl" -> Json.obj(
           "cli" -> Json.obj("path" -> Json.fromString(cli.toString))
@@ -80,6 +87,11 @@ private[view] enum LanguageServer {
 }
 
 private[view] object LanguageServer {
+
+  /** @param options
+    *   what `initialize` says besides the client's own
+    */
+  final case class Launch(process: ProcessBuilder, options: Json)
 
   private val SyncId = "fh-sync"
 

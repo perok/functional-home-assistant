@@ -73,10 +73,11 @@ object LspBridge {
   ): Pipe[IO, String, String] = fromClient =>
     for {
       spawned <- Stream.eval(IO.monotonic)
-      proc <- Stream.resource(
+      (proc, options) <- Stream.resource(
         server
-          .process(workspace)
-          .spawn[IO]
+          .launch(workspace)
+          .toResource
+          .flatMap(l => l.process.spawn[IO].map(_ -> l.options))
           .onError(e =>
             Resource.eval(failed(s"${server.name} did not start: $e"))
           )
@@ -89,7 +90,7 @@ object LspBridge {
       toStdin = fromClient
         .flatMap { m =>
           val sent =
-            Stream.emit(withWorkspace(m, workspace, server.options(workspace)))
+            Stream.emit(withWorkspace(m, workspace, options))
           if (method(m).contains("initialized")) sent ++ sync else sent
         }
         .map(encodeFrame)

@@ -33,67 +33,69 @@ object SystemPkl {
   /** `dump.pkl` is extracted from the currently pinned package, read per
     * lookup; `hass.pkl` only ships inside `@fh-dashboard`.
     */
-  def fromDisk(dashboardsDir: os.Path): SystemPkl = {
-    val cache = PklBuild.workspaceCacheDir(dashboardsDir)
-    new SystemPkl {
-      def module(name: String): IO[String] =
-        name match {
-          case "dump.pkl" =>
-            IO.blocking(Pins.homeVersion(dashboardsDir)).flatMap {
-              case None =>
-                FHError
-                  .notFound("no dump yet — this home has not been built")
-                  .raiseError[IO, String]
-              case Some(version) =>
-                val ref = PackageRef(DumpPackage.Name, version)
-                readZipEntry(ref.entryDir(cache) / ref.zipName, "dump.pkl")
-                  .flatMap(
-                    _.liftTo[IO](
-                      FHError.notFound(
-                        s"dump package $version is not in the cache"
-                      )
+  def fromDisk(dashboardsDir: os.Path): IO[SystemPkl] =
+    IO.blocking(PklBuild.workspaceCacheDir(dashboardsDir))
+      .map(FromDisk(dashboardsDir, _))
+
+  private final class FromDisk(dashboardsDir: os.Path, cache: os.Path)
+      extends SystemPkl {
+    def module(name: String): IO[String] =
+      name match {
+        case "dump.pkl" =>
+          IO.blocking(Pins.homeVersion(dashboardsDir)).flatMap {
+            case None =>
+              FHError
+                .notFound("no dump yet — this home has not been built")
+                .raiseError[IO, String]
+            case Some(version) =>
+              val ref = PackageRef(DumpPackage.Name, version)
+              readZipEntry(ref.entryDir(cache) / ref.zipName, "dump.pkl")
+                .flatMap(
+                  _.liftTo[IO](
+                    FHError.notFound(
+                      s"dump package $version is not in the cache"
                     )
                   )
-            }
-          case "hass.pkl" =>
-            FHError
-              .notFound(
-                "hass.pkl is not a standalone module — it ships inside the " +
-                  "@fh-dashboard package; resolve it via the packages route"
-              )
-              .raiseError[IO, String]
-          case _ =>
-            FHError.notFound(s"no module named '$name'").raiseError[IO, String]
-        }
-      // Internal, not notFound: startup seeds both packages before any route
-      // serves.
-      override def packagesIndex: IO[String] =
-        IO.blocking(DumpPackage.index(dashboardsDir))
-          .flatMap(
-            _.liftTo[IO](
-              FHError.internal(
-                "package index unavailable — this workspace was not " +
-                  "bootstrapped (no lib package seeded / no dump written)"
-              )
+                )
+          }
+        case "hass.pkl" =>
+          FHError
+            .notFound(
+              "hass.pkl is not a standalone module — it ships inside the " +
+                "@fh-dashboard package; resolve it via the packages route"
+            )
+            .raiseError[IO, String]
+        case _ =>
+          FHError.notFound(s"no module named '$name'").raiseError[IO, String]
+      }
+    // Internal, not notFound: startup seeds both packages before any route
+    // serves.
+    override def packagesIndex: IO[String] =
+      IO.blocking(DumpPackage.index(dashboardsDir))
+        .flatMap(
+          _.liftTo[IO](
+            FHError.internal(
+              "package index unavailable — this workspace was not " +
+                "bootstrapped (no lib package seeded / no dump written)"
             )
           )
-      override def packageArtifact(file: String): IO[Array[Byte]] = {
-        val (base, suffix) =
-          if (file.endsWith(".zip")) (file.dropRight(4), ".zip")
-          else (file, ".json")
-        // This indexes into the filesystem, so check the shape even though the
-        // router already splits on `/`.
-        if (!ArtifactBase.matches(base))
-          FHError
-            .badCondition(s"invalid artifact name: $file")
-            .raiseError[IO, Array[Byte]]
-        else {
-          val path = PackageRef.entryDir(cache, base) / s"$base$suffix"
-          IO.blocking(Option.when(os.exists(path))(os.read.bytes(path)))
-            .flatMap(
-              _.liftTo[IO](FHError.notFound(s"no such artifact: $file"))
-            )
-        }
+        )
+    override def packageArtifact(file: String): IO[Array[Byte]] = {
+      val (base, suffix) =
+        if (file.endsWith(".zip")) (file.dropRight(4), ".zip")
+        else (file, ".json")
+      // This indexes into the filesystem, so check the shape even though the
+      // router already splits on `/`.
+      if (!ArtifactBase.matches(base))
+        FHError
+          .badCondition(s"invalid artifact name: $file")
+          .raiseError[IO, Array[Byte]]
+      else {
+        val path = PackageRef.entryDir(cache, base) / s"$base$suffix"
+        IO.blocking(Option.when(os.exists(path))(os.read.bytes(path)))
+          .flatMap(
+            _.liftTo[IO](FHError.notFound(s"no such artifact: $file"))
+          )
       }
     }
   }

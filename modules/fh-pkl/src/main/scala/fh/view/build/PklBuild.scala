@@ -263,16 +263,12 @@ object PklBuild {
 
   /** Shared by resolver, evaluator and analyzer. None declared is the normal
     * case off the add-on; the fallback is pkl's default, as the seed uses.
+    * Blocking: it evaluates the project, and waits for whoever evaluates now.
     */
-  private[view] def workspaceCacheDir(dashboardsDir: os.Path): os.Path = {
-    val projectFile = dashboardsDir / "PklProject"
-    val project = Try(
-      Option.when(os.exists(projectFile))(
-        Project.loadFromPath(projectFile.toNIO)
-      )
-    ).toOption.flatten
-    cacheDir(dashboardsDir, project)
-  }
+  private[view] def workspaceCacheDir(dashboardsDir: os.Path): os.Path =
+    serialized(
+      cacheDir(dashboardsDir, Try(loadProject(dashboardsDir)).toOption.flatten)
+    )
 
   private def cacheDir(
       dashboardsDir: os.Path,
