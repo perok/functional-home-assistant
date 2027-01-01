@@ -8,10 +8,8 @@ import fh.view.runtime.session.LiveSite
 import fh.view.telemetry.Logging
 import fh.view.testkit.TestAuth
 import fs2.concurrent.SignallingRef
-import io.circe.Json
 import munit.CatsEffectSuite
 import org.http4s.*
-import org.http4s.circe.*
 import org.http4s.implicits.*
 import org.typelevel.ci.CIString
 
@@ -126,68 +124,5 @@ class DraftRoutesSuite extends CatsEffectSuite {
         } yield ()
       }
     )
-  }
-
-  test("what can be added is of the unsaved text") {
-    routes.use(r =>
-      r.opened.use { d =>
-        val at = s"/edit/draft/${d.id}"
-        val helper =
-          """import "@fh-dashboard/components.pkl" as c
-            |word = "helped"
-            |function mine(): c.LayoutNode = c.title("x")
-            |""".stripMargin
-        for {
-          _ <- d.write(Map("helper.pkl" -> helper))
-          all <- r.get(s"$at/catalogue").flatMap(_.as[Json])
-        } yield assert(
-          all.hcursor
-            .get[List[Json]]("cards")
-            .exists(_.exists(_.hcursor.get[String]("name").contains("mine")))
-        )
-      }
-    )
-  }
-
-  test("what can be added is there at once the next time, saved text's alone") {
-    val mine = """import "@fh-dashboard/components.pkl" as c
-                 |word = "helped"
-                 |function mine(): c.LayoutNode = c.title("x")
-                 |""".stripMargin
-    routes.use { r =>
-      def kept(id: String) =
-        r.get(s"/edit/draft/$id/catalogue/kept").flatMap(_.as[Json]).map { k =>
-          (
-            k.hcursor
-              .downField("catalogue")
-              .get[List[Json]]("cards")
-              .toOption
-              .map(_.flatMap(_.hcursor.get[String]("name").toOption)),
-            k.hcursor.get[Boolean]("holds")
-          )
-        }
-      def look(id: String) =
-        r.get(s"/edit/draft/$id/catalogue").map(_.status)
-      for {
-        saved <- r.opened.use { d =>
-          val id = d.id
-          for {
-            _ <- assertIO(kept(id), (None, Right(false)))
-            _ <- assertIO(look(id), Status.Ok)
-            first <- kept(id)
-            _ = assertEquals(first._2, Right(true))
-            _ <- d.write(Map("home.pkl" -> island("other")))
-            _ <- assertIO(kept(id), first)
-            _ <- d.write(Map("helper.pkl" -> mine))
-            _ <- assertIO(kept(id), (first._1, Right(false)))
-            _ <- assertIO(look(id), Status.Ok)
-            now <- kept(id)
-            _ = assert(now._1.exists(_.contains("mine")), clue = now)
-            _ = assertEquals(now._2, Right(true))
-          } yield first
-        }
-        _ <- r.opened.use(d => assertIO(kept(d.id), saved))
-      } yield ()
-    }
   }
 }

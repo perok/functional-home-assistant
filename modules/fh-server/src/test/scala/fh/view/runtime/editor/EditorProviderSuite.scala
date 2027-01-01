@@ -55,8 +55,10 @@ class EditorProviderSuite extends CatsEffectSuite {
   }
 
   private def asking(f: Asking => IO[Unit]): IO[Unit] =
-    (for {
-      ws <- workspace
+    workspace.flatMap(asker).use(f)
+
+  private def asker(ws: Workspace): Resource[IO, Asking] =
+    for {
       reads <- SignallingRef[IO].of(Map.empty[String, Set[String]]).toResource
       draft <- Draft.open(
         ws.dir,
@@ -68,11 +70,11 @@ class EditorProviderSuite extends CatsEffectSuite {
       told <- Queue.unbounded[IO, List[FetchKey]].toResource
       provider <- EditorProvider.open(
         Resource.pure(draft),
-        EditorCommands(ws.dir)
-      )(
-        told.offer
-      )
-    } yield Asking(ws, draft, provider, told)).use(f)
+        ws.dir,
+        ws.site,
+        false
+      )(told.offer)
+    } yield Asking(ws, draft, provider, told)
 
   // `c.title("at home")`, the first of two in home.pkl.
   private val (line, column) = (6, 3)
@@ -199,13 +201,150 @@ class EditorProviderSuite extends CatsEffectSuite {
     }
   }
 
+  /** The cards offered at once, and whether they still hold. */
+  private def cards(a: Asking): IO[(Option[List[String]], Boolean, Long)] =
+    a.run(EditorCommand.Cards).map { c =>
+      (
+        c.hcursor
+          .downField("catalogue")
+          .get[List[Json]]("cards")
+          .toOption
+          .map(_.flatMap(_.hcursor.get[String]("name").toOption)),
+        c.hcursor.get[Boolean]("holds").getOrElse(false),
+        c.hcursor.get[Long]("looks").getOrElse(0L)
+      )
+    }
+
+  /** Once a look after the `looks`th has ended, why it gave none. */
+  private def looked(a: Asking, looks: Long): IO[Option[String]] =
+    a.answer(EditorFetch.Build)
+      .map(_.hcursor.downField("cards"))
+      .flatTap(_ => IO.sleep(20.millis))
+      .iterateUntil(_.get[Long]("looks").exists(_ > looks))
+      .map(_.get[String]("why").toOption)
+
+  test(
+    "what can be added is there at once, saved text's alone the next time"
+  ) {
+    val mine = """import "@fh-dashboard/components.pkl" as c
+                 |word = "helped"
+                 |function mine(): c.LayoutNode = c.title("x")
+                 |""".stripMargin
+    workspace.use { ws =>
+      for {
+        saved <- asker(ws).use { a =>
+          for {
+            none <- cards(a)
+            _ = assertEquals((none._1, none._2), (None, false))
+            _ <- assertIO(looked(a, none._3), None)
+            first <- cards(a)
+            _ = assert(first._2)
+            _ <- a.draft.write(Map("home.pkl" -> island("other")))
+            _ <- assertIO(cards(a), first)
+            _ <- a.draft.write(Map("helper.pkl" -> mine))
+            before <- cards(a)
+            _ = assertEquals((before._1, before._2), (first._1, false))
+            _ <- assertIO(looked(a, before._3), None)
+            now <- cards(a)
+            _ = assert(now._1.exists(_.contains("mine")), clue = now)
+            _ = assert(now._2)
+          } yield first
+        }
+        next <- asker(ws).use(cards)
+      } yield assertEquals((next._1, next._2), (saved._1, true))
+    }
+  }
+
+  test("a page is told the files there are, and the pages that are served") {
+    asking { a =>
+      def told = a
+        .answer(EditorFetch.Files)
+        .map(t =>
+          (
+            t.hcursor.get[String]("home"),
+            t.hcursor.get[List[String]]("pages"),
+            t.hcursor
+              .get[List[Json]]("files")
+              .map(_.flatMap(_.hcursor.get[String]("name").toOption))
+          )
+        )
+      val pages = List("home", "away", "here")
+      val files =
+        List("away.pkl", "helper.pkl", "home.pkl", "site.pkl", "PklProject")
+      for {
+        before <- told
+        _ <- IO.blocking {
+          os.write(a.ws.dir / "new.pkl", "")
+          os.write.over(a.ws.dir / "home.pkl", island("saved elsewhere"))
+        }
+        _ <- a.ws.reload
+        _ <- a.isTold
+        now <- told
+      } yield {
+        assertEquals(before._1, Right("home"))
+        assertEquals(before._2.map(_.toSet), Right(pages.toSet))
+        assertEquals(
+          before._3.map(_.toSet -- files),
+          Right(Set("components.pkl"))
+        )
+        assertEquals(now._3.map(_.contains("new.pkl")), Right(true))
+      }
+    }
+  }
+
+  test("a file is read, and saved over the text the editor had") {
+    asking { a =>
+      def save(text: String, replaces: String) =
+        a.run(
+          EditorCommand.Save,
+          "file" -> "helper.pkl".asJson,
+          "text" -> text.asJson,
+          "replaces" -> replaces.asJson
+        )
+      def open(file: String) =
+        a.run(EditorCommand.Open, "file" -> file.asJson)
+      for {
+        was <- open("helper.pkl").map(
+          _.hcursor.get[String]("text").toOption.get
+        )
+        saved <- save("word = \"mine\"\n", was)
+        refused <- save("word = \"again\"\n", was)
+        now <- open("helper.pkl")
+        none <- open("../helper.pkl")
+        never <- a
+          .run(
+            EditorCommand.Save,
+            "file" -> "../x.pkl".asJson,
+            "text" -> "".asJson,
+            "replaces" -> "".asJson
+          )
+          .attempt
+      } yield {
+        assertEquals(
+          saved,
+          Json.obj(
+            "written" -> "helper.pkl".asJson,
+            "used" -> true.asJson,
+            "changed" -> true.asJson
+          )
+        )
+        assertEquals(refused, Json.obj("now" -> "word = \"mine\"\n".asJson))
+        assertEquals(now, Json.obj("text" -> "word = \"mine\"\n".asJson))
+        assertEquals(none, Json.Null)
+        assert(never.isLeft)
+      }
+    }
+  }
+
   test(
     "an answer that has not moved is told of to nobody, however soon asked"
   ) {
     asking(a =>
       a.card("home.pkl", line, column) *> (1 to 200).toList.traverse_(_ =>
         EditorProvider
-          .open(Resource.pure(a.draft), EditorCommands(os.pwd))(a.told.offer)
+          .open(Resource.pure(a.draft), a.ws.dir, a.ws.site, false)(
+            a.told.offer
+          )
           .use(p =>
             p.answer(EditorFetch.Build, List(key)) *>
               p.answer(

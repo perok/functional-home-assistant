@@ -10,9 +10,15 @@ import fh.view.fetch.{
   FetchKey,
   SessionProvider
 }
+import fs2.Stream
 import fs2.concurrent.Signal
+import cats.syntax.all.*
+import fh.view.FHError
+import fh.view.runtime.session.LiveSite
 import io.circe.syntax.*
 import io.circe.{Decoder, Json}
+
+import scala.concurrent.duration.*
 
 /** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
   * its own. An answer that moves is told of once: whoever still shows it asks
@@ -22,14 +28,20 @@ private[runtime] object EditorProvider {
 
   def open(
       draft: Resource[IO, Draft],
-      commands: EditorCommands
+      workspace: os.Path,
+      site: LiveSite,
+      languageServer: Boolean
   ): SessionProvider.Open[EditorFetch, EditorCommand] =
-    rolled =>
+    rolled => {
+      val files = EditorFiles(workspace)
+      val commands = EditorCommands(workspace)
       for {
         of <- draft
         build <- of.build
+        listed <- listing(files, site, languageServer)
         ofText <- telling(of.numbered, rolled)
         ofBuild <- telling(build, rolled)
+        ofFiles <- telling(listed, rolled)
       } yield new SessionProvider[EditorFetch, EditorCommand] {
         // Before the answer is read, or a change in between is told to nobody.
         def answer(
@@ -38,10 +50,31 @@ private[runtime] object EditorProvider {
         ): IO[Answer] = fetch match {
           case EditorFetch.Card(at) => ofText(keys) *> of.card(at)
           case EditorFetch.Build    => ofBuild(keys) *> build.get
+          case EditorFetch.Files    => ofFiles(keys) *> listed.get
         }
 
         def run(command: EditorCommand, input: Json): IO[Json] =
           command match {
+            case EditorCommand.Open =>
+              EditorCommands
+                .read[Named](input)
+                .flatMap(f => files.text(f.segments))
+                .map(_.fold(Json.Null)(t => Json.obj("text" -> t.asJson)))
+            case EditorCommand.Save =>
+              EditorCommands
+                .read[Saving](input)
+                .flatMap(s =>
+                  files.save(Named(s.file).segments, s.text, s.replaces)
+                )
+                .flatMap(
+                  _.liftTo[IO](
+                    FHError(403, "that is no file the editor may write")
+                  )
+                )
+                .map(
+                  _.fold(now => Json.obj("now" -> now.asJson), _.asJson)
+                )
+            case EditorCommand.Cards => of.cards
             case EditorCommand.Write =>
               EditorCommands
                 .read[Written](input)
@@ -66,6 +99,41 @@ private[runtime] object EditorProvider {
             case edit: EditorCommand.OfText => commands.run(edit, input)
           }
       }
+    }
+
+  /** Again once what is served has moved, which a save or another program's
+    * does.
+    */
+  private def listing(
+      files: EditorFiles,
+      site: LiveSite,
+      languageServer: Boolean
+  ): Resource[IO, Signal[IO, Answer]] =
+    (Stream.unit ++ site.moves.debounce(Settled))
+      .evalMap(_ => (files.list, site.defaultPath, site.paths).tupled)
+      .map((sources, home, pages) =>
+        Json.obj(
+          "files" -> sources.asJson,
+          "home" -> home.text.asJson,
+          "pages" -> pages.map(_.text).asJson,
+          "languageServer" -> languageServer.asJson
+        )
+      )
+      .changes
+      .zipWithIndex
+      .map((listed, n) => Answer(n, listed))
+      .hold1Resource
+
+  /** A reload installs its islands one by one. */
+  private val Settled: FiniteDuration = 200.millis
+
+  private final case class Named(file: String) derives Decoder {
+    def segments: List[String] = file.split("/", -1).toList
+  }
+
+  /** `replaces`: the text of the file as the editor last had it. */
+  private final case class Saving(file: String, text: String, replaces: String)
+      derives Decoder
 
   private def cardJson(card: NodeId): Json =
     Json.obj("card" -> Json.fromString(card))

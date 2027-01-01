@@ -1,7 +1,7 @@
 package fh.view.runtime.editor
 
 import cats.effect.kernel.Ref
-import cats.effect.std.Mutex
+import cats.effect.std.{Mutex, Supervisor}
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
@@ -55,6 +55,8 @@ private[runtime] final class Draft private (
     // A step's files stand until the next.
     evaluating: Mutex[IO],
     looked: Ref[IO, Option[CardCatalogue.Kept]],
+    looks: SignallingRef[IO, Looks],
+    beside: Supervisor[IO],
     // What the preview had with the texts built before the last.
     before: Ref[IO, SortedMap[Long, LiveSite.PlaceOf]],
     log: SelfAwareStructuredLogger[IO]
@@ -90,21 +92,25 @@ private[runtime] final class Draft private (
       )
     } yield Answer(now.numbered, can.asJson)
 
-  /** Which draft this is, the number of the text built last, and why the site
-    * and that text are not.
+  /** Which draft this is, the number of the text built last, why the site and
+    * that text are not, and how often the cards were looked up.
     */
   private[editor] def build: Resource[IO, Signal[IO, Answer]] =
     live.problem
       .map(_.map(BuildError.of(_, workspace)))
       .hold1Resource
       .flatMap(site =>
-        (site, ended: Signal[IO, Ended])
-          .mapN((site, last) =>
+        (site, ended: Signal[IO, Ended], looks: Signal[IO, Looks])
+          .mapN((site, last, cards) =>
             Json.obj(
               "draft" -> id.asJson,
               "site" -> site.asJson,
               "built" -> last.writing.asJson,
-              "text" -> last.why.asJson
+              "text" -> last.why.asJson,
+              "cards" -> Json.obj(
+                "looks" -> cards.number.asJson,
+                "why" -> cards.why.asJson
+              )
             )
           )
           .discrete
@@ -114,30 +120,37 @@ private[runtime] final class Draft private (
           .hold1Resource
       )
 
-  /** What can be added to it ([[CardCatalogue]]). */
-  def catalogue: IO[Json] = {
-    def held(key: String) = looked.get.map(_.filter(_.key == key))
+  /** What can be added ([[CardCatalogue]]): what was looked up last, whether
+    * that still holds, and the number of that look. Where it does not hold it
+    * is looked up again, and [[build]] says when that has ended.
+    */
+  def cards: IO[Json] =
     for {
       sources <- asked.get.flatMap(a => sourcesWith(a.unsaved))
       key <- blocking(CardCatalogue.key(workspace, sources))
-      kept <- held(key).flatMap(
-        _.fold(
-          // Asked for twice, the second has it from the first.
-          evaluating.lock.surround(
-            held(key).flatMap(_.fold(lookUp(key, sources))(IO.pure))
-          )
-        )(IO.pure)
-      )
-    } yield kept.catalogue
-  }
-
-  /** The one looked up last, at once, and whether it still holds. */
-  def catalogueKept: IO[(last: Option[Json], holds: Boolean)] =
-    for {
-      sources <- asked.get.flatMap(a => sourcesWith(a.unsaved))
-      key <- blocking(CardCatalogue.key(workspace, sources))
+      count <- looks.get
       last <- looked.get
-    } yield (last.map(_.catalogue), last.exists(_.key == key))
+      holds = last.exists(_.key == key)
+      _ <- IO.unlessA(holds)(beside.supervise(look(key, sources)).void)
+    } yield Json.obj(
+      "catalogue" -> last.map(_.catalogue).asJson,
+      "holds" -> holds.asJson,
+      "looks" -> count.number.asJson
+    )
+
+  private def look(key: String, sources: PklDraft.Sources): IO[Unit] =
+    // Asked for twice, the second has it from the first.
+    evaluating.lock
+      .surround(
+        looked.get.flatMap(l =>
+          IO.unlessA(l.exists(_.key == key))(lookUp(key, sources).void)
+        )
+      )
+      .attempt
+      .flatMap(r =>
+        looks
+          .update(l => Looks(l.number + 1, r.left.toOption.map(Site.messageOf)))
+      )
 
   private def lookUp(
       key: String,
@@ -412,6 +425,10 @@ private[runtime] object Draft {
 
   private def blocking[A](a: => A): IO[A] = IO.blocking(a)
 
+  /** How often the cards were looked up, and why the last time gave none. */
+  private final case class Looks(number: Long, why: Option[String])
+      derives CanEqual
+
   /** `writing`: the newest that was built, or failed to; `why` it did. */
   private final case class Ended(writing: Long, why: Option[BuildError])
       derives CanEqual
@@ -525,6 +542,8 @@ private[runtime] object Draft {
       looked <- blocking(CardCatalogue.read(workspace))
         .flatMap(Ref[IO].of(_))
         .toResource
+      looks <- SignallingRef[IO].of(Looks(0L, None)).toResource
+      beside <- Supervisor[IO]
       before <- Ref[IO]
         .of(SortedMap.empty[Long, LiveSite.PlaceOf])
         .toResource
@@ -542,6 +561,8 @@ private[runtime] object Draft {
         installing,
         evaluating,
         looked,
+        looks,
+        beside,
         before,
         log
       )

@@ -1,17 +1,12 @@
 package fh.view.runtime.editor
 
-import fh.view.model.PagePath
 import fh.view.runtime.http.FrontendAssets
 import fh.view.testkit.TestAuth
 
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import cats.syntax.all.*
-import io.circe.Json
 import io.circe.parser.parse
-import io.circe.syntax.*
 import org.http4s.*
-import org.http4s.circe.*
 import org.http4s.implicits.*
 
 /** What the editor offers to edit, plus the bundle it boots from. The bundle is
@@ -62,8 +57,8 @@ class EditorSuite extends munit.FunSuite {
     // pins that ordering.
     workspace { ws =>
       val r = routes(ws).orNotFound
-      val (fileStatus, _) = get(ws, "/edit/files")
-      assertEquals(fileStatus, Status.Ok)
+      val overlay = Request[IO](Method.GET, uri"/edit/overlay.css")
+      assertEquals(r.run(overlay).unsafeRunSync().status, Status.Ok)
       assertEquals(
         r.run(Request[IO](Method.GET, uri"/lsp/pkl")).unsafeRunSync().status,
         Status.ServiceUnavailable
@@ -101,35 +96,16 @@ class EditorSuite extends munit.FunSuite {
     new EditorRoutes(
       ws,
       TestAuth.openGate,
-      None,
-      IO.pure(PagePath(List("home"))),
-      IO.pure(List(PagePath(List("home")), PagePath(List("kitchen"))))
+      None
     ).routes(null)
 
-  private def get(ws: os.Path, path: String): (Status, String) = {
-    val resp = routes(ws).orNotFound
-      .run(Request[IO](Method.GET, Uri.unsafeFromString(path)))
-      .unsafeRunSync()
-    (
-      resp.status,
-      resp.body.through(fs2.text.utf8.decode).compile.string.unsafeRunSync()
-    )
-  }
+  private def text(ws: os.Path, file: String): Option[String] =
+    EditorFiles(ws).text(List(file)).unsafeRunSync()
 
   test("the file list carries the sources, each with its kind") {
     workspace { ws =>
-      val (status, body) = get(ws, "/edit/files")
-      assertEquals(status, Status.Ok)
-      val entries = parse(body).toOption
-        .flatMap(_.asArray)
-        .toList
-        .flatten
-        .flatMap(e =>
-          (
-            e.hcursor.get[String]("name").toOption,
-            e.hcursor.get[String]("kind").toOption
-          ).tupled
-        )
+      val entries =
+        EditorFiles(ws).list.unsafeRunSync().map(f => f.name -> f.kind)
       // Exactly one entrypoint; everything else is an ordinary source, dimmed
       // in the list (ADR 0021).
       assertEquals(
@@ -144,17 +120,6 @@ class EditorSuite extends munit.FunSuite {
       val names = entries.map(_._1)
       assert(!names.contains("PklProject.deps.json"), clue = names)
       assert(!names.exists(_.startsWith(".fh")), clue = names)
-    }
-  }
-
-  test("the dashboard list is the LIVE slugs, not the files") {
-    workspace { ws =>
-      val (status, body) = get(ws, "/edit/dashboards")
-      assertEquals(status, Status.Ok)
-      assertEquals(
-        parse(body).flatMap(_.as[List[String]]).toOption,
-        Some(List("home", "kitchen"))
-      )
     }
   }
 
@@ -233,35 +198,32 @@ class EditorSuite extends munit.FunSuite {
   test("a save is of the text the editor had, or is told what is there now") {
     workspace { ws =>
       val file = ws / "pkl-tabs.pkl"
-      def save(text: String, replaces: String): (Status, String) =
-        routes(ws).orNotFound
-          .run(
-            Request[IO](Method.POST, uri"/edit/file/pkl-tabs.pkl").withEntity(
-              Json.obj("text" -> text.asJson, "replaces" -> replaces.asJson)
-            )
-          )
-          .flatMap(resp => resp.as[String].map(resp.status -> _))
+      // The text that is there instead, if it is refused.
+      def save(text: String, replaces: String): Option[String] =
+        EditorFiles(ws)
+          .save(List("pkl-tabs.pkl"), text, replaces)
           .unsafeRunSync()
+          .flatMap(_.left.toOption)
 
       os.write.over(file, "// one\r\n// two")
-      assertEquals(save("// mine", "// one\n// two")._1, Status.Ok)
+      assertEquals(save("// mine", "// one\n// two"), None)
       assertEquals(os.read(file), "// mine")
 
       os.write.over(file, "// theirs")
       assertEquals(
         save("// mine too", "// mine"),
-        (Status.Conflict, "// theirs")
+        Some("// theirs")
       )
       assertEquals(os.read(file), "// theirs")
-      assertEquals(save("// mine too", "// theirs")._1, Status.Ok)
+      assertEquals(save("// mine too", "// theirs"), None)
       assertEquals(os.read(file), "// mine too")
 
       // Nothing is lost where both wrote the same.
-      assertEquals(save("// mine too", "// mine")._1, Status.Ok)
+      assertEquals(save("// mine too", "// mine"), None)
 
       val _ = os.remove(file)
-      assertEquals(save("// back", "// mine too"), (Status.Conflict, ""))
-      assertEquals(save("// back", "")._1, Status.Ok)
+      assertEquals(save("// back", "// mine too"), Some(""))
+      assertEquals(save("// back", ""), None)
       assertEquals(os.read(file), "// back")
     }
   }
@@ -282,19 +244,24 @@ class EditorSuite extends munit.FunSuite {
       List("første etasje.pkl", "gång-2.pkl").foreach { name =>
         assertEquals(put(name), Status.Ok, clue = name)
         assertEquals(os.read(ws / name), "// mine")
-        assertEquals(
-          get(ws, s"/edit/file/${Uri.encode(name)}"),
-          (Status.Ok, "// mine")
-        )
+        assertEquals(text(ws, name), Some("// mine"))
       }
       List("..", "../up.pkl", ".hidden.pkl", "a/../../up.pkl", "a\\b.pkl")
-        .foreach(name => assertEquals(put(name), Status.Forbidden, clue = name))
+        .foreach { name =>
+          assertEquals(put(name), Status.Forbidden, clue = name)
+          assertEquals(
+            EditorFiles(ws).text(name.split("/").toList).unsafeRunSync(),
+            None,
+            clue = name
+          )
+        }
     }
   }
 
   test("PklProject is readable and writable; its lockfile is neither") {
     workspace { ws =>
-      assertEquals(get(ws, "/edit/file/PklProject")._1, Status.Ok)
+      assert(text(ws, "PklProject").isDefined)
+      assertEquals(text(ws, "PklProject.deps.json"), None)
 
       val written = routes(ws).orNotFound
         .run(

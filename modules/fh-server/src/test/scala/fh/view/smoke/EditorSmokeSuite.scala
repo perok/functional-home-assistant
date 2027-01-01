@@ -14,6 +14,9 @@ import fh.view.runtime.TestServer
 import fh.view.runtime.http.Server
 import fh.view.testkit.{HouseFixture, LspClient}
 
+import io.circe.Json
+import io.circe.syntax.*
+
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
@@ -38,6 +41,16 @@ class EditorSmokeSuite extends SmokeSuite {
         page.locator("fh-editor").getAttribute(s"data-on:fh-$name")
       )
       .fold(sys.error(s"no command $name"))(url => s"**/$url*")
+
+  /** Where the file `name` is on the disk, as the editor is told. */
+  private def pathOf(page: Page, name: String): String =
+    page
+      .evaluate(
+        """name => JSON.parse(document.querySelector("fh-editor").getAttribute("files"))
+          |  .files.find(f => f.name === name).path""".stripMargin,
+        name
+      )
+      .toString
 
   /** The entry open in the editor; `route` gets the socket's traffic first. */
   private def editing(
@@ -312,11 +325,11 @@ class EditorSmokeSuite extends SmokeSuite {
       keys.insertText("x")
       val edited = coloured(page)
       val _ = page.waitForResponse(
-        "**/edit/file/home-entry.pkl",
+        command(page, "save"),
         () => keys.press("Control+s")
       )
       val _ = page.waitForResponse(
-        "**/edit/file/home-entry.pkl",
+        command(page, "open"),
         () => page.locator("#fh-file-list li.active").click()
       )
       assertThat(page.locator("#fh-status-msg")).hasText("")
@@ -519,18 +532,21 @@ class EditorSmokeSuite extends SmokeSuite {
       val listed = page.locator("#fh-add-cards")
       def list(name: String): String =
         s"""{"cards":[{"from":"own.pkl","name":"$name","doc":"","several":false,"takes":[]}],"entities":[],"areas":[],"floors":[]}"""
-      def answer(route: Route, json: String): Unit =
-        route.fulfill(
-          new Route.FulfillOptions()
-            .setContentType("application/json")
-            .setBody(json)
-        )
-      val waiting = new java.util.concurrent.LinkedBlockingQueue[Route]
+      var over = false
       page.route(
-        "**/catalogue/kept",
-        answer(_, s"""{"catalogue":${list("before")},"holds":false}""")
+        command(page, "cards"),
+        { route =>
+          val node = route.request().url().split("node=").last
+          val name = if (over) "after" else "before"
+          val kept =
+            s"""{"catalogue":${list(name)},"holds":$over,"looks":10}"""
+          route.fulfill(
+            new Route.FulfillOptions()
+              .setContentType("application/json")
+              .setBody(Json.obj(s"_${node}__output" -> kept.asJson).noSpaces)
+          )
+        }
       )
-      page.route("**/catalogue", waiting.put(_))
       card(page, "c.column(new {\n  c.title(\"one\")\n})")
       page.locator("#fh-pick").click()
       page
@@ -541,8 +557,16 @@ class EditorSmokeSuite extends SmokeSuite {
       page.locator("#fh-card-add").click()
       assertThat(listed).hasText("before  own.pkl")
       assertThat(status).hasText("Refreshing cards…")
-      page.waitForCondition(() => !waiting.isEmpty)
-      waiting.forEach(answer(_, list("after")))
+      over = true
+      // What the server says once it has looked.
+      val _ = page.evaluate(
+        """() => {
+          |  const editor = document.querySelector("fh-editor")
+          |  const told = JSON.parse(editor.getAttribute("told"))
+          |  told.cards = { looks: 11, why: null }
+          |  editor.setAttribute("told", JSON.stringify(told))
+          |}""".stripMargin
+      )
       assertThat(listed).hasText("after  own.pkl")
       assertThat(status).hasText("")
     }
@@ -666,13 +690,14 @@ class EditorSmokeSuite extends SmokeSuite {
         page.route(command(page, name), r => route = Some(r))
         f
         page.waitForCondition(() => route.isDefined)
-        page.unroute(command(page, name))
         // The form is told once the card is looked up in the new text.
         val _ =
           page.waitForResponse(
             command(page, "look"),
             () => route.foreach(_.resume())
           )
+        // Not before: it lets go of what is held.
+        page.unroute(command(page, name))
         page.waitForTimeout(200)
       }
       card(
@@ -919,11 +944,7 @@ class EditorSmokeSuite extends SmokeSuite {
       val text = page.locator(".cm-content")
       val unsaved = page.locator("#fh-file-list li.unsaved")
       val file = os.Path(
-        page
-          .evaluate(
-            "() => fetch('edit/files').then(r => r.json()).then(fs => fs.find(f => f.name === 'home-entry.pkl').path)"
-          )
-          .toString
+        pathOf(page, "home-entry.pkl")
       )
 
       def elsewhere(titles: String*): Unit = {
@@ -941,7 +962,7 @@ class EditorSmokeSuite extends SmokeSuite {
       }
 
       elsewhere("first", "second")
-      assertThat(text).not().containsText("second")
+      assertThat(text).containsText("c.title(\"second\")")
       page.locator("#fh-pick").click()
       assertThat(preview.locator("html.fh-picking")).hasCount(1)
       preview
@@ -962,7 +983,7 @@ class EditorSmokeSuite extends SmokeSuite {
 
       write(page, "// mine")
       elsewhere("fourth", "second")
-      val _ = page.waitForResponse("**/edit/file/home-entry.pkl", () => back())
+      val _ = page.waitForResponse(command(page, "open"), () => back())
       page.waitForTimeout(200)
       assertThat(text).containsText("// mine")
       assertThat(text).not().containsText("fourth")
@@ -1008,7 +1029,7 @@ class EditorSmokeSuite extends SmokeSuite {
       tab("Preview").click()
       shown("Preview")
       val _ =
-        page.waitForResponse("**/edit/file/home-entry.pkl", () => save.click())
+        page.waitForResponse(command(page, "save"), () => save.click())
       assertThat(page.locator("#fh-status-msg")).containsText("saved")
       assertThat(save).isDisabled()
 
@@ -1074,16 +1095,11 @@ class EditorSmokeSuite extends SmokeSuite {
       /** Ctrl+S, and the server told of the file as its watcher would be. */
       def save(): Unit = {
         val _ = page.waitForResponse(
-          "**/edit/file/home-entry.pkl",
+          command(page, "save"),
           () => page.keyboard().press("Control+s")
         )
         val file = os.Path(
-          page
-            .evaluate(
-              """() => fetch("edit/files").then(r => r.json())
-                |  .then(fs => fs.find(f => f.name == "home-entry.pkl").path)""".stripMargin
-            )
-            .toString
+          pathOf(page, "home-entry.pkl")
         )
         ts.edit(file, os.read(file)).unsafeRunSync()
       }
