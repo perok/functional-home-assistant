@@ -131,9 +131,6 @@ two admins have one role, and a draft each.
   answers are not kept in the stage cache either.
 - **Only an admin is answered by the editor's**, whatever the island's `access`: every dashboard's text is
   not one island's to give away. Anyone else's card has the error its step says.
-- **What is asked may be what the page posts**: which card was picked cannot be listed at the build, so
-  the parameter is a variable's value as it is (ADR 0033): one typed value (`TextPlace`), as JSON, held to
-  its type at the press.
 - A draft's own preview has no such provider, or it would open a draft of the draft.
 
 A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.

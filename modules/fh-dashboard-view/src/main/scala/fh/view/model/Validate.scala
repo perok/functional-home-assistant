@@ -1,6 +1,5 @@
 package fh.view.model
 
-import fh.view.fetch.TextPlace
 import fh.view.runtime.decide.{Cel, Steps}
 import fh.view.runtime.render.Templates
 import cats.syntax.all.*
@@ -181,8 +180,7 @@ private[model] object Validate:
       }
 
     /** A chosen window's `by` ([[chosenErrors]]); every window it could pick is
-      * one HA answers. The editor's variable is declared, at a value it takes.
-      * A viewer's value is checked at the write.
+      * one HA answers. A viewer's value is checked at the write.
       */
     def askErrors(
         nodeId: String,
@@ -199,29 +197,7 @@ private[model] object Validate:
             case Choice.Fixed(_)     => problems
             case c: Choice.Chosen[?] =>
               chosenErrors(at, "its window", "the window", c, scope) ++ problems
-        case FetchTemplate.Card(by) =>
-          undeclared(at, List(by), scope) ++
-            scope
-              .get(by)
-              .flatten
-              .flatMap(TextPlace.posted(_).left.toOption)
-              .map(why =>
-                s"$at reads the variable '$by' at its declared value: $why"
-              )
         case _: FetchTemplate.Editor => Nil
-
-    def undeclared(
-        at: String,
-        variables: List[String],
-        scope: Dashboard.Declared
-    ): List[String] =
-      variables
-        .filterNot(scope.contains)
-        .map(v =>
-          s"$at reads the variable '$v', which no ancestor declares — " +
-            "declare it on the node that owns the choice, or write the " +
-            "value down"
-        )
 
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
@@ -238,7 +214,13 @@ private[model] object Validate:
         mayBeNone: Boolean = false
     ): List[String] =
       val Choice.Chosen(by, cases, _) = c
-      val refErrors = undeclared(at, by.variables.sorted, scope)
+      val refErrors = by.variables.sorted
+        .filterNot(scope.contains)
+        .map(v =>
+          s"$at reads the variable '$v', which no ancestor declares — " +
+            "declare it on the node that owns the choice, or write the " +
+            "value down"
+        )
       val keyType = by.typed(Nil) match
         case Left(m) =>
           Left(

@@ -87,12 +87,6 @@ PICKS a typed value — a history window — rather than being one. With no `oth
 takes is refused at the write, and a declared one fails the build. Keys are typed by `by`, and `by`
 may read state too (an entity picking a window), but never a fetch.
 
-**Or a fetch takes the value as it is**, where what may be asked cannot be listed: `p.editor.card(v)` asks
-about the card that stands where `v` says (ADR 0031). Its reader says at the write whether a value is
-one, as a missing case does. Such a value is chosen by a **posted** text (`v.choosePosted(p)`), what the
-card's script says at the press, so the declared call names the key and not the value. No pending ask is
-written for one, as only the server has read it by then: the press's own busy signal shows the wait.
-
 ### A value is per session, addressed to the declarer
 
 Keying by declarer is what makes a shadow safe from the write side. The declared value fills

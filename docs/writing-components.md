@@ -503,16 +503,6 @@ takes checks, and a value they refuse refuses the press before Home Assistant he
 it: `.postingChecked("brightness", dragged, simpleMod.within(0, 255))`, or
 `simpleMod.checkCel("value.size() == 2 && value[0] <= 360.0")` for a list.
 
-The posted value can also be the viewer's own choice, and go nowhere near Home Assistant. For a
-variable `picked`, `picked.choosePosted(at)` is a tap that sets it to the text posted as `at`:
-
-```pkl
-const local at: slotMod.PostedRead = new { key = "at"; type = "text"; js = "evt.detail" }
-```
-
-Every card that reads `picked` has to know what to do with the text (a `match` needs a case for it, or
-an `otherwise`), or the press is refused.
-
 ### A press that gives something back
 
 A provider has **commands** beside what it can be read for. The server does one once, at the press, and

@@ -9,7 +9,6 @@ import fh.view.fetch.Answer
 import fh.view.build.{
   BuildError,
   CardCatalogue,
-  CardEdits,
   CardPlaces,
   DashboardBuild,
   Minifier,
@@ -71,26 +70,6 @@ private[runtime] final class Draft private (
     asked
       .updateAndGet(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
       .map(_.writing)
-
-  /** The number of the text as it is. */
-  private[editor] def numbered: Signal[IO, Long] =
-    Signal.mapped(asked)(_.numbered).changes
-
-  /** What can be done to the card that stands at `item`, in the text as it is
-    * ([[CardEdits.of]]).
-    */
-  def card(item: CardPlaces.Item): IO[Answer] =
-    for {
-      now <- asked.get
-      sources <- sourcesWith(now.unsaved)
-      can <- IO(
-        sources
-          .get(item.file)
-          .fold(CardEdits.none(s"There is no ${item.file}."))(
-            CardEdits.of(_, item)
-          )
-      )
-    } yield Answer(now.numbered, can.asJson)
 
   /** Which draft this is, the number of the text built last, why the site and
     * that text are not, and how often the cards were looked up.
@@ -440,9 +419,7 @@ private[runtime] object Draft {
       writing: Long,
       page: PagePath,
       moves: Long
-  ) derives CanEqual {
-    def numbered: Long = writing + moves
-  }
+  ) derives CanEqual
 
   private final case class Wanted(
       page: PagePath,

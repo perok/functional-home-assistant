@@ -1,7 +1,7 @@
 package fh.view.model
 
 import fh.view.fetch.ProviderCommand
-import io.circe.{Decoder, DecodingFailure}
+import io.circe.Decoder
 import io.circe.derivation.ConfiguredDecoder
 
 import java.nio.charset.StandardCharsets
@@ -28,7 +28,7 @@ enum CallDecl derives CanEqual:
   /** This viewer's choice of the node variable `variable`, its declarer the
     * nearest one at the pressing node; `None` clears the choice.
     */
-  case SetVar(variable: String, value: Option[Choosing])
+  case SetVar(variable: String, value: Option[VarValue])
 
   /** What a provider does, given what the press posts as `input`: typed by the
     * command, which reads it (ADR 0031).
@@ -49,10 +49,7 @@ enum CallDecl derives CanEqual:
     case Service(service, target, data, exclude) =>
       service :: target.values.flatten.toList ++
         exclude.values.flatten ++ data.values
-    case SetVar(_, value) =>
-      value.toList.collect { case Choosing.Posted(key) =>
-        ValueExpr(Value.Posted(key, ValueType.Text))
-      }
+    case _: SetVar         => Nil
     case Command(_, input) =>
       List(ValueExpr(Value.Posted(input.key, ValueType.Json)))
   }
@@ -81,34 +78,6 @@ enum CallDecl derives CanEqual:
   */
 final case class PostedJson(key: String) derives CanEqual, Decoder
 
-/** What a choice sets its variable to. */
-enum Choosing derives CanEqual:
-  case Written(value: VarValue)
-
-  /** The text the press posts under `key`, which every reader of the variable
-    * has to take (ADR 0033).
-    */
-  case Posted(key: String)
-
-object Choosing:
-  import io.github.iltotore.iron.circe.given
-
-  /** A token, or a posted text as a call's data has one. */
-  given Decoder[Choosing] = Decoder.instance { c =>
-    if (c.value.isString) c.as[VarValue].map(Written(_))
-    else
-      c.as[Value].flatMap {
-        case Value.Posted(key, ValueType.Text) => Right(Posted(key))
-        case _                                 =>
-          Left(
-            DecodingFailure(
-              "a variable is set to a token, or to a posted text",
-              c.history
-            )
-          )
-      }
-  }
-
 /** A field of what a call does, as `seen` posts it: `{service, data: {k}}`, and
   * a later step's by its name, `'2.service'`.
   */
@@ -126,6 +95,7 @@ object CallDecl:
   type Step = Service | SetVar | Command
 
   import Strict.listMap
+  import io.github.iltotore.iron.circe.given
 
   given Decoder[CallDecl] =
     ConfiguredDecoder.derived(using Strict.configuration)
@@ -165,10 +135,7 @@ object CallId:
         sized(service.inputKey) + ids(target) + ids(exclude) +
           sized(keyed(data.map((k, e) => k -> e.inputKey)))
       case CallDecl.SetVar(variable, value) =>
-        "SetVar" + sized(variable) + value.fold("-") {
-          case Choosing.Written(v) => sized(v)
-          case Choosing.Posted(k)  => "posted" + sized(k)
-        }
+        "SetVar" + sized(variable) + value.fold("-")(sized)
       case CallDecl.Command(command, input) =>
         "Command" + sized(command.key) + sized(input.key)
       case s: CallDecl.Sequence =>

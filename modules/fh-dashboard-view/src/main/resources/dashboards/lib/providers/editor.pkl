@@ -7,15 +7,6 @@
 module providers.editor
 
 import "../core/slot.pkl" as slotMod
-import "../core/variable.pkl" as varMod
-
-/// What can be done to one card of the text.
-class CardFetch extends slotMod.Fetch {
-  provider = "editor"
-  name: "card" = "card"
-  hidden variable: varMod.Variable
-  fixed at: String = variable.name
-}
 
 /// Which draft it is, and why the site as saved, and the text as it is, are not
 /// built.
@@ -77,9 +68,3 @@ const hidden build: BuildFetch = new {}
 /// `{"files": …, "home": …, "pages": …, "languageServer": …}`. Given again when
 /// what is served has moved.
 const hidden files: FilesFetch = new {}
-
-/// What can be done to the card that stands where `picked` says,
-/// `{"file": "site.pkl", "line": 12, "column": 5}`: its first character. A
-/// card's script chooses that with [[varMod.Variable.choosePosted]]. Nothing is
-/// asked while `picked` has no value.
-const function card(picked: varMod.Variable): CardFetch = new { variable = picked }

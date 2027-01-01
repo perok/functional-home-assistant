@@ -7,8 +7,7 @@ import fh.view.fetch.{
   EditorCommand,
   EditorFetch,
   FetchKey,
-  SessionProvider,
-  TextPlace
+  SessionProvider
 }
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
@@ -18,9 +17,8 @@ import org.http4s.{Method, Request, ServerSentEvent}
 
 import scala.concurrent.duration.*
 
-/** A page asks of its own provider with a value it posts: `p.editor.card` over
-  * a variable `choosePosted` sets. What answers is a stub, so this is about who
-  * is answered, when, and for how long.
+/** A page asks of its own provider, and has it do things. What answers is a
+  * stub, so this is about who is answered, when, and for how long.
   */
 class EditorFetchSuite extends DumpOnTimeout {
 
@@ -36,9 +34,7 @@ class EditorFetchSuite extends DumpOnTimeout {
       |
       |access = c.access.public
       |
-      |const local picked = c.variable("picked")
       |local shown = c.variable("shown")
-      |const local at: slotMod.PostedRead = new { key = "at"; type = "text"; js = "evt.detail" }
       |const local answer = slotMod.slot("answer")
       |
       |const local posted: slotMod.PostedJson = new { key = "input"; js = "evt.detail" }
@@ -50,21 +46,19 @@ class EditorFetchSuite extends DumpOnTimeout {
       |local class Peek extends nodeMod.Node {
       |  card = "peek"
       |  cardDef = new nodeMod.CardDef {
-      |    attrs = "data-on:pick=\"\(tapMod.post(tapMod.tapCall, List(at)))\""
       |    template = "<code>\(answer)</code><b data-on:move=\"\(tapMod.post(moves, List(posted)))\"></b>"
       |  }
       |  slots {
       |    answer.of(new slotMod.Reading {
-      |      source = new slotMod.FetchRead { fetch = p.editor.card(picked) }
+      |      source = new slotMod.FetchRead { fetch = p.editor.build }
       |      steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
       |    })
-      |    ...tapMod.tapRoute(picked.choosePosted(at))
       |    moves
       |  }
       |}
       |
       |card = (c.column) {
-      |  vars { picked.startingEmpty(); shown.defaultingTo("yes") }
+      |  vars { shown.defaultingTo("yes") }
       |  children {
       |    c.iff(shown.valueIs("yes")).then(new Peek {})
       |    c.button("Leave", shown.choose("no"))
@@ -72,8 +66,8 @@ class EditorFetchSuite extends DumpOnTimeout {
       |}
       |""".stripMargin
 
-  /** The stub: each instance answers with its number, the place asked about and
-    * how often its text has moved.
+  /** The stub: each instance answers with its number, what it is asked and how
+    * often its text has moved.
     */
   private final class Drafts(
       opened: Ref[IO, Int],
@@ -152,21 +146,10 @@ class EditorFetchSuite extends DumpOnTimeout {
         )
         .noSpaces
 
-    /** What its card posts of the card at `place`; what is answered. */
-    def pick(place: String): IO[String] =
-      ts.postResult(
-        press("d_c_0_branch_0_0"),
-        as = Some(as),
-        body = body(Json.obj("at" -> Json.fromString(place)))
-      ).map(_._2)
-
     /** What its card has the provider do with `input`; what is answered. */
     def move(input: (String, Json)*): IO[String] =
       ts.postResult(
-        // Its second press, so not the first in the page.
-        TestDashboard
-          .pressIn(doc.html.split("data-on:move").last, "d_c_0_branch_0_0")
-          .getOrElse(sys.error(s"no command: ${doc.html}")),
+        press("d_c_0_branch_0_0"),
         as = Some(as),
         body = body(Json.obj(input*))
       ).map(_._2)
@@ -179,15 +162,16 @@ class EditorFetchSuite extends DumpOnTimeout {
         .pressIn(doc.html, node)
         .getOrElse(sys.error(s"no press on $node: ${doc.html}"))
 
+    /** What its card showed first. */
+    val drawn: String =
+      "<code>(.*?)</code>".r.findFirstMatchIn(doc.html).fold("")(_.group(1))
+
     /** Once its stream has said `text`. */
     def hears(text: String): IO[Unit] =
       TestDashboard.poll(heard.get)(_.contains(text)).void
 
     def allHeard: IO[String] = heard.get
   }
-
-  private def at(file: String, line: Int, column: Int): String =
-    TextPlace(file, line, column).asJson.noSpaces
 
   /** A page of `as` with its stream open. */
   private def page(ts: TestDashboard, as: String): Resource[IO, Page] =
@@ -207,18 +191,15 @@ class EditorFetchSuite extends DumpOnTimeout {
       _ <- ts.awaitPageStream(doc.conn).toResource
     } yield Page(ts, doc, as, heard)
 
-  test("a page is answered what it posts, and again as the text moves") {
+  test("a page is answered as it is drawn, and again as the answer moves") {
     served() { (ts, drafts) =>
       page(ts, ts.auth.defaultSession).use(p =>
         for {
-          none <- drafts.open.get
-          _ <- p.pick(at("lib/a file.pkl", 12, 5))
-          _ <- p.hears("draft 1, Card(TextPlace(lib/a file.pkl,12,5)), text 0")
           _ <- drafts.move(1)
-          _ <- p.hears("draft 1, Card(TextPlace(lib/a file.pkl,12,5)), text 1")
-          _ <- p.pick(at("site.pkl", 3, 1))
-          _ <- p.hears("draft 1, Card(TextPlace(site.pkl,3,1)), text 1")
-        } yield assertEquals(none, Set.empty)
+          _ <- p.hears("draft 1, Build, text 1")
+          _ <- drafts.move(1)
+          _ <- p.hears("draft 1, Build, text 2")
+        } yield assertEquals(p.drawn, "&quot;draft 1, Build, text 0&quot;")
       )
     }
   }
@@ -232,10 +213,6 @@ class EditorFetchSuite extends DumpOnTimeout {
       ).tupled
         .use((one, other) =>
           for {
-            _ <- one.pick(at("site.pkl", 1, 1))
-            _ <- one.hears("draft 1,")
-            _ <- other.pick(at("site.pkl", 1, 1))
-            _ <- other.hears("draft 2,")
             told <- other.move("input" -> input)
             none <- other.move()
             heard <- one.allHeard
@@ -283,20 +260,15 @@ class EditorFetchSuite extends DumpOnTimeout {
       ).tupled
         .use((one, other) =>
           for {
-            _ <- one.pick(at("site.pkl", 1, 1))
-            _ <- one.hears("draft 1,")
-            _ <- other.pick(at("site.pkl", 1, 1))
-            _ <- other.hears("draft 2,")
             _ <- drafts.move(1)
-            _ <- one.hears("text 1")
+            _ <- one.hears("draft 1, Build, text 1")
             // Its own next answer, so what it was sent before is in.
-            _ <- other.pick(at("site.pkl", 2, 2))
-            _ <- other.hears("Card(TextPlace(site.pkl,2,2))")
+            _ <- drafts.move(2)
+            _ <- other.hears("draft 2, Build, text 1")
             heard <- (one.allHeard, other.allHeard).tupled
           } yield {
             assert(!heard._1.contains("draft 2"), clue = heard._1)
             assert(!heard._2.contains("draft 1"), clue = heard._2)
-            assert(!heard._2.contains("text 1"), clue = heard._2)
           }
         )
     }
@@ -308,30 +280,15 @@ class EditorFetchSuite extends DumpOnTimeout {
         .sessionFor(TestAuth.guest)
         .flatMap(
           page(ts, _).use(p =>
-            for {
-              _ <- p.pick(at("site.pkl", 1, 1))
-              _ <- p.hears("unavailable")
-              open <- drafts.open.get
-            } yield assertEquals(open, Set.empty)
+            drafts.open.get.map { open =>
+              assertEquals(
+                p.drawn,
+                "{&quot;error&quot;:&quot;unavailable&quot;}"
+              )
+              assertEquals(open, Set.empty)
+            }
           )
         )
-    }
-  }
-
-  test("what names no place is refused, and asks nothing") {
-    served() { (ts, drafts) =>
-      page(ts, ts.auth.defaultSession).use(p =>
-        for {
-          why <- p.pick("somewhere")
-          open <- drafts.open.get
-        } yield {
-          assert(
-            why.contains("'somewhere' is not {"),
-            clue = why
-          )
-          assertEquals(open, Set.empty)
-        }
-      )
     }
   }
 
@@ -339,8 +296,6 @@ class EditorFetchSuite extends DumpOnTimeout {
     served(linger = 300.millis) { (ts, drafts) =>
       page(ts, ts.auth.defaultSession).use(p =>
         for {
-          _ <- p.pick(at("site.pkl", 1, 1))
-          _ <- p.hears("draft 1,")
           // Shown and quiet for several limits.
           _ <- IO.sleep(1.second)
           kept <- drafts.open.get
@@ -354,7 +309,7 @@ class EditorFetchSuite extends DumpOnTimeout {
   test("its draft closes once the page is gone") {
     served(linger = 300.millis) { (ts, drafts) =>
       page(ts, ts.auth.defaultSession)
-        .use(p => p.pick(at("site.pkl", 1, 1)) *> p.hears("draft 1,")) *>
+        .use(_ => drafts.open.get.assertEquals(Set(1))) *>
         TestDashboard.poll(drafts.open.get)(_.isEmpty).void
     }
   }

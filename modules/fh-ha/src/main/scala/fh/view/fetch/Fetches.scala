@@ -6,8 +6,7 @@ import fh.view.FHError
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
 import fh.view.model.{NodeId, Step}
 
-import io.circe.parser.decode
-import io.circe.{Codec, Decoder, DecodingFailure, Json}
+import io.circe.{Decoder, DecodingFailure, Json}
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -89,16 +88,13 @@ enum FetchRequest derives CanEqual {
 }
 
 /** What a page asks of the editor's provider. */
-enum EditorFetch derives CanEqual {
-
-  /** What can be done to the card whose first character stands there. */
-  case Card(at: TextPlace)
+enum EditorFetch(val name: String) derives CanEqual {
 
   /** Which draft it is, and why neither the site nor its text is built. */
-  case Build
+  case Build extends EditorFetch("build")
 
   /** The files there are to edit, and the pages there are to look at. */
-  case Files
+  case Files extends EditorFetch("files")
 }
 
 /** What the editor's provider does at a press (ADR 0037). None waits for a
@@ -178,20 +174,6 @@ object ProviderCommand {
           )
     }
   }
-}
-
-/** A character of a file of the workspace, both counted from 1. */
-final case class TextPlace(file: String, line: Int, column: Int)
-    derives Codec.AsObject,
-      CanEqual
-
-object TextPlace {
-
-  /** As a page posts one, which is a variable's text. */
-  def posted(json: String): Either[String, TextPlace] =
-    decode[TextPlace](json).leftMap(_ =>
-      s"'$json' is not {\"file\": …, \"line\": …, \"column\": …}"
-    )
 }
 
 /** A fetch as the dashboard declares it: the source key its answers are logged
