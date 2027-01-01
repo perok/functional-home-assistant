@@ -3,6 +3,7 @@ package fh.view.model
 import fh.view.fetch.{Lives, Provider}
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Cel, Evaluator, VarKey}
+import fh.view.runtime.http.FrontendAssets
 import fh.view.runtime.render.{CompiledTheme, Templates}
 import io.circe.{Decoder, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
@@ -442,19 +443,22 @@ object SignalBind:
   *     `theme.styles` in the cascade (ADR 0020).
   *   - `script`: the body of a setup the card's markup needs, which may
   *     `return` its undo ([[CardScript]]); a theme cannot drop it.
-  *   - `modules`: the script files it needs ([[ClientModule]]).
+  *   - `jsModules`: the script files it needs ([[JsModule]]).
   */
-/** A script file the server ships that a card's markup needs, by its vite
-  * entry.
+/** A script file a card's markup needs: where the card says it is, and the
+  * `url` a page has it at.
   */
-enum ClientModule(val entry: String) derives CanEqual:
-  case Apex extends ClientModule("apex")
-  case Editor extends ClientModule("editor")
+final case class JsModule private (address: String, url: String)
+    derives CanEqual
 
-object ClientModule:
-  given Decoder[ClientModule] = Decoder.decodeString.emap(s =>
-    values.find(_.entry == s).toRight(s"no client module '$s'")
-  )
+object JsModule:
+  def at(address: String): Either[String, JsModule] =
+    FrontendAssets
+      .at(address)
+      .map(JsModule(address, _))
+      .toRight(s"no script file at '$address'")
+
+  given Decoder[JsModule] = Decoder.decodeString.emap(at)
 
 /** A card's script, keyed on the page by its card, which is why a script
   * belongs to one card (`Validate`): the page runs `body` once per version and
@@ -469,7 +473,7 @@ case class CardDef(
     regions: Set[String] = Set.empty,
     css: String = "",
     script: Option[String] = None,
-    modules: List[ClientModule] = Nil
+    jsModules: List[JsModule] = Nil
 ) derives ConfiguredDecoder {
 
   /** Fixed nodes and a pick's case are spelled alike, which lets the document

@@ -42,7 +42,7 @@ The editor does more to the text than take what is typed. Each thing it can do i
 - **It is in a shadow root**, with its own markup and CSS: a morph does not look there, and a theme's
   rules do not reach it. What the page would hand down (font, colour) is set inside, since a page's rule
   for the element wins over the element's own.
-- **Its script comes as any card's does**, by `modules { "editor" }` (ADR 0020), so a site without one has none
+- **Its script comes as any card's does**, by `jsModules` (ADR 0020), so a site without one has none
   of it. That file is the element alone, 1.4 kB, and it loads the editor (some 600 kB) where one is shown. Were the
   editor itself the module, every page of the site would load it, for viewers who may not open it too.
 - **A page has one editor, whichever element shows it.** What is written, its undo and the open file stay

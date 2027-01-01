@@ -101,7 +101,7 @@ the jar). Paths without a module are under this one's `src/main/`.
 | CSS and JS of cards and themes, minified | `scala/…/build/Minifier.scala` | `modules/minify-wasm/README.md` |
 | the laptop's CLI | `scripts/fh.sc` | ADR 0010. Its suite is not sbt's: `cd scripts && SCALA_TEST_MODE=true scala-cli test .` |
 | the editor | `fh-server`'s `runtime/editor/`, `src/js/editor/`, `lib/components/admin.pkl` | ADR 0037 |
-| the browser's own code | `src/js/`, bundled by `vite.config.ts` | that file's comments. All TypeScript but the vendored Datastar. `shell.ts`, `overlay.ts` and `sw.ts` are classic scripts: they import types and nothing else, or the build fails |
+| the browser's own code | `src/js/`, bundled by `vite.config.ts` | that file's comments. All TypeScript but the vendored Datastar. `shell.ts`, `overlay.ts` and `sw.ts` are classic scripts: they import types and CSS as text (`?inline`), or the build fails |
 
 The library, `resources/dashboards/lib/`, has three tiers by audience (**ADR 0015 before adding a module,
 a default or a re-export**):

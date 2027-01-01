@@ -42,7 +42,7 @@ the card, and an empty SVG of the chart's proportions as its content.
 - **The empty SVG holds the size**, before the chart is drawn and under it after: it sizes the card,
   and in a popup the card is what sizes the dialog, so drawing moves nothing.
 - **A chart is drawn in the first frame it is in**, on a reload too: a page that opens showing one
-  loads the library from its head, ahead of the module that defines the element (`cardDef.modules`,
+  loads the library from its head, ahead of the module that defines the element (`cardDef.jsModules`,
   ADR 0020), and holds the paint for both (`blocking="render"`). Each half is needed: an `import()`
   once the element exists is too late even from cache, and without the hold 12 of 15 reloads at a
   quarter of the CPU speed painted the empty box between the two scripts, against 0 of 30 with it.

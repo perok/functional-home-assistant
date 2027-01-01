@@ -1,7 +1,7 @@
 package fh.view.runtime.http
 
 import cats.effect.IO
-import fh.view.model.{ClientModule, PagePath}
+import fh.view.model.{JsModule, PagePath}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
 import fh.view.build.{AdminSite, Site}
@@ -117,8 +117,8 @@ private[runtime] object PageShell {
   }
 
   // The browser runs a module once however often it is imported.
-  private def importCalls(modules: List[ClientModule]): String =
-    modules.map(m => s"import('./${FrontendAssets.url(m.entry)}');").mkString
+  private def importCalls(modules: List[JsModule]): String =
+    modules.map(m => s"import('./${m.url}');").mkString
 
   /** The page's module scripts, in the head so the browser has them early, and
     * in order: what a shown card needs is there when Datastar's module defines
@@ -127,10 +127,10 @@ private[runtime] object PageShell {
     * ignores it. The rest waits for the page, or a popup nobody opened would
     * delay it.
     */
-  def moduleTags(shown: Set[ClientModule], all: List[ClientModule]): String = {
+  def moduleTags(shown: Set[JsModule], all: List[JsModule]): String = {
     val (now, later) = all.partition(shown)
     val hold = if (now.isEmpty) "" else """ blocking="render""""
-    val tags = (now.map(m => FrontendAssets.url(m.entry)) :+ DatastarScript)
+    val tags = (now.map(_.url) :+ DatastarScript)
       .map(src => s"""  <script type="module"$hold src="$src"></script>""")
     val rest = Option.when(later.nonEmpty)(
       s"  <script>addEventListener('load',()=>{${importCalls(later)}})</script>"
@@ -281,8 +281,7 @@ private[runtime] object PageShell {
     val editAssets =
       if (!editMode) ""
       else
-        s"""<link rel="stylesheet" href="edit/overlay.css">
-           |<script>window.__FH_EDIT__={"slug":"$slug","base":"$baseHref"};</script>
+        s"""<script>window.__FH_EDIT__={"slug":"$slug","base":"$baseHref"};</script>
            |<script src="${FrontendAssets.url(
             "overlay"
           )}"></script>""".stripMargin

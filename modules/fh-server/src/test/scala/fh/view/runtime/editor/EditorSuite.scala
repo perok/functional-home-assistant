@@ -53,13 +53,8 @@ class EditorSuite extends munit.FunSuite {
   }
 
   test("a page's overlay has its stylesheet") {
-    workspace { ws =>
-      val overlay = Request[IO](Method.GET, uri"/edit/overlay.css")
-      assertEquals(
-        routes(ws).orNotFound.run(overlay).unsafeRunSync().status,
-        Status.Ok
-      )
-    }
+    val overlay = bundle("overlay")
+    assert(overlay.contains("#fh-edit-bar{"), clue = overlay)
   }
 
   test("only files the manifest names are served") {

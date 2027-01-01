@@ -1,5 +1,5 @@
 /* Edit-mode overlay: a per-node toolbar + debug tooltip + hover outline.
-   Injected into the dashboard page only under ?edit=1 (see PageShell.page). */
+   In the script that draws them (`overlay.ts`). */
 #fh-edit-bar { position: absolute; z-index: 99999; display: none; gap: 2px; transform: translateY(-100%) }
 /* `all`: a theme draws buttons too, and larger. */
 #fh-edit-bar button { all: unset; font: 11px system-ui; background: #3b82f6; color: #fff; border: 0; border-radius: 3px 3px 0 0; padding: 1px 6px; cursor: pointer }

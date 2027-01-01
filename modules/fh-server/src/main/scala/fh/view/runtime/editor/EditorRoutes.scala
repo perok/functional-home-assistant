@@ -8,8 +8,7 @@ import org.http4s.circe.*
 import org.http4s.dsl.io.*
 
 /** What of the editor is not its provider's ([[EditorProvider]]):
-  * `fh push --write`, whose write the source watcher's reload takes up, and the
-  * stylesheet of a page's overlay.
+  * `fh push --write`, whose write the source watcher's reload takes up.
   */
 final class EditorRoutes(
     dashboardsDir: os.Path,
@@ -23,9 +22,6 @@ final class EditorRoutes(
     */
   val routes: HttpRoutes[IO] =
     AuthGate.require(gate, Requirement.Admin) {
-      case req @ GET -> Root / "edit" / EditorRoutes.OverlayCss =>
-        EditorRoutes.overlayCss(req)
-
       // Whatever is there: `fh push --write` sends what is on another disk.
       case req @ PUT -> "edit" /: "file" /: rest =>
         req.bodyText.compile.string
@@ -42,11 +38,4 @@ object EditorRoutes {
 
   // Named because it has no `.pkl` extension.
   val Manifest: String = "PklProject"
-
-  val OverlayCss: String = "overlay.css"
-
-  def overlayCss(req: Request[IO]): IO[Response[IO]] =
-    StaticFile
-      .fromResource(s"/editor/$OverlayCss", Some(req))
-      .getOrElseF(NotFound())
 }

@@ -53,7 +53,7 @@ class Editor extends nodeMod.Node {
   card = "editor"
   cardDef = new nodeMod.CardDef {
     classes = "fh-editor-card"
-    modules { "editor" }
+    jsModules { "classpath:/web/editor.js" }
     template = #"<fh-editor told="\#(told)" files="\#(files)" data-signals:\#(tapMod.outputSig)="''" data-attr:output="$\#(tapMod.outputSig)"\#(presses)></fh-editor>"#
     css = """
       .fh-editor-card{position:relative;min-block-size:28rem}
