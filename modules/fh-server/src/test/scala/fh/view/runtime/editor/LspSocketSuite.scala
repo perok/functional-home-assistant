@@ -45,6 +45,21 @@ class LspSocketSuite extends DumpOnTimeout {
     }
   }
 
+  test(
+    "neither language server is given what this process has in its environment"
+  ) {
+    val ws = os.temp.dir()
+    List(LanguageServer.Pkls(ws / "pkls"), LanguageServer.PklLsp(ws / "jar"))
+      .foreach { s =>
+        val started = s.process(ws)
+        assert(!started.inheritEnv, clue = s)
+        assertEquals(
+          started.extraEnv.keySet -- Set("PATH", "XDG_CACHE_HOME"),
+          Set(fh.view.build.PklLspProject.DescribedEnv)
+        )
+      }
+  }
+
   // An author reading their page: minutes with nothing sent.
   test("a socket nobody writes on outlives the server's idle limit") {
     // A ping not answered before the next one closes the socket too, so the

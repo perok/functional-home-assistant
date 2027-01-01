@@ -10,13 +10,13 @@ import "simple.pkl" as simpleMod
 import "../hass.pkl"
 import "../hass/actions.pkl" as hassActions
 
-/// HA expands an area or a floor when the call runs, so a light added to the
-/// room later is included. A tally (`q.from(…).where(…).count()`) the server
-/// expands at the press, to the candidates present then.
 /// The path of a page of the site: `"kitchen"`, or `"upstairs/bedroom"`. An
 /// argument of this type is given by a list of the pages in the editor's form.
 typealias PagePath = String
 
+/// HA expands an area or a floor when the call runs, so a light added to the
+/// room later is included. A tally (`q.from(…).where(…).count()`) the server
+/// expands at the press, to the candidates present then.
 typealias Target = hass.Entity|hass.Area|hass.Floor|pred.Tally
 
 typealias CallValue = hass.DataValue

@@ -29,25 +29,25 @@ private[view] enum LanguageServer {
     // Both find packages only under this, through the link the build keeps.
     val cache =
       PklLspProject.cacheHome(PklBuild.workspaceCacheDir(workspace)).toString
-    this match
-      case Pkls(binary) =>
-        // Nothing else of this process' environment, which holds HA's token.
-        ProcessBuilder(binary.toString)
-          .withInheritEnv(false)
-          .withExtraEnv(
-            Map(
-              "PATH" -> sys.env.getOrElse("PATH", "/usr/bin:/bin"),
-              "XDG_CACHE_HOME" -> cache,
-              PklLspProject.DescribedEnv -> PklLspProject
-                .described(workspace)
-                .toString
-            )
-          )
-      case PklLsp(jar) =>
+    val program = this match
+      case Pkls(binary) => ProcessBuilder(binary.toString)
+      case PklLsp(jar)  =>
         ProcessBuilder(
           LanguageServer.javaExecutable,
           LanguageServer.JvmOptions :+ "-jar" :+ jar.toString
-        ).withExtraEnv(Map("XDG_CACHE_HOME" -> cache))
+        )
+    // Nothing else of this process' environment, which holds HA's token.
+    program
+      .withInheritEnv(false)
+      .withExtraEnv(
+        Map(
+          "PATH" -> sys.env.getOrElse("PATH", "/usr/bin:/bin"),
+          "XDG_CACHE_HOME" -> cache,
+          PklLspProject.DescribedEnv -> PklLspProject
+            .described(workspace)
+            .toString
+        )
+      )
   }
 
   /** What `initialize` says besides the client's own. */

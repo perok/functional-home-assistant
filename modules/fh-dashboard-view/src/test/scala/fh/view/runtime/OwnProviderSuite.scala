@@ -19,8 +19,8 @@ import scala.concurrent.duration.*
   */
 class OwnProviderSuite extends DumpOnTimeout {
 
-  private val entry =
-    """amends "@fh-dashboard/entry.pkl"
+  private def entry(lives: Lives) =
+    raw"""amends "@fh-dashboard/entry.pkl"
       |
       |import "@fh-dashboard/components.pkl" as c
       |import "@fh-dashboard/core/node.pkl" as nodeMod
@@ -37,7 +37,7 @@ class OwnProviderSuite extends DumpOnTimeout {
       |  provider = "notes"
       |  name = "read"
       |  gives = "json"
-      |  ofSession = true
+      |  ofSession = ${lives == Lives.WithSession}
       |}
       |const local move: slotMod.Command = new { provider = "notes"; name = "move" }
       |
@@ -74,6 +74,7 @@ class OwnProviderSuite extends DumpOnTimeout {
     * often its text has moved.
     */
   private final class Drafts(
+      whose: Lives,
       opened: Ref[IO, Int],
       val open: Ref[IO, Set[Int]],
       // Moves the text of each instance there is.
@@ -89,7 +90,7 @@ class OwnProviderSuite extends DumpOnTimeout {
     private val notes = new Provider[Unit, Draft] {
       val name = "notes"
       val access: Access = Access.Admin
-      val lives: Lives = Lives.WithSession
+      val lives: Lives = whose
 
       def start(needs: Unit, address: String) =
         for {
@@ -134,18 +135,19 @@ class OwnProviderSuite extends DumpOnTimeout {
   }
 
   private def served[A](
-      linger: FiniteDuration = Server.LingerWindow
+      linger: FiniteDuration = Server.LingerWindow,
+      lives: Lives = Lives.WithSession
   )(f: (TestDashboard, Drafts) => IO[A]): IO[A] =
     (
       Ref[IO].of(0),
       Ref[IO].of(Set.empty[Int]),
       Ref[IO].of(Map.empty[Int, IO[Unit]])
-    ).mapN(Drafts(_, _, _))
+    ).mapN(Drafts(lives, _, _, _))
       .flatMap(drafts =>
         TestDashboard
           .fromWorkspace(
             "d",
-            entry,
+            entry(lives),
             List(HouseFixture.kitchenLight),
             windows = Server.SessionWindows.default.copy(linger = linger),
             providers = List(drafts.placed)
@@ -273,6 +275,18 @@ class OwnProviderSuite extends DumpOnTimeout {
             }
           )
         )
+    }
+  }
+
+  test("one that is everyone's knows who asks it too") {
+    served(lives = Lives.WithServer) { (ts, _) =>
+      page(ts, ts.auth.defaultSession).use(p =>
+        p.move("input" -> Json.obj())
+          .map { told =>
+            assertEquals(p.drawn, "&quot;draft 1, text 0&quot;")
+            assert(told.contains("did"), clue = told)
+          }
+      )
     }
   }
 

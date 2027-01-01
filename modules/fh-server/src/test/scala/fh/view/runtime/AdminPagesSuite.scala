@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
+import fh.view.FHError
 import fh.view.build.{AdminSite, Site}
 import fh.view.model.{Access, PagePath}
 import munit.CatsEffectSuite
@@ -73,6 +74,14 @@ class AdminPagesSuite extends CatsEffectSuite {
         s"$whose: $path $body".trim,
         clue = (path, body)
       )
+    )
+  }
+
+  test("a post longer than any page's is not read to its end") {
+    val endless = Request[IO](Method.POST, uri"/sse/navigate")
+      .withBodyStream(fs2.Stream.constant[IO, Byte]('a'.toByte, 65536))
+    interceptIO[FHError](asking()(endless)).map(e =>
+      assertEquals(e.status, 413)
     )
   }
 
