@@ -513,6 +513,25 @@ const local at: slotMod.PostedRead = new { key = "at"; type = "text"; js = "evt.
 Every card that reads `picked` has to know what to do with the text (a `match` needs a case for it, or
 an `otherwise`), or the press is refused.
 
+### A press that gives something back
+
+A provider has **commands** beside what it can be read for. The server does one once, at the press, and
+what it gives back goes to the card that pressed. So far the only ones are the editor's, in
+`providers/editor.pkl`, and they are an admin's alone. This asks for the text of a file:
+
+```pkl
+const local file: slotMod.PostedJson = new { key = "input"; js = "{file: 'site.pkl'}" }
+const local read: slotMod.CallSlot = new {
+  name = "read"
+  declares = new slotMod.CommandCall { command = p.editor.`open`; input = file }
+}
+```
+
+Put `read` in the card's `slots`, and press it from the template with
+`tapMod.post(read, List(file))`. The answer is JSON text in the signal `tapMod.outputSig`. Set that to
+`''` as you press, or a refused press leaves the answer before it. The library's own
+`components/admin.pkl` is a whole card made this way.
+
 ---
 
 ## Cards that hold other cards

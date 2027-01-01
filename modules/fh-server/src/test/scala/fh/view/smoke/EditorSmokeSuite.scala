@@ -677,6 +677,76 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("what is typed in the form while the cards are looked up is kept") {
+    editing() { page =>
+      var gone = false
+      page.route(
+        command(page, "cards"),
+        { route =>
+          val answer = route.fetch()
+          val name = s"_${route.request().url().split("node=").last}__output"
+          val kept = io.circe.parser
+            .parse(answer.text())
+            .flatMap(_.hcursor.get[String](name))
+            .flatMap(io.circe.parser.parse)
+            .fold(throw _, identity)
+            .deepMerge(
+              if (gone) Json.obj("holds" -> false.asJson) else Json.obj()
+            )
+          route.fulfill(
+            new Route.FulfillOptions()
+              .setResponse(answer)
+              .setBody(Json.obj(name -> kept.noSpaces.asJson).noSpaces)
+          )
+        }
+      )
+      card(page, "c.column(new {\n  c.title(\"one\")\n})")
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      val title = page.locator("#fh-set input[type=text]").first
+      assertThat(title).hasValue("one")
+      assertThat(page.locator("#fh-status-cards")).hasText("")
+      gone = true
+      // Of the home's refresh, which the editor asks for the cards after.
+      page.route(
+        "**/system/dump/refresh",
+        _.fulfill(
+          new Route.FulfillOptions()
+            .setContentType("application/json")
+            .setBody("""{"status":"swapped"}""")
+        )
+      )
+      val _ = page.waitForResponse(
+        command(page, "cards"),
+        () => page.locator("#fh-dump-refresh").click()
+      )
+      assertThat(page.locator("#fh-status-cards"))
+        .hasText("Refreshing cards…")
+      title.fill("half")
+      gone = false
+      val _ = page.evaluate(
+        """() => {
+          |  const editor = document.querySelector("fh-editor")
+          |  const told = JSON.parse(editor.getAttribute("told"))
+          |  told.cards = { looks: 1000, why: null }
+          |  editor.setAttribute("told", JSON.stringify(told))
+          |}""".stripMargin
+      )
+      assertThat(page.locator("#fh-status-cards")).hasText("")
+      // Drawn anew, it would have lost the focus.
+      page.keyboard().`type`("way")
+      assertThat(title).hasValue("halfway")
+      page.keyboard().press("Tab")
+      assertThat(page.locator(".cm-content"))
+        .containsText("c.title(\"halfway\")")
+    }
+  }
+
   test("what is typed in the form while a change is on its way is kept") {
     editing() { page =>
       val text = page.locator(".cm-content")

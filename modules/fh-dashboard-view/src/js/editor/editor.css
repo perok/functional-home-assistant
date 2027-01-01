@@ -1,7 +1,8 @@
 * { box-sizing: border-box }
+:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px }
 :host { display: block }
 /* Not on the host, where the page's own rules win. */
-#fh-tree { height: 100%; font: 16px system-ui, sans-serif; letter-spacing: normal; text-align: start; background: #1e1e1e; color: #ddd }
+#fh-tree { height: 100%; font: 16px system-ui, sans-serif; letter-spacing: normal; text-align: start; background: #1e1e1e; color: #ddd; --accent: #2563eb }
 #fh-editor { display: grid; grid-template: "files text preview" minmax(0, 1fr) "bar status preview" auto / 200px minmax(0, 1fr) 40%; height: 100% }
 #fh-files { grid-area: files; border-right: 1px solid #333; overflow: auto }
 .fh-hd { padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; border-bottom: 1px solid #333 }
@@ -18,11 +19,11 @@
 #fh-views { flex: 1; min-height: 0; position: relative }
 #fh-editor-host { height: 100%; overflow: hidden }
 /* Over the text, which keeps where it is scrolled to. */
-#fh-form { display: none; position: absolute; inset: 0; padding: 10px; overflow: auto; font-size: 13px }
+#fh-form { display: none; position: absolute; inset: 0; padding: 14px; overflow: auto; font-size: 13px }
 #fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-form { display: block }
 #fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-editor-host { visibility: hidden }
 #fh-add:not([hidden]) ~ * { display: none }
-#fh-form-none { margin: 0; color: #aaa }
+#fh-form-none { margin: 15vh auto 0; text-align: center; color: #aaa }
 #fh-editor-host .cm-editor { height: 100% }
 .cm-tooltip a { color: #4daafc }
 .hl-keyword { color: #c586c0 }
@@ -34,7 +35,7 @@
 .hl-number { color: #b5cea8 }
 .hl-constant { color: #569cd6 }
 .hl-comment { color: #6a9955 }
-#fh-status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 10px; font-size: 12px; background: #007acc; color: #fff }
+#fh-status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 10px; font-size: 12px; color: #bbb; background: #252526; border-top: 1px solid #333 }
 #fh-status-build { padding: 0 8px; font: inherit; color: #fff; background: #a1260d; border: 0; border-radius: 3px; cursor: pointer }
 .fh-build-at { background: #a1260d80 }
 .fh-build-message { margin: 2px 0 6px 6px; padding: 4px 8px; max-height: 10em; overflow: auto; white-space: pre-wrap; color: #f4c7c0; background: #3a1d1a; border-left: 3px solid #a1260d }
@@ -45,20 +46,27 @@
 #fh-preview-slug { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px }
 #fh-pick, #fh-undo { margin-left: 8px; padding: 2px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 #fh-undo:disabled { opacity: .4; cursor: default }
-:is(#fh-pick, #fh-mode button)[aria-pressed=true] { color: #fff; background: #3b82f6 }
+:is(#fh-pick, #fh-mode button)[aria-pressed=true] { color: #fff; background: var(--accent); border-color: var(--accent) }
 #fh-mode, #fh-card, #fh-peek { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #333 }
 #fh-mode { flex-wrap: nowrap }
 #fh-peek { border: 0; border-top: 1px solid #333 }
 :is(#fh-card, #fh-peek)[hidden], #fh-editor:not(.moving) #fh-peek { display: none }
 :is(#fh-mode, #fh-card, #fh-peek, #fh-add, #fh-set) button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 :is(#fh-mode, #fh-card, #fh-peek, #fh-add, #fh-set) button:disabled { opacity: .4; cursor: default }
+:is(#fh-add, #fh-set) button.does { color: #fff; background: var(--accent); border-color: var(--accent) }
+#fh-card #fh-card-remove { margin-left: auto; color: #f4a9a0 }
 #fh-card-text, #fh-peek-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-add, #fh-card-remove, #fh-card-debug, #fh-card-why, #fh-peek-edit),
 #fh-editor:not(.moving) :is(#fh-card-after, #fh-card-inside, #fh-card-stay) { display: none }
 #fh-card-why, #fh-peek-why { flex-basis: 100%; color: #aaa }
 :is(#fh-card-why, #fh-peek-why):empty { display: none }
 #fh-add ul { list-style: none; margin: 6px 0; padding: 0 }
-#fh-add li button { display: block; width: 100%; margin-bottom: 2px; text-align: left; background: none; border-color: #333 }
+#fh-add, #fh-set { max-width: 560px }
+#fh-add { position: relative }
+:is(#fh-add, #fh-set) b { display: block; font-size: 16px }
+#fh-set h4 { margin: 16px 0 8px; padding-top: 10px; font-size: 12px; color: #aaa; border-top: 1px solid #333 }
+#fh-form .in-code { font-family: ui-monospace, monospace; font-size: .92em; color: #ccc }
+#fh-add li button { display: block; width: 100%; padding-block: 7px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border-color: transparent }
 #fh-add li button:is(:hover, :focus-visible) { background: #37373d }
 #fh-add small { margin-left: 8px; color: #aaa }
 #fh-add-doc, #fh-set p { margin: 4px 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; color: #aaa }
@@ -67,13 +75,20 @@
 #fh-set .option { display: flex; align-items: center; gap: 6px; margin-bottom: 6px }
 #fh-set .option label { flex: 1; min-width: 0; margin: 0 }
 #fh-set .option code { margin: 0 }
-#fh-set > select { margin: 8px 0 }
-#fh-add-find { width: 100% }
-#fh-add-close { margin-top: 6px }
-:is(#fh-add, #fh-set) label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px }
+#fh-set > select { margin: 10px 0 }
+#fh-add-find { width: calc(100% - 52px) }
+#fh-add-close { position: absolute; top: 0; right: 0 }
+#fh-add-back { margin-bottom: 10px }
+/* What they are called in one column, what is given in the next. */
+:is(#fh-add, #fh-set) label { display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: center; gap: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere }
+:is(#fh-add, #fh-set) label > * { grid-column: 2; width: 100% }
+:is(#fh-add, #fh-set) label span { display: flex; flex-wrap: wrap; gap: 6px }
+:is(#fh-add, #fh-set) label span > * { flex: 1 1 8em; min-width: 0 }
+:is(#fh-add, #fh-set) label [hidden] { display: none }
+:is(#fh-add, #fh-set) label [type=number] { width: 8em }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
 #fh-bar [data-pane] { display: none }
-#fh-save { flex: 1; margin: 4px 10px; padding: 3px 8px; font: inherit; font-size: 13px; color: #fff; background: #007acc; border: 0; border-radius: 3px; cursor: pointer }
+#fh-save { flex: 1; margin: 4px 10px; padding: 3px 8px; font: inherit; font-size: 13px; color: #fff; background: var(--accent); border: 0; border-radius: 3px; cursor: pointer }
 #fh-save:disabled { color: #888; background: #2a2d2e; cursor: default }
 
 /* One pane at a time, over each other and not `display: none`: a hidden one

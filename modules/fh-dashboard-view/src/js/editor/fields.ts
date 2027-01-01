@@ -43,7 +43,7 @@ export type Field = {
 export type Option = { value: string; text: string }
 
 const Labels: Record<Input["kind"], string> = {
-  entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", choice: "Kind", tap: "A tap", cards: "",
+  entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", choice: "Kind", tap: "When tapped", cards: "",
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string | boolean> = {}, ...children: (Node | string)[]) {
@@ -138,6 +138,13 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
 /** One for each it takes, `null` where there is none. */
 export const fieldsOf = (of: { takes?: Parameter[] }, all: Catalogue, pages: Option[]) => (of.takes ?? []).map((t) => (t.input ? fieldOf(t.input, all, pages) : null))
 
-/** `element` under what the argument is called; the library's are often one letter, which tells nobody anything. */
+/** `element` beside what the argument is called, or what kind it is: many of the library's are one letter. */
 export const labelled = ({ name, input }: Parameter, element: HTMLElement) =>
-  el("label", {}, (input ? Labels[input.kind] : "Given") + (name.length > 1 ? ` (${name})` : ""), element)
+  el("label", {}, name.length > 1 ? words(name) : input ? Labels[input.kind] : "Given", element)
+
+/** `maxWidth` as it is read. */
+const words = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, (c) => " " + c.toLowerCase())
+
+/** A doc comment as it is read: the code and the names in it set apart. */
+export const docOf = (text: string) =>
+  text.split(/`([^`]+)`|\[\[([^\]]+)\]\]/).map((t, i) => (i % 3 && t ? el("span", { className: "in-code" }, t) : (t ?? "")))

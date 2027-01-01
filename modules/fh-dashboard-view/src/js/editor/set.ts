@@ -1,4 +1,4 @@
-import { type Arg, type Catalogue, el, type Extra, type Field, fieldsOf, labelled, type Option } from "./fields"
+import { type Arg, type Catalogue, docOf, el, type Extra, type Field, fieldsOf, labelled, type Option } from "./fields"
 import type { Edit } from "./card"
 import { part } from "./dom"
 
@@ -112,8 +112,9 @@ export function setForm(on: {
     drawn = { call: made, rows }
     form.replaceChildren(
       el("b", {}, card.name),
-      el("p", {}, card.doc),
+      el("p", {}, ...docOf(card.doc)),
       ...(own.length ? own : ["It takes nothing but the cards in it."]),
+      ...(options.length ? [el("h4", {}, "Options")] : []),
       ...options,
       ...(others.length ? [el("p", {}, "Set in the text:"), ...others] : []),
       ...more(known.filter((o) => !made.options.some((m) => m.name === o.name)), found, pages),
@@ -130,11 +131,11 @@ export function setForm(on: {
       one.hidden = !chosen
       if (!chosen) return
       const fields = fieldsOf(chosen, found, pages).filter((f) => f !== null)
-      const add = el("button", { type: "button" }, "Add")
+      const add = el("button", { type: "button", className: "does" }, "Add")
       const takes = () => fields.map((f) => f.arg()).filter((a) => a !== null)
       const check = () => { add.disabled = takes().length !== fields.length }
       one.replaceChildren(
-        el("p", {}, chosen.doc),
+        el("p", {}, ...docOf(chosen.doc)),
         ...fields.flatMap(({ element }, i) => (element ? [labelled(chosen.takes[i], element)] : [])),
         add,
       )
@@ -164,7 +165,8 @@ export function setForm(on: {
     },
     offer(found: Catalogue | string) {
       all = found
-      drawn = null
+      // Not from under one who types: the focus would go, and the rest of what is typed.
+      if (!drawn?.rows.some((r) => r.typing)) drawn = null
       draw()
     },
   }
