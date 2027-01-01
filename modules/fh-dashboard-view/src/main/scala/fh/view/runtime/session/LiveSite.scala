@@ -4,7 +4,7 @@ import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.effect.kernel.Ref
 import cats.syntax.all.*
-import fh.view.runtime.decide.Shared
+import fh.view.runtime.decide.{Shared, Stamp}
 import fh.view.runtime.render.{Renderer, SiteFiles}
 import fh.view.build.{CardPlaces, DashboardBuild, Minifier, PklDraft, Site}
 import fh.view.FHError
@@ -50,7 +50,7 @@ private[runtime] case class LiveSlug(
     // The number the serving renderer's marker was logged at
     // ([[SourceKey.Dashboard]]), beside that renderer: a page echoing an
     // older one was painted by another.
-    marked: Ref[IO, Option[(Renderer.Stamp, Long)]],
+    marked: Ref[IO, Option[(Stamp, Long)]],
     // The step's newest snapshot, set before it rings ([[Snapshots.stepFor]]).
     published: SignallingRef[IO, Option[Shared]]
 ) {
@@ -103,7 +103,7 @@ private[runtime] object LiveSlug {
   ): IO[LiveSlug] =
     (
       SignallingRef[IO].of(0L),
-      Ref[IO].of(Option.empty[(Renderer.Stamp, Long)]),
+      Ref[IO].of(Option.empty[(Stamp, Long)]),
       SignallingRef[IO].of(Option.empty[Shared])
     ).mapN(LiveSlug(slug, renderer, _, _, _))
 }

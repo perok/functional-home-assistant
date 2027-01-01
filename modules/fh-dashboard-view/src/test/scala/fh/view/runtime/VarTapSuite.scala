@@ -2,9 +2,9 @@ package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.{PageActions, PageWire}
+import fh.view.runtime.http.PageActions
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.Session
+import fh.view.runtime.session.{PageWire, Session}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

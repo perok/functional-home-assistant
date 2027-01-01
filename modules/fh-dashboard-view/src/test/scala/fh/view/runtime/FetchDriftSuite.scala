@@ -1,9 +1,9 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.decide.{Shared, VarEnv, Viewing}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.{Renderer, Sink, VarEnv}
+import fh.view.runtime.render.{Renderer, Sink}
 import fh.view.runtime.RendererTestOps.ownNodes
 import fh.view.testkit.Slots
 

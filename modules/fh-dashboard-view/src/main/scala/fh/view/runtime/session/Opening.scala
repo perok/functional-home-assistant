@@ -1,8 +1,8 @@
 package fh.view.runtime.session
 
+import fh.view.runtime.decide.Painter
+import fh.view.runtime.decide.{PagePart, Reached, Stamp}
 import cats.data.NonEmptyList
-import fh.view.runtime.http.PageWire
-import fh.view.runtime.render.Renderer
 
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
   * the head's unpatchable part moved ([[Renderer.reloadHash]]) or the slug
@@ -63,7 +63,7 @@ private[runtime] object Opening {
     */
   final case class Found(
       part: PagePart,
-      serving: Renderer.Stamp,
+      serving: Stamp,
       marked: Option[Long]
   )
 

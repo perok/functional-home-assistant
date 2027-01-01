@@ -2,10 +2,16 @@ package fh.view.runtime
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.runtime.decide.{SessionDecisions, SourceKey, SourceLog, VarKey}
+import fh.view.runtime.decide.{
+  PagePart,
+  SessionDecisions,
+  SourceKey,
+  SourceLog,
+  VarKey
+}
 import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.{Session, PagePart}
+import fh.view.runtime.session.Session
 import fh.view.model.NodeId
 import fh.view.testkit.{FixtureEntries, FixtureEntity}
 

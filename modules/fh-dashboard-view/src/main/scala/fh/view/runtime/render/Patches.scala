@@ -4,8 +4,14 @@ import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.syntax.traverse.*
 import cats.syntax.traverseFilter.*
-import fh.view.runtime.decide.{Shared, SourceKey, Viewer, Viewing}
-import fh.view.runtime.session.Reached
+import fh.view.runtime.decide.{
+  HostStep,
+  Reached,
+  Shared,
+  SourceKey,
+  Viewer,
+  Viewing
+}
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{DomId, Ix, NodeId, Ready, SignalId, SlotRead, SlotValue}
 import fh.view.model.DomId.selector
@@ -53,16 +59,6 @@ private[runtime] enum Patch:
         Some(target.selector)
       )
     case Patch.Leave(key) => Datastar.remove(DomId.derived(key).selector)
-
-/** What a host's client does to show what was decided, in order; each key is
-  * the [[Ix]] of a shown root.
-  */
-private[runtime] enum HostStep:
-  case Fill
-  case Leave(key: Ix)
-
-  /** `None`: last. */
-  case Place(key: Ix, before: Option[Ix])
 
 /** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`:
   * each session runs [[resume]] for itself.
@@ -452,7 +448,7 @@ private[runtime] object Patches {
     )
 
   /** What another page shows that this one does not, with `head`: the head
-    * elements that changed ([[PageShell.Head]]). Replaced, not morphed, which
+    * elements that changed ([[PageHead.Change]]). Replaced, not morphed, which
     * would hand one island's focus, input value or scroll to what stands in its
     * place. In `hole`, the node they stand in, where the page keeps the parts
     * around them; without one by the outermost root's id, which both pages have

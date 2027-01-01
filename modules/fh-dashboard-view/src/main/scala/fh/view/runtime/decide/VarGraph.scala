@@ -1,24 +1,11 @@
 package fh.view.runtime.decide
 
-import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.VarEnv
 import fh.view.model.{Dashboard, NodeId}
 
-extension (key: VarKey)
-  /** The declarer's `data-fh-url`, keyed by the name because a node may declare
-    * several and an element holds one attribute per name. No param at the
-    * default (ADR 0005), or for a variable with an initial transform, at the
-    * session's initial value: a signal, since the node's bytes are shared by
-    * every session.
-    */
-  def urlMirrorAttr(d: Dashboard.Declaration): String = {
-    val unchanged =
-      if (d.initialTransform.isDefined) s"$$${key.initialValueSignal}"
-      else
-        s"'${PageShell.escapeHtml(PageShell.escapeJsString(d.default.getOrElse("")))}'"
-    val history = if (d.inHistory) "__history" else ""
-    s"""data-fh-url:${key.name}$history="['${key.urlParam}', $$${key.committedSignal}, $unchanged]""""
-  }
+/** Per render, never cached on the renderer ([[VarGraph.env]]). A variable
+  * holding no value is absent from its node's map.
+  */
+type VarEnv = Map[NodeId, Map[String, String]]
 
 /** Who sees which node variable, beside [[PickGraph]] and [[MemberGraph]]:
   * scopes, a viewer's environment, and what a write reaches (ADR 0033).
@@ -127,6 +114,12 @@ private[runtime] final class VarGraph(
     val index = distinctScopes.zipWithIndex.toMap
     scopes.view.mapValues(index).toMap
   }
+
+  /** Where one part opened each variable a URL mirror compares to. */
+  def initialSeeds(initialValues: Map[VarKey, String]): Map[VarKey, String] =
+    mirroredInitials.toList.map { key =>
+      key -> initialValues.get(key).orElse(defaults(key)).getOrElse("")
+    }.toMap
 
   /** Resolves each distinct scope once: building a map per node cost two thirds
     * of a quiet pull on a 274-node page (`VarEnvBench`).

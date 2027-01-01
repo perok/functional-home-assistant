@@ -14,6 +14,7 @@ import fh.view.runtime.decide.{
   Member,
   MemberGraph,
   Out,
+  PagePart,
   PickGraph,
   Place,
   Readers,
@@ -24,15 +25,15 @@ import fh.view.runtime.decide.{
   SourceIndex,
   SourceKey,
   SourceLog,
+  Stamp,
   Steps,
+  VarEnv,
   VarGraph,
   VarKey,
   Viewer,
   Viewing
 }
 import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
-import fh.view.runtime.http.PageShell
-import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchSnapshot}
 import fh.view.model.{
@@ -100,11 +101,6 @@ private[runtime] case class HostContent(
     html: String,
     seeds: List[Map[SignalId, SlotValue]]
 )
-
-/** Per render, never cached on the renderer ([[VarGraph.env]]). A variable
-  * holding no value is absent from its node's map.
-  */
-type VarEnv = Map[NodeId, Map[String, String]]
 
 /** Container kinds are templates splicing `children`, not cases here; a
   * choice's case, a popup among them, is a node of the tree holding it.
@@ -946,8 +942,8 @@ class Renderer(val validated: Dashboard.Validated) {
   /** This renderer's identity, which a session's page ([[Painter]]) is stamped
     * with. Not the renderer itself: it would pin a whole replaced dashboard.
     */
-  private[runtime] val generation: Renderer.Stamp =
-    Renderer.Stamp(reloadHash)
+  private[runtime] val generation: Stamp =
+    Stamp(reloadHash)
 
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
@@ -1485,30 +1481,29 @@ class Renderer(val validated: Dashboard.Validated) {
     // A signal slot is always `live` and non-literal, so its name is constant
     // per node.
     val named = c.slots.toList.flatMap { case (slot, src) =>
-      Renderer.signalBind(src).filter(_ => src.chosenSignal.isEmpty).map {
-        kind =>
-          (
-            slot,
-            kind,
-            Renderer.signalName(
-              id,
-              SlotKey.label(slot),
-              src.entityId,
-              // Two choosers on a page have a value each.
-              src.valueKey + src.bound.variables.sorted
-                .flatMap(vars.keyAt(id, _))
-                .map(k => s"|${k.committedSignal}")
-                .mkString,
-              kind
-            )
+      src.signalBind.filter(_ => src.chosenSignal.isEmpty).map { kind =>
+        (
+          slot,
+          kind,
+          Renderer.signalName(
+            id,
+            SlotKey.label(slot),
+            src.entityId,
+            // Two choosers on a page have a value each.
+            src.valueKey + src.bound.variables.sorted
+              .flatMap(vars.keyAt(id, _))
+              .map(k => s"|${k.committedSignal}")
+              .mkString,
+            kind
           )
+        )
       }
     }
     // No signal of its own to seed or send: it reads its declarer's. Missed,
     // it would fall into the byte slots and read the variable in a patch.
     val chosen = c.slots.toList.flatMap { case (slot, src) =>
       for {
-        kind <- Renderer.signalBind(src)
+        kind <- src.signalBind
         test <- src.chosenSignal
       } yield slot -> Signalled.chosen(
         vars
@@ -1751,7 +1746,7 @@ class Renderer(val validated: Dashboard.Validated) {
         """<span style="display:inline-block">""" +
         failedLabelText(Renderer.CannotShow) +
         """</span></summary><pre style="margin:.5rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere">""" +
-        PageShell.escapeHtml(s"${c.card} ${c.id}: $e") +
+        Escape.html(s"${c.card} ${c.id}: $e") +
         "</pre></details></div>"
     )
     out.result
@@ -1918,12 +1913,6 @@ object Renderer {
     }
   }
 
-  /** What painted a session's page, compared by reference ([[Painter]]). It
-    * keeps what a swap's answer reads of the renderer it replaces: whether the
-    * head moved.
-    */
-  private[runtime] final class Stamp(val reloadHash: String)
-
   /** A declared call as the press found it ([[Renderer.press]]). */
   final case class Pressed(
       service: String,
@@ -2041,15 +2030,6 @@ object Renderer {
       .take(4)
       .map(b => f"${b & 0xff}%02x")
       .mkString
-
-  /** Never for a literal (`validate` rejects it) or a non-live slot, whose
-    * inline seed is the whole story. Answering `None` everywhere yields the
-    * plain form (ADR 0017).
-    */
-  def signalBind(src: Ready.Slot): Option[SignalBind] =
-    src.signal.filter(_ => src.constant.isEmpty && src.reads == Reads.Live)
-
-  def isSignalSlot(src: Ready.Slot): Boolean = signalBind(src).isDefined
 
   /** A shipped leaf is 1-2 kB with its root and seed; 512 made every leaf grow
     * twice.

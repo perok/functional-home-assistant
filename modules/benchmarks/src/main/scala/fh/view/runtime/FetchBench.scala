@@ -1,9 +1,15 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
-import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink, VarEnv}
-import fh.view.runtime.session.{Reached, PagePart}
+import fh.view.runtime.decide.{
+  PagePart,
+  Reached,
+  Shared,
+  SourceKey,
+  VarEnv,
+  Viewing
+}
+import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO

@@ -1,10 +1,16 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
-import fh.view.runtime.http.PageWire
-import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame, VarEnv}
-import fh.view.runtime.session.{PagePart, Reached}
+import fh.view.runtime.decide.{
+  PagePart,
+  Reached,
+  Shared,
+  SourceKey,
+  VarEnv,
+  VarKey
+}
+import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO

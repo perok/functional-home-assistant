@@ -1,9 +1,8 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch, HistoryRequest}
-import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.decide.{PagePart, Shared, Viewing}
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.PagePart
 import fh.view.testkit.{Conds, Sets}
 
 import fh.view.testkit.Slots

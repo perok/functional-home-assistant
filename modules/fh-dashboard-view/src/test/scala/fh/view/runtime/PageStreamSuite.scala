@@ -2,9 +2,9 @@ package fh.view.runtime
 
 import cats.effect.{Deferred, FiberIO, IO, Ref}
 import cats.syntax.all.*
-import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
-import fh.view.runtime.render.{Patch, Renderer, Send}
-import fh.view.runtime.session.{Navigation, Session, Tenure}
+import fh.view.runtime.http.AssetCache
+import fh.view.runtime.render.{Escape, PageHead, Patch, Renderer, Send}
+import fh.view.runtime.session.{Navigation, PageWire, Session, Tenure}
 import fh.view.model.{
   Dashboard,
   LayoutNode,
@@ -369,7 +369,7 @@ class PageStreamSuite extends ServerHarness {
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
           s""""${PageWire.PathSignal}":"d/second"""",
-          s"""<title id="${PageShell.TitleId}">""",
+          s"""<title id="${PageHead.TitleId}">""",
           "b-one",
           s""""${Dashboard.PathKey.pendingSignal}""""
         ).map(sent.indexOf(_))
@@ -387,7 +387,7 @@ class PageStreamSuite extends ServerHarness {
           part <- List(
             "mode replace",
             "useViewTransition true",
-            s"""<title id="${PageShell.TitleId}">"""
+            s"""<title id="${PageHead.TitleId}">"""
           )
         )
           assert(landing.head.contains(part), clue = (part, landing))
@@ -409,7 +409,7 @@ class PageStreamSuite extends ServerHarness {
       } yield {
         // The page knows it can repaint there.
         assert(
-          doc.html.contains(PageShell.escapeHtml("\"d/restyled\"")),
+          doc.html.contains(Escape.html("\"d/restyled\"")),
           doc.html
         )
         assert(!doc.html.contains("d/themed"), doc.html)

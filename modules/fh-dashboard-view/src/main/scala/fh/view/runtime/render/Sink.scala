@@ -12,6 +12,9 @@ private[runtime] sealed abstract class Sink extends java.io.Writer {
 
 private[runtime] object Sink {
 
+  /** `OutputStreamWriter`'s encoder flushes every 8 kB anyway. */
+  val ChunkBytes = 8192
+
   final class Buffer(private val sb: java.lang.StringBuilder) extends Sink {
     override def write(cbuf: Array[Char], off: Int, len: Int): Unit = {
       val _ = sb.append(cbuf, off, len)

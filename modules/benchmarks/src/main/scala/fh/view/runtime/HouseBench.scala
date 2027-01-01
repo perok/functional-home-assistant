@@ -5,7 +5,6 @@ import cats.data.NonEmptyList
 import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{SourceLog, Viewing}
 import fh.view.runtime.homeassistant.StoreState
-import fh.view.runtime.http.Pages
 import fh.view.runtime.render.{Patches, Renderer, Sink}
 import fh.view.build.{AddonBootstrap, PklDump, Site, SourceEval}
 import fh.view.fetch.FetchSnapshot
@@ -94,7 +93,7 @@ class HouseBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Pages.PageChunkBytes
+      Sink.ChunkBytes
     )
     var painted = 0
     def paint(left: List[Patches.Painting])(out: Sink): Unit = left match

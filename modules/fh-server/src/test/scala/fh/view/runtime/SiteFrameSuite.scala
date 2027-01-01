@@ -1,11 +1,11 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{Site, SourceEval}
 import fh.view.model.Dashboard
 import fh.view.runtime.decide.SourceKey
-import fh.view.runtime.http.PageWire
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklWorkspace, TestAuth}
 import org.http4s.{Method, Request, ServerSentEvent, Status, Uri}
 import org.http4s.implicits.*

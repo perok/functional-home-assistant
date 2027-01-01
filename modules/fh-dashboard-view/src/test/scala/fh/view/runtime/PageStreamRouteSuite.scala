@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.http.Pages
+import fh.view.runtime.render.Sink
 import fh.view.testkit.TestCard
 import fh.view.model.{CardDef, Dashboard, Theme}
 import fh.view.testkit.DashboardBuilders.{col, component, lit}
@@ -53,7 +53,7 @@ class PageStreamRouteSuite extends ServerHarness {
       .map { (length, chunks) =>
         val total = chunks.sum
         assert(
-          total > 4 * Pages.PageChunkBytes,
+          total > 4 * Sink.ChunkBytes,
           s"fixture too small to prove anything: $total bytes"
         )
         // A `Content-Length` means the whole body was known before it was sent,
@@ -65,8 +65,8 @@ class PageStreamRouteSuite extends ServerHarness {
             "something downstream of the walk is buffering the page"
         )
         assert(
-          chunks.forall(_ <= Pages.PageChunkBytes),
-          s"chunk of ${chunks.max} B exceeds ${Pages.PageChunkBytes}"
+          chunks.forall(_ <= Sink.ChunkBytes),
+          s"chunk of ${chunks.max} B exceeds ${Sink.ChunkBytes}"
         )
       }
   }

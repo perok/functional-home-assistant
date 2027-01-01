@@ -1,14 +1,18 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
+import fh.view.runtime.decide.PagePart
 import fh.view.runtime.decide.{
   Cel,
   Evaluator,
   Field,
+  Reached,
   SessionDecisions,
   Shared,
   SourceKey,
   SourceLog,
   Steps,
+  VarEnv,
   VarKey,
   Viewer,
   Viewing
@@ -20,17 +24,7 @@ import fh.view.runtime.homeassistant.{
   StateStore,
   StoreState
 }
-import fh.view.runtime.http.{PageWire, Pages}
-import fh.view.runtime.render.{
-  Patch,
-  Patches,
-  Renderer,
-  Send,
-  Sink,
-  Templates,
-  VarEnv
-}
-import fh.view.runtime.session.{PagePart, Reached}
+import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink, Templates}
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
@@ -1243,7 +1237,7 @@ class RenderBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Pages.PageChunkBytes
+      Sink.ChunkBytes
     )
     val painted = signalled.renderPageInto(
       Sink.streaming(w),
@@ -1298,11 +1292,11 @@ class RenderBench {
   @Benchmark
   def pageStreamBuffered(bh: Blackhole): Unit = {
     val n = fs2.io
-      .readOutputStream[cats.effect.IO](Pages.PageChunkBytes) { os =>
+      .readOutputStream[cats.effect.IO](Sink.ChunkBytes) { os =>
         cats.effect.IO.blocking {
           val w = new java.io.BufferedWriter(
             new java.io.OutputStreamWriter(os, UTF_8),
-            Pages.PageChunkBytes
+            Sink.ChunkBytes
           )
           val painted = signalled.renderPageInto(
             Sink.streaming(w),

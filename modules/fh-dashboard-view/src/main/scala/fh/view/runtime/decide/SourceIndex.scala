@@ -2,7 +2,6 @@ package fh.view.runtime.decide
 
 import cats.Monoid
 import fh.view.runtime.homeassistant.Watched
-import fh.view.runtime.render.Renderer
 import fh.view.model.{EntityRead, Ix, NodeId, SetId, SlotKey}
 
 import scala.jdk.CollectionConverters.*
@@ -193,7 +192,7 @@ private[runtime] object SlotReads:
       if (!followed) Nil
       else {
         val out =
-          if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
+          if (s.signalBind.isDefined) Out.Signal(k) else Out.Html
         def keys(
             fields: List[EntityRead],
             vars: List[String],
@@ -230,7 +229,7 @@ private[runtime] object SlotReads:
   ): List[(SourceKey, Out)] = {
     val _ = fetchKey
     c.slots.toList.flatMap { (k, s) =>
-      val out = if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
+      val out = if (s.signalBind.isDefined) Out.Signal(k) else Out.Html
       s.bound.valueWhile.toList
         .flatMap(_.variables.flatMap(varKey))
         .distinct

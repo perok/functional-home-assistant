@@ -7,10 +7,9 @@ import fh.view.model.{Dashboard, NodeId, SitePaths}
 import fh.view.model.SitePaths.Hole
 import fh.view.runtime.decide.{Shared, VarKey}
 import fh.view.runtime.homeassistant.{Frame, StoreState}
-import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.render.Renderer.Stepped
-import fh.view.runtime.session.RendererState
+import fh.view.runtime.session.{PageWire, RendererState}
 import fh.view.testkit.{
   FixtureEntity,
   HouseFixture,

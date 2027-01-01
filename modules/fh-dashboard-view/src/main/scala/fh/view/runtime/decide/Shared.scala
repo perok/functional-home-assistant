@@ -6,7 +6,6 @@ import fh.view.runtime.homeassistant.{
   HeldAnswer,
   StoreState
 }
-import fh.view.runtime.render.VarEnv
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{NodeId, SignalId, SlotAsk, SlotRead, SlotValue, Step}

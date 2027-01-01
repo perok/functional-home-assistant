@@ -1,6 +1,4 @@
 package fh.view.runtime.decide
-
-import fh.view.runtime.render.VarEnv
 import fh.view.model.{Dashboard, EntityRead, Ix, NodeId, Ready, TreeIndex}
 
 import scala.annotation.tailrec

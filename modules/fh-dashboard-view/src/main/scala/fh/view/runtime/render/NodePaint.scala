@@ -1,12 +1,11 @@
 package fh.view.runtime.render
 
 import com.github.mustachejava.Mustache
-import fh.view.runtime.decide.urlMirrorAttr
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.PageShell
 import fh.view.model.{
   CardDef,
   Cell,
+  Dashboard,
   NodeId,
   Ready,
   SignalBind,
@@ -310,7 +309,7 @@ private[runtime] final class CellPaint(themeClasses: ThemeClasses) {
         if (props.nonEmpty)
           val _ = buf
             .append(""" style="""")
-            .append(PageShell.escapeHtml(props.mkString(";")))
+            .append(Escape.html(props.mkString(";")))
             .append('"')
       case _ => ()
     buf
@@ -328,8 +327,26 @@ private[runtime] final class CellPaint(themeClasses: ThemeClasses) {
       val _ = buf
         .append(' ')
         .append(
-          VarKey(plan.id, d.name).urlMirrorAttr(d)
+          urlMirrorAttr(VarKey(plan.id, d.name), d)
         )
     }
+  }
+
+  /** The declarer's `data-fh-url`, keyed by the name because a node may declare
+    * several and an element holds one attribute per name. No param at the
+    * default (ADR 0005), or for a variable with an initial transform, at the
+    * session's initial value: a signal, since the node's bytes are shared by
+    * every session.
+    */
+  private def urlMirrorAttr(
+      key: VarKey,
+      d: Dashboard.Declaration
+  ): String = {
+    val unchanged =
+      if (d.initialTransform.isDefined) s"$$${key.initialValueSignal}"
+      else
+        s"'${Escape.html(Escape.jsString(d.default.getOrElse("")))}'"
+    val history = if (d.inHistory) "__history" else ""
+    s"""data-fh-url:${key.name}$history="['${key.urlParam}', $$${key.committedSignal}, $unchanged]""""
   }
 }

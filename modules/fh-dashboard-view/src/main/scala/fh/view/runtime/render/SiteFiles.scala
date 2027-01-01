@@ -1,5 +1,6 @@
 package fh.view.runtime.render
 
+import fh.view.runtime.decide.Stamp
 import fh.view.model.{CardScript, JsModule, Dashboard}
 
 import io.circe.Json
@@ -11,7 +12,7 @@ import io.circe.Json
   */
 private[runtime] final class SiteFiles private (
     // Oldest first.
-    of: List[Renderer.Stamp],
+    of: List[Stamp],
     val byTheme: Map[CompiledTheme, SiteFiles.Pair],
     val modules: List[JsModule],
     // By name, newest first: a page written before an edit asks for its own.

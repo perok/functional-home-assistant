@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.fetch.{Answer, Lives, Provider}
 import fh.view.model.{Access, Gives}
-import fh.view.runtime.http.{PageWire, Server}
+import fh.view.runtime.http.Server
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
 import fs2.concurrent.SignallingRef
 import io.circe.Json

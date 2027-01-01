@@ -192,6 +192,13 @@ object Ready:
     val shape: SlotShape = bound.shape
     val valueKey: String = bound.valueKey
     val signal: Option[SignalBind] = bound.signal
+
+    /** Never for a literal (`validate` rejects it) or a non-live slot, whose
+      * inline seed is the whole story. Answering `None` everywhere yields the
+      * plain form (ADR 0017).
+      */
+    val signalBind: Option[SignalBind] =
+      signal.filter(_ => constant.isEmpty && reads == Reads.Live)
     val isBool: Boolean = bound.isBool
     val chosenSignal: Option[VarTest] = bound.chosenSignal
     val isNumber: Boolean = bound.`type` == SlotType.Number

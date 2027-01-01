@@ -1,6 +1,4 @@
 package fh.view.runtime.session
-
-import fh.view.runtime.http.PageWire
 import cats.effect.IO
 import fh.view.model.{PagePath, SignalId}
 import io.circe.Json

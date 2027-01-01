@@ -3,9 +3,8 @@ package fh.view.runtime
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.{Outlet, Session}
+import fh.view.runtime.session.{Outlet, PageWire, Session}
 import fh.view.testkit.FakePage
 import io.circe.Json
 import io.circe.parser.parse

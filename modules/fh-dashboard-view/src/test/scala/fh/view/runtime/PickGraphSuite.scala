@@ -1,8 +1,9 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.VarEnv
 import fh.view.runtime.decide.{PickGraph, Shared, SourceKey}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.{Renderer, VarEnv}
+import fh.view.runtime.render.Renderer
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

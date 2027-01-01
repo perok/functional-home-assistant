@@ -6,6 +6,7 @@ import fh.view.runtime.decide.{
   SessionDecisions,
   Shared,
   SourceKey,
+  VarEnv,
   VarKey,
   Viewer,
   Viewing
@@ -16,14 +17,7 @@ import fh.view.runtime.homeassistant.{
   StateChange,
   StoreState
 }
-import fh.view.runtime.render.{
-  ByteValues,
-  PageHead,
-  Renderer,
-  Sink,
-  SiteFiles,
-  VarEnv
-}
+import fh.view.runtime.render.{ByteValues, PageHead, Renderer, Sink, SiteFiles}
 import fh.view.model.{Ix, NodeId, Ready}
 import fh.view.fetch.FetchSnapshot
 
