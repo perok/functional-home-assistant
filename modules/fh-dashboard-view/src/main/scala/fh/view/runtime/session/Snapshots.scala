@@ -27,6 +27,9 @@ private[runtime] final class Snapshots(
     site: LiveSite,
     sessions: Sessions,
     fetches: Option[FetchResolver],
+    // Of whose site they are, where the store is not this one's alone: it
+    // knows each reader by a name.
+    owner: String,
     logger: Logger[IO]
 ) {
 
@@ -205,7 +208,7 @@ private[runtime] final class Snapshots(
     live.renderer.discrete
       .switchMap {
         case RendererState.Failed(_) =>
-          Stream.eval(stateStore.unwatch(slug)).drain
+          Stream.eval(stateStore.unwatch(owner + slug)).drain
         case RendererState.Ready(renderer) =>
           // Watched before the frames are subscribed, so a frame this step sees
           // is one the store logged for these reads.
@@ -216,7 +219,7 @@ private[runtime] final class Snapshots(
               .changed(List(SourceKey.Dashboard(slug)))
               .flatMap(m => live.marked.set(Some(renderer.generation -> m))) *>
               stateStore
-                .watch(slug, renderer.watched)
+                .watch(owner + slug, renderer.watched)
                 .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
           ) >>
             // Restarts per renderer: a `Shared` is one renderer's decisions.
@@ -244,7 +247,7 @@ private[runtime] final class Snapshots(
               .handleErrorWith(e => Stream.eval(failed(live, renderer, e)))
       }
       .drain
-      .onFinalize(stateStore.unwatch(slug))
+      .onFinalize(stateStore.unwatch(owner + slug))
 
   /** A step that raised publishes no more, and a page waits for every part it
     * has ([[together]]). So its island starts over as an edit would have it,

@@ -1,0 +1,388 @@
+package fh.view.runtime.http
+
+import cats.effect.kernel.Ref
+import cats.effect.std.Mutex
+import cats.effect.{IO, Resource}
+import cats.syntax.all.*
+import fh.view.FHError
+import fh.view.build.{
+  BuildError,
+  CardPlaces,
+  DashboardBuild,
+  Minifier,
+  PklBuild,
+  PklDraft,
+  PlacedIslands,
+  Site
+}
+import fh.view.model.{Dashboard, PagePath, SitePaths}
+import fh.view.runtime.session.LiveSite
+import fs2.Stream
+import fs2.concurrent.SignallingRef
+import org.http4s.HttpRoutes
+import org.typelevel.log4cats.SelfAwareStructuredLogger
+import org.typelevel.log4cats.noop.NoOpLogger
+
+import scala.concurrent.duration.*
+
+import Draft.*
+
+/** What the site would be with one author's unsaved text, for their preview: a
+  * site of its own, of the islands the page they look at shows. Each is the
+  * served one, unless a file it is made from differs from what that was built
+  * from; then it is built again, here alone. So nothing of it can reach
+  * another's page, a save shows what is there already, and undoing everything
+  * is the served site again.
+  */
+private[runtime] final class Draft private (
+    val id: String,
+    workspace: os.Path,
+    live: LiveSite,
+    private[runtime] val shown: LiveSite,
+    server: Server,
+    pkl: PklDraft,
+    minifier: Minifier,
+    asked: SignallingRef[IO, Asked],
+    // What the served site was built from.
+    base: Ref[IO, Base],
+    built: Ref[IO, Built],
+    failing: SignallingRef[IO, Option[BuildError]],
+    installing: Mutex[IO],
+    log: SelfAwareStructuredLogger[IO]
+) {
+
+  def routes: HttpRoutes[IO] = server.routes
+
+  /** Why the text does not build; the preview then shows the last that did. */
+  def problem: Stream[IO, Option[BuildError]] = failing.discrete
+
+  def write(unsaved: PklDraft.Sources): IO[Unit] =
+    asked.update(_.copy(unsaved = unsaved))
+
+  /** The page at `path`, from here on; at once, as far as it is built. */
+  def show(path: PagePath): IO[Unit] =
+    asked.update(_.copy(page = path)) *> install(path)
+
+  private def install(page: PagePath): IO[Unit] =
+    installing.lock.surround(
+      (live.taken, built.get.map(_.now)).flatMapN { (served, now) =>
+        val all = now.over(served)
+        all.paths
+          .at(page)
+          .traverse_(place =>
+            shown.take(
+              all.copy(islands =
+                all.islands.view
+                  .filterKeys(place.islands.toList.contains)
+                  .toMap
+              )
+            )
+          )
+      }
+    )
+
+  /** Builds what was asked for last, one at a time: what is asked meanwhile
+    * waits, and only the newest of it is built.
+    */
+  private def run: Stream[IO, Nothing] =
+    asked.discrete
+      .evalMap(ask => told(step(ask)))
+      .switchMap(_ =>
+        Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))
+      )
+      .concurrently(
+        live.moves
+          .debounce(Settled)
+          .evalMap(_ =>
+            told(baseOf(workspace).flatMap(base.set)) *>
+              asked.update(a => a.copy(moves = a.moves + 1))
+          )
+      )
+      .drain
+
+  /** A file can go while it is read; the next step reads it again. */
+  private def told(step: IO[Unit]): IO[Unit] =
+    step.handleErrorWith(log.warn(_)("unsaved text could not be drafted"))
+
+  private def step(ask: Asked): IO[Unit] =
+    for {
+      from <- base.get
+      sources <- blocking(
+        PklDraft.sourcesOf(workspace) ++
+          ask.unsaved.view.filterKeys(_.endsWith(".pkl"))
+      )
+      changed = (sources.keySet ++ from.sources.keySet)
+        .filter(f => sources.get(f) != from.sources.get(f))
+      wanted = Wanted(
+        ask.page,
+        ask.moves,
+        changed.map(f => f -> sources.get(f)).toMap
+      )
+      before <- built.get
+      _ <- IO.unlessA(before.wanted.contains(wanted))(
+        (if (changed.isEmpty) IO.pure(Drafted.none)
+         else build(ask.page, from, sources, changed)).attempt
+          .flatMap {
+            case Right(now) => built.set(Built(Some(wanted), now)).as(None)
+            case Left(e)    =>
+              // What was built stands on; only what it was asked for is new.
+              built
+                .update(_.copy(wanted = Some(wanted)))
+                .as(Some(BuildError.of(Site.messageOf(e), workspace)))
+          }
+          .flatMap(why => install(ask.page) *> failing.set(why))
+      )
+    } yield ()
+
+  /** The islands `page` shows that a changed file is read by, each from its own
+    * file. The whole site where that would not do: an evaluation many times as
+    * long (ADR 0010).
+    */
+  private def build(
+      page: PagePath,
+      from: Base,
+      sources: PklDraft.Sources,
+      changed: Set[String]
+  ): IO[Drafted] =
+    (live.taken, live.serving, blocking(from.imports)).flatMapN {
+      (served, serving, imports) =>
+        val files = served.islands.keySet
+          .flatMap(slug =>
+            CardPlaces.fileOf(served.places, slug).map(slug -> _)
+          )
+          .toMap
+        val own = files.values.toSet
+        def reads(file: String): Boolean =
+          imports.forall(reached(file, _, own - file).exists(changed))
+        val names = served.paths.at(page).toList.flatMap(_.islands.toList)
+        val stale = names.filter(files.get(_).exists(reads))
+        // One with no file of its own is written in one of those.
+        val whole = reads(Site.EntryFile) ||
+          stale.exists(served.paths.holes.contains)
+        val alone =
+          if (whole) IO.pure(None)
+          else pages(stale.map(n => n -> files(n)), served, serving, sources)
+        alone.flatMap(_.fold(site(sources, serving))(IO.pure))
+    }
+
+  /** `None` where one of them has come to hold islands, which the site places.
+    */
+  private def pages(
+      stale: List[(String, String)],
+      served: LiveSite.Taken,
+      serving: Map[String, Dashboard.Validated],
+      sources: PklDraft.Sources
+  ): IO[Option[Drafted]] =
+    for {
+      step <- evaluated(sources, stale.map(_._2).distinct, keep = true)
+      defaults <- live.defaults.get
+      now <- stale.foldM(serving) { case (around, (slug, file)) =>
+        DashboardBuild
+          .decode(
+            step.rendered(file).value,
+            defaults,
+            step.files,
+            Some(slug),
+            minifier,
+            around.values,
+            d => {
+              val named = Dashboard.withOwnIds(d)
+              PlacedIslands(
+                around.view.mapValues(v => Right(v.dashboard)).toMap
+                  ++ Map(slug -> Right(named)),
+                served.paths
+              )(slug)
+            }
+          )
+          .adaptError(e => failed(slug, Site.messageOf(e)))
+          .map(around.updated(slug, _))
+      }
+      mine = stale.map(_._1).toSet
+      places = stale.foldLeft(served.places) { case (all, (slug, file)) =>
+        CardPlaces.without(all, slug) ++
+          step
+            .rendered(file)
+            .places
+            .map((at, place) =>
+              CardPlaces.keyOf(slug, List(at)) -> place
+            ) + (CardPlaces.keyOf(slug, Nil) -> CardPlaces.Place(file, 1, ""))
+      }
+      islands = now.view.filterKeys(mine).toMap
+    } yield Option.unless(islands.values.exists(_.dashboard.holdsIslands))(
+      Drafted(islands, None, Some(places))
+    )
+
+  private def site(
+      sources: PklDraft.Sources,
+      serving: Map[String, Dashboard.Validated]
+  ): IO[Drafted] =
+    for {
+      step <- evaluated(sources, List(Site.EntryFile), keep = false)
+      evaluated = step.rendered(Site.EntryFile)
+      decoded <- Site.decode(
+        evaluated.value,
+        step.files,
+        NoOpLogger[IO],
+        minifier,
+        serving
+      )
+      islands <- decoded.islands
+        .traverse((slug, r) => r.leftMap(failed(slug, _)).map(slug -> _))
+        .liftTo[IO]
+    } yield Drafted(
+      islands.toMap,
+      Some(decoded.paths),
+      Some(evaluated.places)
+    )
+
+  private def evaluated(
+      sources: PklDraft.Sources,
+      entries: List[String],
+      keep: Boolean
+  ): IO[PklDraft.Step] =
+    blocking(pkl.eval(sources, entries, keep))
+      .flatMap(_.leftMap(FHError.badCondition).liftTo[IO])
+      .timed
+      .flatMap((took, step) =>
+        log
+          .info(
+            s"unsaved text: ${entries.mkString(", ")} evaluated in " +
+              s"${took.toMillis} ms"
+          )
+          .as(step)
+      )
+
+  private def failed(slug: String, why: String): FHError =
+    FHError.badCondition(s"${Dashboard.called(slug)}: $why")
+}
+
+private[runtime] object Draft {
+
+  private val Idle: FiniteDuration = 2.minutes
+
+  /** A reload installs its islands one by one. */
+  private val Settled: FiniteDuration = 200.millis
+
+  private def blocking[A](a: => A): IO[A] = IO.blocking(a)
+
+  /** `moves` counts the served site's changes. */
+  private final case class Asked(
+      unsaved: PklDraft.Sources,
+      page: PagePath,
+      moves: Long
+  ) derives CanEqual
+
+  private final case class Wanted(
+      page: PagePath,
+      moves: Long,
+      changed: Map[String, Option[String]]
+  ) derives CanEqual
+
+  /** What a build made: the islands that take the served ones' place, and,
+    * where it was of the whole site, which stands in which.
+    */
+  private final case class Drafted(
+      islands: Map[String, Dashboard.Validated],
+      paths: Option[SitePaths],
+      places: Option[CardPlaces.Places]
+  ) {
+    def over(served: LiveSite.Taken): LiveSite.Taken =
+      LiveSite.Taken(
+        served.islands ++ islands.view.mapValues(Right(_)),
+        paths.getOrElse(served.paths),
+        places.getOrElse(served.places)
+      )
+  }
+
+  private object Drafted {
+    val none: Drafted = Drafted(Map.empty, None, None)
+  }
+
+  private final case class Built(wanted: Option[Wanted], now: Drafted)
+
+  /** The workspace's modules at one time, and which reads which. */
+  private final class Base(
+      val sources: PklDraft.Sources,
+      workspace: os.Path
+  ) {
+
+    /** Asked of the disk, so of a file saved since as it is now: that one is
+      * among the changed, whatever it reads.
+      */
+    lazy val imports: Option[Map[String, Set[String]]] =
+      PklBuild
+        .importsByFile(workspace, Site.EntryFile)
+        .map(_.map((file, read) => nameOf(file) -> read.map(nameOf)))
+
+    private def nameOf(p: os.Path): String = p.relativeTo(workspace).toString
+  }
+
+  private def baseOf(workspace: os.Path): IO[Base] =
+    blocking(Base(PklDraft.sourcesOf(workspace), workspace))
+
+  /** `from` and what it imports, not going on past `stops`. */
+  private def reached(
+      from: String,
+      imports: Map[String, Set[String]],
+      stops: Set[String]
+  ): Set[String] = {
+    @annotation.tailrec
+    def go(left: List[String], seen: Set[String]): Set[String] = left match {
+      case Nil                              => seen
+      case f :: rest if seen(f) || stops(f) => go(rest, seen)
+      case f :: rest                        =>
+        go(imports.getOrElse(f, Set.empty).toList ++ rest, seen + f)
+    }
+    go(List(from), Set.empty)
+  }
+
+  /** `reads`: the entities each open draft shows, which the feed has to bring.
+    */
+  def open(
+      workspace: os.Path,
+      live: LiveSite,
+      server: Server,
+      reads: SignallingRef[IO, Map[String, Set[String]]],
+      minifier: Minifier,
+      log: SelfAwareStructuredLogger[IO]
+  ): Resource[IO, Draft] =
+    for {
+      id <- IO.randomUUID.map(_.toString).toResource
+      shown <- LiveSite
+        .of(Map.empty, Map.empty, SitePaths.flat(None), None)
+        .toResource
+      own <- server.drafting(id, shown)
+      pkl <- Resource.make(blocking(PklDraft(workspace)))(p =>
+        blocking(p.close())
+      )
+      asked <- SignallingRef[IO]
+        .of(Asked(Map.empty, PagePath.default, 0L))
+        .toResource
+      base <- baseOf(workspace).flatMap(Ref[IO].of(_)).toResource
+      built <- Ref[IO].of(Built(None, Drafted.none)).toResource
+      failing <- SignallingRef[IO].of(Option.empty[BuildError]).toResource
+      installing <- Mutex[IO].toResource
+      draft = new Draft(
+        id,
+        workspace,
+        live,
+        shown,
+        own,
+        pkl,
+        minifier,
+        asked,
+        base,
+        built,
+        failing,
+        installing,
+        log
+      )
+      _ <- Resource.onFinalize(reads.update(_ - id))
+      _ <- shown.watchedEntities
+        .evalMap(ids => reads.update(_.updated(id, ids)))
+        .compile
+        .drain
+        .background
+      _ <- draft.run.compile.drain.background
+    } yield draft
+}

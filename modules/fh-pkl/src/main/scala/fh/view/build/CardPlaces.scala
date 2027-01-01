@@ -5,6 +5,7 @@ import org.pkl.core.ast.member.ObjectMember
 import org.pkl.core.{Evaluator, EvaluatorImpl, ModuleSource}
 import org.pkl.core.runtime.{Identifier, VmCollection, VmMap, VmObject, VmTyped}
 
+import java.net.URI
 import java.util.{ArrayDeque, IdentityHashMap}
 import java.util.function.Function as JFunction
 
@@ -13,8 +14,9 @@ import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
 /** Where the author wrote each card of an evaluated site, for `/edit`, by the
-  * card's path in the site's JSON (`islands/home/root/…`). A card not in it was
-  * made by the one around it: a slider's head, a set's member.
+  * card's path in the site's JSON (`islands/home/root/…`), and by
+  * `islands/home` the file that island is, where it is one. A card not in it
+  * was made by the one around it: a slider's head, a set's member.
   *
   * Pkl keeps every position for its error messages and offers none of them:
   * they are read out of its internals, one private method among them, which any
@@ -31,7 +33,22 @@ object CardPlaces {
 
   type Places = Map[String, Place]
 
-  val Separator = "/"
+  val IslandsKey: String = "islands"
+
+  /** Of what is at `path` in the island `slug`. */
+  def keyOf(slug: String, path: List[String]): String =
+    (IslandsKey :: slug :: path).mkString(Separator)
+
+  /** The file the island `slug` is, where it is one. */
+  def fileOf(places: Places, slug: String): Option[String] =
+    places.get(keyOf(slug, Nil)).map(_.file)
+
+  def without(places: Places, slug: String): Places =
+    places.filterNot((at, _) =>
+      at == keyOf(slug, Nil) || at.startsWith(keyOf(slug, List("")))
+    )
+
+  private val Separator = "/"
 
   /** `source` is one `evaluator` has evaluated: it answers with that module. */
   private[build] def of(
@@ -75,6 +92,9 @@ object CardPlaces {
         v match {
           case c: VmTyped if isCard(c) =>
             writtenAs(c).foreach(m => places += path -> placeOf(m))
+          case m: VmTyped if m.isModuleObject =>
+            fileIn(m.getModuleInfo.getModuleKey.getUri)
+              .foreach(file => places += path -> Place(file, 1, ""))
           case _ => ()
         }
         shown(v).foreach((name, part) =>
@@ -187,6 +207,12 @@ object CardPlaces {
 
     private def longer(a: ObjectMember, b: ObjectMember): Boolean =
       a.getSourceSection.getCharLength > b.getSourceSection.getCharLength
+
+    private def fileIn(uri: URI): Option[String] =
+      Option
+        .when(uri.getScheme == "file")(PklBuild.fileOf(uri))
+        .filter(_.startsWith(dashboardsDir))
+        .map(_.relativeTo(dashboardsDir).toString)
 
     private def placeOf(m: ObjectMember): Place = {
       val line = m.getHeaderSection.getStartLine

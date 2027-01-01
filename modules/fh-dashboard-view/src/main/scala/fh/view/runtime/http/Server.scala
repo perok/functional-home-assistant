@@ -79,13 +79,22 @@ class Server(
     loggerFactory: LoggerFactory[IO] = Logging.console,
     meters: Meters = Meters.noop,
     fetches: Option[FetchResolver] = None,
-    minifier: Minifier = Minifier.none
+    minifier: Minifier = Minifier.none,
+    // The draft it serves, where that is what it is for ([[drafting]]).
+    draft: Option[String] = None
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
 
   private val snapshots =
-    Snapshots(stateStore, site, sessions, fetches, logger)
+    Snapshots(
+      stateStore,
+      site,
+      sessions,
+      fetches,
+      draft.fold("")(_ + "/"),
+      logger
+    )
   private val steps =
     SessionSteps(stateStore, site, snapshots, assets, healthy, logger)
   private val taps =
@@ -208,6 +217,31 @@ class Server(
       Requirement.FromSite(Shown.Page(path)),
       AuthGate.orLogIn(req)
     )(pages.pageResponse(path, req))
+
+  /** A server of `drafted` alone, for an admin alone: pages and sessions of its
+    * own, over the same home.
+    */
+  def drafting(name: String, drafted: LiveSite): Resource[IO, Server] =
+    Sessions.create.toResource.flatMap(own =>
+      Server.withSite(
+        actions,
+        stateStore,
+        drafted,
+        own,
+        gate.only(Access.Admin),
+        assets,
+        healthy,
+        SystemPkl.empty,
+        None,
+        windows,
+        tracer,
+        loggerFactory,
+        Meters.noop,
+        fetches,
+        minifier,
+        draft = Some(name)
+      )
+    )
 
   /** Test seam: a doorbell pull with no stream waiting on one. */
   private[runtime] def pull(session: Session): IO[List[SseFrame]] =
@@ -696,7 +730,8 @@ object Server {
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
       fetches: Option[FetchResolver],
-      minifier: Minifier = Minifier.none
+      minifier: Minifier = Minifier.none,
+      draft: Option[String] = None
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -716,11 +751,14 @@ object Server {
         loggerFactory,
         meters,
         fetches,
-        minifier
+        minifier,
+        draft
       )
       _ <- server.dashboardSteps.compile.drain.background
-      // Beside the ticks, so one slow answer holds up no other key's.
+      // Beside the ticks, so one slow answer holds up no other key's. A tick is
+      // told once, and the store hands it on to a draft's steps.
       _ <- fetches
+        .filter(_ => draft.isEmpty)
         .traverse_(
           _.ticks(keys =>
             supervisor.supervise(server.snapshots.rolled(keys)).void

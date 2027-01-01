@@ -8,7 +8,13 @@ import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
-import fh.view.runtime.http.{AssetCache, EditorRoutes, Server}
+import fh.view.runtime.http.{
+  AssetCache,
+  Draft,
+  DraftRoutes,
+  EditorRoutes,
+  Server
+}
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
 import fh.view.FHError
@@ -403,7 +409,8 @@ object ServerApp extends IOApp {
         .toResource
       // Not part of the feed: the registry does not exist when it is
       // acquired.
-      _ <- narrowFeed(site, wanted).background
+      drafted <- SignallingRef[IO].of(Map.empty[String, Set[String]]).toResource
+      _ <- narrowFeed(site, drafted, wanted).background
       _ <- warnUnknown(
         site.renderers,
         feed.healthy,
@@ -491,6 +498,17 @@ object ServerApp extends IOApp {
         site.paths,
         site.problem
       )
+      drafts = new DraftRoutes(
+        gate,
+        Draft.open(
+          workspace,
+          site,
+          server,
+          drafted,
+          edges.minifier,
+          loggerFactory.getLoggerFromClass(classOf[Draft])
+        )
+      )
 
       watcher <- edges.sourceWatcher
       _ <- watchSources(watcher, reload, importsRef).compile.drain.background
@@ -548,7 +566,8 @@ object ServerApp extends IOApp {
                   case _ => Some(Status.InternalServerError)
                 }
               )(
-                authRoutes.routes <+> server.routes <+> editor.routes(wsb)
+                authRoutes.routes <+> server.routes <+> editor
+                  .routes(wsb) <+> drafts.routes
               ).orNotFound
             )
           )
@@ -824,13 +843,16 @@ object ServerApp extends IOApp {
 
   /** `Some` from the first emission, even empty: the feed then declines to
     * subscribe, since an empty `entity_ids` means the whole house to HA. `None`
-    * is only the boot value.
+    * is only the boot value. `drafted` is each open draft's ([[Draft]]).
     */
   private[runtime] def narrowFeed(
       site: LiveSite,
+      drafted: Signal[IO, Map[String, Set[String]]],
       wanted: SignallingRef[IO, Option[Set[String]]]
   ): IO[Unit] =
     site.watchedEntities
+      .switchMap(ids => drafted.discrete.map(_.values.foldLeft(ids)(_ ++ _)))
+      .changes
       .evalMap(ids => wanted.set(Some(ids)))
       .compile
       .drain

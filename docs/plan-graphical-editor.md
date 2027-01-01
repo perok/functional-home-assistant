@@ -4,7 +4,7 @@ From a card in the preview, an author adds one after or inside it, moves it or r
 what it is and what it shows from lists. The Pkl text stays the only source: each step is an edit of
 the text in the editor, so undo, the unsaved mark and the errors under a line work as for typing.
 
-**State:** nothing is built. Stage 1 is useful on its own.
+**State:** stage 1 is built. Each stage is useful on its own.
 
 ## What it offers
 
@@ -18,47 +18,25 @@ the text in the editor, so undo, the unsaved mark and the errors under a line wo
 
 ## The draft
 
-A step is shown at once. Typed text is shown when the author leaves the text: a click elsewhere on the
-page or, on a phone, another pane. So half-written text is not built at every pause. No other page
-changes until Save.
+Built, and described where it stays: ADR 0010 (*A draft*), `docs/terminology.md`, and
+`docs/writing-dashboards.md` for authors. In short, each open editor page has a small site of its own,
+of the page it previews: the served islands, but for those made from a file that differs from what
+the served site was built from. A step of the later stages is an edit of the text followed by the same
+post as leaving the text.
 
-1. The page posts the unsaved files with the name of the page it previews.
-2. The server lays them over a copy of the workspace. `DumpRefresh.stageWorkspace` makes such a copy
-   to try a new dump; the two share it.
-3. It builds that page alone, as `POST /system/push/:slug` does with a page that was built elsewhere
-   (`DashboardBuild.decode`, `PlacedIslands.alone`), in the theme of the site being served.
-4. The preview shows it. A step that does not build keeps the last one that did, with the error under
-   its line.
+### What a step costs
 
-What it must hold:
+The maintainer's site, evaluation only, on a development machine:
 
-- **Nobody else sees it.** A draft is not a pushed page: those are listed, linked and open to whoever
-  the site admits. It is a third `Origin`, for an admin only, and in no list of paths.
-- **It ends with the editor page**, by the stream that page has open (`/edit/build`). A pushed page
-  is never dropped, and each costs a renderer and a step per frame.
-- **Only the newest is built.** Pkl evaluates one thing at a time in this process, so a draft waits
-  for a save and a save for a draft. One that has been overtaken is not started, and none is written
-  to the evaluation cache.
-- **Its buttons act on the home**, as the preview's do today, so a card can be tried before Save.
-  While the author is picking a card, a tap only picks it: on a phone the same tap would otherwise
-  switch the light too.
-
-### What a build costs
-
-Measured on a copy of the maintainer's site, on a development machine, evaluation only. **Not
-measured on a Pi**, which stage 1 does first: if a page takes seconds there, a step is no longer
-"shown at once" and the design needs another look.
-
-| Built | First | Warm |
+| Built | First | After |
 |---|---|---|
-| The whole site | 2.2 s | 0.76 s |
-| A page in a file of its own | 1.3 s | 0.2 s |
-| One card | 1.1 s | 0.13 s |
-| One page, asked of `site.pkl` | 2.1–2.3 s | 0.6–0.7 s |
+| A page in a file of its own, its evaluator kept | 0.4–0.9 s | 0.05–0.13 s |
+| The whole site | 2.2 s | 0.8–1.4 s |
 
-So the page's own file is evaluated, not the card, which would lose the file's imports and names. A
-page written inside `site.pkl` has no file and gains almost nothing: finding it takes `module.every`,
-which walks every page. `CardPlaces` says which of the two a page is.
+A Pi 4 is 6 to 14 times slower, going by its own log: a whole site takes 7.6 to 20 s there. So a page
+in a file of its own should take well under 2 s a step, and one written inside `site.pkl` 8 s or more.
+**The first is a sum, not a measurement**: the log has a line for each draft (`unsaved text: …
+evaluated in … ms`), so a release with this in it tells.
 
 ## What can be added
 
@@ -102,11 +80,10 @@ shown, the draft's own places are used.
 
 Each is a pull request on the one before, and works without the next.
 
-1. **The draft.** The Pi measurement, then the server side above, and the preview shows unsaved text
-   once the author leaves it. A tap that picks a card no longer presses it.
+1. **The draft** (built). The preview shows unsaved text once the author leaves it, and a tap can pick
+   a card instead of pressing it.
 2. **Move and Remove**, with the containers to pick from. Text edits only.
 3. **Add**, from the library's cards, with the inputs above.
 4. **Add, from the author's own files.**
 
-On completion: `docs/writing-dashboards.md` says what the editor offers, ADR 0010 how a draft is
-built and who sees it, `docs/terminology.md` defines *draft*, and this file goes.
+On completion: `docs/writing-dashboards.md` says what the editor offers, and this file goes.
