@@ -1,4 +1,4 @@
-package fh.view.build
+package fh.view.build.edit
 
 import fh.view.build.CardPlaces.Item
 import org.pkl.parser.GenericParser
@@ -509,7 +509,7 @@ class CardEditsSuite extends munit.FunSuite {
     after
   }
 
-  private def options(text: String, item: CardPlaces.Item): List[String] =
+  private def options(text: String, item: Item): List[String] =
     CardEdits.of(text, item).call.get.options.map(_.text)
 
   /** `name` called on the card as well. */

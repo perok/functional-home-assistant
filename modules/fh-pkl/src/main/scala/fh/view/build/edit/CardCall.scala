@@ -1,5 +1,6 @@
-package fh.view.build
+package fh.view.build.edit
 
+import fh.view.build.PklDump
 import cats.syntax.all.*
 import io.circe.Codec
 import org.pkl.parser.syntax.generic.{Node, NodeType}
@@ -37,12 +38,12 @@ object CardCall {
   ) derives Codec.AsObject
 
   /** An [[Extra]] in the text. */
-  private[build] enum Written {
+  private[edit] enum Written {
     case Called(access: Node)
     case InBraces(amended: Node, member: Node)
   }
 
-  private[build] def of(
+  private[edit] def of(
       card: Node,
       text: String,
       names: NewCard.Names,
@@ -75,7 +76,7 @@ object CardCall {
   /** The arguments, in the order they are given: of the call that makes the
     * card, or of its `extra`.
     */
-  private[build] def arguments(card: Node, extra: Option[Int]): List[Node] =
+  private[edit] def arguments(card: Node, extra: Option[Int]): List[Node] =
     extra match {
       case None    => callOf(card).toList.flatMap(argumentsOf)
       case Some(i) => extrasOf(card).lift(i).toList.flatMap(valuesOf)
@@ -84,7 +85,7 @@ object CardCall {
   /** `c.row(…).columns(2)` of `(c.row(…).columns(2)) { … }`: what another call
     * can be put after.
     */
-  private[build] def chainOf(node: Node): Option[Node] =
+  private[edit] def chainOf(node: Node): Option[Node] =
     node.`type` match {
       case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR |
           NodeType.AMENDS_EXPR =>
@@ -97,7 +98,7 @@ object CardCall {
     }
 
   /** What `.icon(…)` is called on. */
-  private[build] def calledOn(access: Node): Option[Node] =
+  private[edit] def calledOn(access: Node): Option[Node] =
     Option
       .when(access.`type` == NodeType.QUALIFIED_ACCESS_EXPR)(
         partsOf(access).head
@@ -123,12 +124,12 @@ object CardCall {
     }
 
   /** What stands in the braces of `amended`, comments too. */
-  private[build] def membersOf(amended: Node): List[Node] =
+  private[edit] def membersOf(amended: Node): List[Node] =
     listOf(amended).toList
       .flatMap(childrenOf)
       .filter(_.`type` != NodeType.SEMICOLON)
 
-  private[build] def listOf(amended: Node): Option[Node] =
+  private[edit] def listOf(amended: Node): Option[Node] =
     child(amended, NodeType.OBJECT_BODY)
       .flatMap(child(_, NodeType.OBJECT_MEMBER_ELEMENTS))
 
@@ -166,7 +167,7 @@ object CardCall {
       } yield value
   }
 
-  private[build] def calls(node: Node): Boolean =
+  private[edit] def calls(node: Node): Boolean =
     node.`type` == NodeType.ARGUMENT_LIST || childrenOf(node).exists(calls)
 
   /** `List("c", "tap", "toggle")` of `c.tap.toggle(…)`; empty where something

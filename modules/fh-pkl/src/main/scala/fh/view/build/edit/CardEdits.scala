@@ -1,12 +1,13 @@
-package fh.view.build
+package fh.view.build.edit
 
+import fh.view.build.CardPlaces.Item
+import fh.view.build.PklDump
 import io.circe.{Codec, Decoder}
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 import org.pkl.parser.{GenericParser, GenericParserError, ParserError}
 
 import scala.annotation.tailrec
 
-import CardPlaces.Item
 import PklTree.*
 
 /** What can be done to a card where it is written, as edits of the text around
@@ -335,7 +336,7 @@ object CardEdits {
   /** A card's text, as if it stood at the start of a line, and where in it the
     * card itself starts: below what is written about it.
     */
-  private[build] final case class Taken(text: String, start: Int) {
+  private[edit] final case class Taken(text: String, start: Int) {
 
     /** At `indent`. A text of several lines has an indentation of its own. */
     def at(indent: String): Taken =

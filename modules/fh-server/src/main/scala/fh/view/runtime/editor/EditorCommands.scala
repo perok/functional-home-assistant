@@ -1,7 +1,8 @@
 package fh.view.runtime.editor
 
 import cats.effect.IO
-import fh.view.build.{CardEdits, CardPlaces, NewCard}
+import fh.view.build.CardPlaces
+import fh.view.build.edit.{CardEdits, NewCard}
 import fh.view.fetch.Provider
 import io.circe.syntax.*
 import io.circe.{Decoder, Json}
