@@ -15,7 +15,7 @@ import scala.concurrent.duration.*
 
 /** A session whose dashboard is edited under it ([[Server]]'s `swapAnswer`):
   * its next step repaints under the new renderer, and the choices that one no
-  * longer takes are checked once ([[Renderer.recheck]]) and fall back.
+  * longer takes are checked once ([[Choices.recheck]]) and fall back.
   */
 class SessionSwapSuite extends DumpOnTimeout {
 

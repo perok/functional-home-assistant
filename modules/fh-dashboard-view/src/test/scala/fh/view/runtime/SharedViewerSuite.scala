@@ -82,7 +82,7 @@ class SharedViewerSuite extends ServerHarness {
   private val log2 = log1.written(List(SourceKey.Entity("sensor.other")), 2L)
   private val log3 = log2.written(List(lightA), 3L)
 
-  /** The slug's step from `prev` to `version`, as [[Renderer.step]] takes it.
+  /** The slug's step from `prev` to `version`, as [[Decisions.step]] takes it.
     */
   private def step(
       d: Decided,

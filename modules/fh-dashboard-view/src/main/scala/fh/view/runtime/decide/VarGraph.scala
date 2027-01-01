@@ -10,7 +10,7 @@ type VarEnv = Map[NodeId, Map[String, String]]
 /** Who sees which node variable, beside [[PickGraph]] and [[MemberGraph]]:
   * scopes, a viewer's environment, and what a write reaches (ADR 0033).
   * `Renderer` renders with what it says and holds the write's check
-  * ([[Renderer.refusals]]), which needs the fetches' parse.
+  * ([[Choices.refusals]]), which needs the fetches' parse.
   *
   * @param scopes
   *   the model's ([[Dashboard.varScopes]]), every node with one, each set
@@ -210,7 +210,7 @@ private[runtime] final class VarGraph(
       .exists(_.declarer == key.declarer)
 
   /** The panels a plain-variable write selects, whose every value must have a
-    * case ([[Renderer.refusals]]).
+    * case ([[Choices.refusals]]).
     */
   def panelsSelectedBy(key: VarKey): List[NodeId] =
     panelsSelected.toList.sortBy(_._1).collect {

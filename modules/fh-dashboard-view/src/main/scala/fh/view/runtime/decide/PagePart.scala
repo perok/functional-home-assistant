@@ -19,7 +19,7 @@ import fh.view.model.{Access, Dashboard, PagePath}
   *   - `vars`: the viewer's node-variable choices, here because a pull has no
   *     request to read them off (issue #209). Every case the viewer is shown
   *     follows from them and the state ([[PickGraph.chosen]]), so only
-  *     `VarKey`s cross a renderer swap, which [[Renderer.recheck]] checks.
+  *     `VarKey`s cross a renderer swap, which [[Choices.recheck]] checks.
   *   - `initialValues`: where the document opened a variable that has an
   *     initial transform, decided once from the state it was rendered on. Not a
   *     choice: no `v.` param, and a reconnect does not carry it.
@@ -33,7 +33,7 @@ import fh.view.model.{Access, Dashboard, PagePath}
   *     changes, its variables', at those numbers. Its own events are processed
   *     as they happen, so `own` is also how far it has processed its own log.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
-  *     last checked against ([[Renderer.recheck]]).
+  *     last checked against ([[Choices.recheck]]).
   *   - `painter`: what this DOM was painted under, and at which number
   *     ([[Painter]]).
   *   - `path`: the page's, the same on each of its parts: what their cards read
@@ -43,7 +43,7 @@ import fh.view.model.{Access, Dashboard, PagePath}
   *   - `fetches`: what answers it, on each part as well, where that is more
   *     than what is shared ([[Snapshots.answerFor]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
-  *     variables, as its last step left them ([[Renderer.viewer]]).
+  *     variables, as its last step left them ([[Decisions.viewer]]).
   */
 final case class PagePart(
     slug: String,

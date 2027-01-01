@@ -567,7 +567,7 @@ private[runtime] final class SessionSteps(
   /** Set a node variable of this part for this viewer and send what it moves
     * (issue #209, [[commitVars]]). `read`: by some part of the page.
     *
-    * The untrusted value is checked ([[Renderer.refusals]]) before it is kept.
+    * The untrusted value is checked ([[Choices.refusals]]) before it is kept.
     * `None` drops the choice, so the variable holds what it opened at again.
     * Committed last even when no bytes moved: the commit ends the pending ask
     * (ADR 0025).
@@ -755,8 +755,8 @@ private[runtime] final class SessionSteps(
       read <- changed(renderer, s, at, from)
     } yield read
 
-  /** `s` as `renderer` takes it ([[Renderer.recheck]]), where a session's
-    * values meet a renderer: a dashboard edit while its stream was down misses
+  /** `s` as `renderer` takes it ([[Choices.recheck]]), where a session's values
+    * meet a renderer: a dashboard edit while its stream was down misses
     * [[repaint]], so every such entry checks, and only once per renderer.
     */
   def checked(

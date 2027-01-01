@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** A decision kept from an earlier version equals one made from scratch: over
   * random runs of changes to a test dashboard's house, the step's
-  * [[Renderer.advance]] chain, each version logging its changes as the store
+  * [[Decisions.advance]] chain, each version logging its changes as the store
   * does, read in part or not at all along the way and with a reader at times
   * ahead of it, renders every body, case and node patch as a fresh [[Shared]]
   * of the same states does.

@@ -543,7 +543,7 @@ changes (its version, an HA frame each); a session numbers its own (a choice, a 
 away, the opening of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
 it was rendered from, and the session's own.
 
-**Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
+**Dashboard step** — the one fiber per dashboard over the store's frames (`Decisions.step`): it
 carries the decision cache to the new version and rings the doorbell when the frame changed a key
 the dashboard reads. It renders, plans and sends nothing.
 

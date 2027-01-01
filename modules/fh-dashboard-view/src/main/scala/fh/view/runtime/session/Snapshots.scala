@@ -203,7 +203,7 @@ private[runtime] final class Snapshots(
       )
   }
 
-  /** One dashboard's step over the store's frames ([[Renderer.step]]): it owns
+  /** One dashboard's step over the store's frames ([[Decisions.step]]): it owns
     * the dashboard's decisions, publishes each frame's snapshot, and rings the
     * doorbell when the frame changed a key this dashboard reads. It decides
     * nothing for a session: each reads the snapshot's log itself, at its own

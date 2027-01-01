@@ -18,7 +18,7 @@ import hedgehog.munit.HedgehogSuite
 /** Equal logs nothing, for picks and `valueWhile`s under both owners: over
   * random runs of state and variable changes, a decision is what deciding
   * afresh gives, and its key is logged exactly when it differs from the one its
-  * owner held before. The dashboard's: the step's chain ([[Renderer.step]])
+  * owner held before. The dashboard's: the step's chain ([[Decisions.step]])
   * keeps one it worked out equal as the same record, and logs the rest in the
   * snapshot's derived log at the frame's number. A session's: its owner,
   * reading only at some steps, logs one unequal to the one it last made

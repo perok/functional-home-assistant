@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{
+  Pressed,
   Reached,
   SessionDecisions,
   Shared,
@@ -313,7 +314,8 @@ class DecisionFetchSuite extends munit.FunSuite {
     val r = TestRenderer(d)
     def pressed(json: String) =
       r.decide(answering(json))(run =>
-        r.press(call, Shared.of(states()).asking(run), Map.empty)
+        Pressed
+          .of(call, Shared.of(states()).asking(run), Map.empty)
           .toOption
           .map(_.target.fold(Nil)(_.entityIds))
       ).unsafeRunSync()
