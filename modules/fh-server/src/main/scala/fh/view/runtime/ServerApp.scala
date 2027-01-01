@@ -7,6 +7,7 @@ import cats.syntax.all.*
 import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
+import fh.view.fetch.Provider
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
 import fh.view.runtime.http.{AssetCache, Server}
 import fh.view.runtime.editor.{
@@ -238,6 +239,10 @@ object ServerApp extends IOApp {
         )
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
+
+  /** What a dashboard may ask of, which [[assemble]] starts. */
+  private[view] val declared: List[Provider.Declared] =
+    List(EditorProvider.declared)
 
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
@@ -483,18 +488,20 @@ object ServerApp extends IOApp {
       mounts <- Mounts.create(gate).toResource
       // A draft's pages are served by one beside the server that opens it.
       ownServer <- Deferred[IO, Server].toResource
-      pageEditor = mounts.mounting(
-        EditorProvider.open(
-          openDraft,
-          draft =>
-            ownServer.get.toResource
-              .flatMap(_.beside(draft.id, draft.shown))
-              .map(Preview.Pages.of),
-          workspace,
-          site,
-          edges.languageServer
+      running = List(
+        EditorProvider.on(
+          EditorProvider.Needs(
+            openDraft,
+            draft =>
+              ownServer.get.toResource
+                .flatMap(_.beside(draft.id, draft.shown))
+                .map(Preview.Pages.of),
+            workspace,
+            site,
+            edges.languageServer
+          )
         )
-      )
+      ).map(mounts.place)
       server <- Server.fromFeed(
         feed,
         site,
@@ -517,14 +524,14 @@ object ServerApp extends IOApp {
         windows = edges.sessionWindows,
         minifier = edges.minifier,
         historyClock = edges.historyClock,
-        editor = pageEditor
+        providers = running
       )
       _ <- ownServer.complete(server).toResource
       editor = new EditorRoutes(workspace, gate)
       adminSite <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
-      adminServer <- server.beside("admin", adminSite, Some(pageEditor))
+      adminServer <- server.beside("admin", adminSite, running)
       loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
       admin = new AdminPages(
         AdminSite.pages,
@@ -672,7 +679,10 @@ object ServerApp extends IOApp {
         .flatMap(fromLastDump =>
           tracer
             .span("dashboard.prepare.eval")
-            .surround(DashboardBuild.evalSite(dashboardsDir, log, minifier))
+            .surround(
+              DashboardBuild
+                .evalSite(dashboardsDir, log, minifier, providers = declared)
+            )
             .attempt
             .flatMap {
               case Right((site, evaluated)) =>
@@ -929,7 +939,11 @@ object ServerApp extends IOApp {
       minifier: Minifier = Minifier.none
   ): IO[Unit] =
     site.serving
-      .flatMap(DashboardBuild.evalSite(dashboardsDir, log, minifier, _).attempt)
+      .flatMap(
+        DashboardBuild
+          .evalSite(dashboardsDir, log, minifier, _, declared)
+          .attempt
+      )
       .flatMap {
         case Left(err) =>
           site.hold(Site.messageOf(err)) *> logHeld(site, log)
@@ -992,7 +1006,7 @@ object ServerApp extends IOApp {
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
       )
       .flatMap(dump => IO.blocking(PklDump.render(dump)))
-      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier))
+      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier, declared))
       .flatTap {
         case DumpRefresh.Unchanged =>
           // The answer to most registry events.

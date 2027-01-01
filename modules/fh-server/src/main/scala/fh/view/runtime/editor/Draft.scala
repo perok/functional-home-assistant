@@ -18,6 +18,7 @@ import fh.view.build.{
   Site
 }
 import fh.view.model.{Dashboard, NodeId, PagePath, SitePaths}
+import fh.view.runtime.ServerApp
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
@@ -339,7 +340,8 @@ private[runtime] final class Draft private (
                   ++ Map(slug -> Right(named)),
                 served.paths
               )(slug)
-            }
+            },
+            ServerApp.declared
           )
           .adaptError(e => failed(slug, Site.messageOf(e)))
           .map(around.updated(slug, _))
@@ -371,7 +373,8 @@ private[runtime] final class Draft private (
         step.files,
         NoOpLogger[IO],
         minifier,
-        serving
+        serving,
+        providers = ServerApp.declared
       )
       islands <- decoded.islands
         .traverse((slug, r) => r.leftMap(failed(slug, _)).map(slug -> _))

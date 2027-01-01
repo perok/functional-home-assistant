@@ -178,7 +178,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   Pkl does **composition only** and emits Mustache template strings + static node params; it
   never injects live values, and authors never write node ids (the backend derives stable,
   location-based ids while recursing — `LayoutNode.pathId`).
-- **Build phase** (`fh.view.build`, `BuildApp` / `sbt dashboardBuild`): evaluates + persists the
+- **Build phase** (`fh.view.build`, run by `fh-server`'s `BuildApp` / `sbt dashboardBuild`): evaluates + persists the
   `dashboard.json` artifact for inspection/CI. The runtime does not need it. **No argument** —
   there is one entrypoint (ADR 0021) and the artifact is the whole site; a dashboard that fails to
   build fails the build.

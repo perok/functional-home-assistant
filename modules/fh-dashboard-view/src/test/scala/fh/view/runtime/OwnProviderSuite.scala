@@ -2,13 +2,8 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.fetch.{
-  Answer,
-  EditorCommand,
-  EditorFetch,
-  FetchKey,
-  SessionProvider
-}
+import fh.view.fetch.{Answer, FetchKey, Provider}
+import fh.view.model.Access
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
 import io.circe.Json
@@ -17,10 +12,11 @@ import org.http4s.{Method, Request, ServerSentEvent}
 
 import scala.concurrent.duration.*
 
-/** A page asks of its own provider, and has it do things. What answers is a
-  * stub, so this is about who is answered, when, and for how long.
+/** A page asks of its own provider, and has it do things. The provider is one
+  * the library does not have, declared here, so this is about who is answered,
+  * when, and for how long.
   */
-class EditorFetchSuite extends DumpOnTimeout {
+class OwnProviderSuite extends DumpOnTimeout {
 
   private val entry =
     """amends "@fh-dashboard/entry.pkl"
@@ -30,17 +26,22 @@ class EditorFetchSuite extends DumpOnTimeout {
       |import "@fh-dashboard/core/simple.pkl" as simpleMod
       |import "@fh-dashboard/core/slot.pkl" as slotMod
       |import "@fh-dashboard/core/tap.pkl" as tapMod
-      |import "@fh-dashboard/providers.pkl" as p
       |
       |access = c.access.public
       |
       |local shown = c.variable("shown")
       |const local answer = slotMod.slot("answer")
       |
+      |local class Read extends slotMod.Fetch {
+      |  provider = "notes"
+      |  name: "read" = "read"
+      |}
+      |const local move: slotMod.Command = new { provider = "notes"; name = "move" }
+      |
       |const local posted: slotMod.PostedJson = new { key = "input"; js = "evt.detail" }
       |const local moves: slotMod.CallSlot = new {
       |  name = "moves"
-      |  declares = new slotMod.CommandCall { command = p.editor.move; input = posted }
+      |  declares = new slotMod.CommandCall { command = move; input = posted }
       |}
       |
       |local class Peek extends nodeMod.Node {
@@ -50,7 +51,7 @@ class EditorFetchSuite extends DumpOnTimeout {
       |  }
       |  slots {
       |    answer.of(new slotMod.Reading {
-      |      source = new slotMod.FetchRead { fetch = p.editor.build }
+      |      source = new slotMod.FetchRead { fetch = new Read {} }
       |      steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
       |    })
       |    moves
@@ -75,36 +76,67 @@ class EditorFetchSuite extends DumpOnTimeout {
       // Moves the text of each instance there is.
       tellings: Ref[IO, Map[Int, IO[Unit]]]
   ) {
-    val of: SessionProvider.Open[EditorFetch, EditorCommand] = rolled =>
-      for {
-        n <- Resource.make(
-          opened.updateAndGet(_ + 1).flatTap(n => open.update(_ + n))
-        )(n => open.update(_ - n) *> tellings.update(_ - n))
-        moves <- Ref[IO].of(0L).toResource
-        asked <- Ref[IO].of(Set.empty[FetchKey]).toResource
-        _ <- tellings
-          .update(
-            _.updated(
-              n,
-              moves.update(_ + 1) *> asked.get.flatMap(k => rolled(k.toList))
+
+    /** One instance: its number, how its text moved, and who asked. */
+    final class Draft(
+        val n: Int,
+        val moves: Ref[IO, Long],
+        val asked: Ref[IO, Set[FetchKey]]
+    )
+
+    private val notes = new Provider[Unit, Draft] {
+      val name = "notes"
+      val access: Access = Access.Admin
+
+      def start(needs: Unit, host: Provider.Host) =
+        for {
+          n <- Resource.make(
+            opened.updateAndGet(_ + 1).flatTap(n => open.update(_ + n))
+          )(n => open.update(_ - n) *> tellings.update(_ - n))
+          moves <- Ref[IO].of(0L).toResource
+          asked <- Ref[IO].of(Set.empty[FetchKey]).toResource
+          _ <- tellings
+            .update(
+              _.updated(
+                n,
+                moves.update(_ + 1) *>
+                  asked.get.flatMap(k => host.rolled(k.toList))
+              )
             )
-          )
-          .toResource
-      } yield new SessionProvider[EditorFetch, EditorCommand] {
-        def answer(q: EditorFetch, keys: Iterable[FetchKey]) =
-          asked.update(_ ++ keys) *> moves.get.map(m =>
-            Answer(m, Json.fromString(s"draft $n, $q, text $m"))
-          )
-        def run(command: EditorCommand, input: Json) =
+            .toResource
+        } yield Draft(n, moves, asked)
+
+      override val fetches: List[Provider.Fetch[Draft]] = List(
+        Provider.Fetch(
+          "read",
+          (d, keys) =>
+            d.asked.update(_ ++ keys) *> d.moves.get.map(m =>
+              Answer(m, Json.fromString(s"draft ${d.n}, text $m"))
+            )
+        )
+      )
+
+      override val commands: List[Provider.Command[Draft]] = List(
+        Provider.Command("move")((d: Draft, input: Json) =>
           IO.pure(
             Json.obj(
-              "from" -> n.asJson,
-              "did" -> command.name.asJson,
+              "from" -> d.n.asJson,
+              "did" -> "move".asJson,
               "with" -> input,
               "none" -> Json.Null
             )
           )
-      }
+        )
+      )
+    }
+
+    val placed: Provider.Placed = {
+      val ready = notes.on(())
+      Provider.Placed(
+        ready.declared,
+        rolled => ready.open(Provider.Host("", rolled))
+      )
+    }
 
     def move(n: Int): IO[Unit] = tellings.get.flatMap(_(n))
   }
@@ -124,7 +156,7 @@ class EditorFetchSuite extends DumpOnTimeout {
             entry,
             List(HouseFixture.kitchenLight),
             windows = Server.SessionWindows.default.copy(linger = linger),
-            editor = Some(drafts.of)
+            providers = List(drafts.placed)
           )
           .use(f(_, drafts))
       )
@@ -196,10 +228,10 @@ class EditorFetchSuite extends DumpOnTimeout {
       page(ts, ts.auth.defaultSession).use(p =>
         for {
           _ <- drafts.move(1)
-          _ <- p.hears("draft 1, Build, text 1")
+          _ <- p.hears("draft 1, text 1")
           _ <- drafts.move(1)
-          _ <- p.hears("draft 1, Build, text 2")
-        } yield assertEquals(p.drawn, "&quot;draft 1, Build, text 0&quot;")
+          _ <- p.hears("draft 1, text 2")
+        } yield assertEquals(p.drawn, "&quot;draft 1, text 0&quot;")
       )
     }
   }
@@ -261,10 +293,10 @@ class EditorFetchSuite extends DumpOnTimeout {
         .use((one, other) =>
           for {
             _ <- drafts.move(1)
-            _ <- one.hears("draft 1, Build, text 1")
+            _ <- one.hears("draft 1, text 1")
             // Its own next answer, so what it was sent before is in.
             _ <- drafts.move(2)
-            _ <- other.hears("draft 2, Build, text 1")
+            _ <- other.hears("draft 2, text 1")
             heard <- (one.allHeard, other.allHeard).tupled
           } yield {
             assert(!heard._1.contains("draft 2"), clue = heard._1)

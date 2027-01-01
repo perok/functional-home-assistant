@@ -4,7 +4,7 @@ import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.Minifier
-import fh.view.fetch.{EditorCommand, EditorFetch, FetchKey, SessionProvider}
+import fh.view.fetch.{FetchKey, Instance, Provider}
 import fh.view.model.PagePath
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
@@ -34,17 +34,17 @@ class EditorProviderSuite extends CatsEffectSuite {
   private final class Asking(
       val ws: Workspace,
       val draft: Draft,
-      provider: SessionProvider[EditorFetch, EditorCommand],
+      provider: Instance,
       val told: Queue[IO, List[FetchKey]]
   ) {
-    def answer(question: EditorFetch): IO[Json] =
+    def answer(question: String): IO[Json] =
       provider.answer(question, List(key)).map(_.data)
 
     /** As [[answer]], asked by nobody who would be told of it. */
-    def unheard(question: EditorFetch): IO[Json] =
+    def unheard(question: String): IO[Json] =
       provider.answer(question, Nil).map(_.data)
 
-    def run(command: EditorCommand, input: (String, Json)*): IO[Json] =
+    def run(command: String, input: (String, Json)*): IO[Json] =
       provider.run(command, Json.obj(input*))
 
     def isTold: IO[Unit] = told.take.assertEquals(List(key))
@@ -57,6 +57,18 @@ class EditorProviderSuite extends CatsEffectSuite {
   private def asking(f: Asking => IO[Unit]): IO[Unit] =
     workspace.flatMap(asker).use(f)
 
+  private def opened(
+      ws: Workspace,
+      draft: Draft,
+      rolled: List[FetchKey] => IO[Unit]
+  ): Resource[IO, Instance] =
+    EditorProvider
+      .on(
+        EditorProvider
+          .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None)
+      )
+      .open(Provider.Host(at, rolled))
+
   private def asker(ws: Workspace): Resource[IO, Asking] =
     for {
       reads <- SignallingRef[IO].of(Map.empty[String, Set[String]]).toResource
@@ -68,30 +80,24 @@ class EditorProviderSuite extends CatsEffectSuite {
         Logging.console.getLoggerFromName("draft")
       )
       told <- Queue.unbounded[IO, List[FetchKey]].toResource
-      provider <- EditorProvider.open(
-        Resource.pure(draft),
-        noPages,
-        ws.dir,
-        ws.site,
-        None
-      )(at)(told.offer)
+      provider <- opened(ws, draft, told.offer(_))
     } yield Asking(ws, draft, provider, told)
 
   test("an answer that has moved is told of once, until it is asked again") {
     asking { a =>
       def built(n: Long) = a
-        .unheard(EditorFetch.Build)
+        .unheard("build")
         .flatTap(_ => IO.sleep(20.millis))
         .iterateUntil(_.hcursor.get[Long]("built") == Right(n))
       def write(text: String) =
         a.draft.write(Map("home.pkl" -> island(text))).flatMap(built)
       for {
-        _ <- a.answer(EditorFetch.Build)
+        _ <- a.answer("build")
         _ <- write("rewritten")
         _ <- a.isTold
         _ <- write("once more")
         _ <- a.nothingTold
-        _ <- a.answer(EditorFetch.Build)
+        _ <- a.answer("build")
         _ <- write("and again")
         _ <- a.isTold
       } yield ()
@@ -101,7 +107,7 @@ class EditorProviderSuite extends CatsEffectSuite {
   test("a page is told which draft it has, and why nothing is built") {
     asking { a =>
       val why = a
-        .answer(EditorFetch.Build)
+        .answer("build")
         .map(_.hcursor)
         .map(c =>
           (
@@ -133,12 +139,12 @@ class EditorProviderSuite extends CatsEffectSuite {
       def why(text: String): IO[List[Int]] =
         for {
           wrote <- a.run(
-            EditorCommand.Write,
+            "write",
             "files" -> Map("home.pkl" -> text).asJson
           )
           number = wrote.hcursor.get[Long]("number")
           build <- a
-            .answer(EditorFetch.Build)
+            .answer("build")
             .flatTap(_ => IO.sleep(20.millis))
             .iterateUntil(_.hcursor.get[Long]("built") == number)
         } yield build.hcursor
@@ -148,7 +154,7 @@ class EditorProviderSuite extends CatsEffectSuite {
           .flatMap(_.hcursor.get[Int]("line").toOption)
       def pick(card: Json, built: Long): IO[Json] =
         a.run(
-          EditorCommand.Pick,
+          "pick",
           "slug" -> "home".asJson,
           "node" -> card.hcursor.get[String]("card").toOption.asJson,
           "built" -> built.asJson
@@ -158,7 +164,7 @@ class EditorProviderSuite extends CatsEffectSuite {
         _ <- assertIO(why(island("x", "c.nope(1)")), List(8))
         _ <- assertIO(why("// above\n" + island("x")), Nil)
         card <- a.run(
-          EditorCommand.Find,
+          "find",
           "file" -> "home.pkl".asJson,
           "line" -> 7.asJson,
           "column" -> 3.asJson
@@ -183,7 +189,7 @@ class EditorProviderSuite extends CatsEffectSuite {
 
   /** The cards offered at once, and whether they still hold. */
   private def cards(a: Asking): IO[(Option[List[String]], Boolean, Long)] =
-    a.run(EditorCommand.Cards).map { c =>
+    a.run("cards").map { c =>
       (
         c.hcursor
           .downField("catalogue")
@@ -197,7 +203,7 @@ class EditorProviderSuite extends CatsEffectSuite {
 
   /** Once a look after the `looks`th has ended, why it gave none. */
   private def looked(a: Asking, looks: Long): IO[Option[String]] =
-    a.answer(EditorFetch.Build)
+    a.answer("build")
       .map(_.hcursor.downField("cards"))
       .flatTap(_ => IO.sleep(20.millis))
       .iterateUntil(_.get[Long]("looks").exists(_ > looks))
@@ -238,7 +244,7 @@ class EditorProviderSuite extends CatsEffectSuite {
   test("a page is told the files there are, and the pages that are served") {
     asking { a =>
       def told = a
-        .answer(EditorFetch.Files)
+        .answer("files")
         .map(t =>
           (
             t.hcursor.get[String]("home"),
@@ -276,13 +282,13 @@ class EditorProviderSuite extends CatsEffectSuite {
     asking { a =>
       def save(text: String, replaces: String) =
         a.run(
-          EditorCommand.Save,
+          "save",
           "file" -> "helper.pkl".asJson,
           "text" -> text.asJson,
           "replaces" -> replaces.asJson
         )
       def open(file: String) =
-        a.run(EditorCommand.Open, "file" -> file.asJson)
+        a.run("open", "file" -> file.asJson)
       for {
         was <- open("helper.pkl").map(
           _.hcursor.get[String]("text").toOption.get
@@ -293,7 +299,7 @@ class EditorProviderSuite extends CatsEffectSuite {
         none <- open("../helper.pkl")
         never <- a
           .run(
-            EditorCommand.Save,
+            "save",
             "file" -> "../x.pkl".asJson,
             "text" -> "".asJson,
             "replaces" -> "".asJson
@@ -321,13 +327,10 @@ class EditorProviderSuite extends CatsEffectSuite {
   ) {
     asking(a =>
       (1 to 200).toList.traverse_(_ =>
-        EditorProvider
-          .open(Resource.pure(a.draft), noPages, a.ws.dir, a.ws.site, None)(at)(
-            a.told.offer
-          )
+        opened(a.ws, a.draft, a.told.offer(_))
           .use(p =>
-            p.answer(EditorFetch.Build, List(key)) *>
-              p.answer(EditorFetch.Files, List(key)) *>
+            p.answer("build", List(key)) *>
+              p.answer("files", List(key)) *>
               IO.sleep(2.millis)
           )
       ) *> a.nothingTold
@@ -337,7 +340,7 @@ class EditorProviderSuite extends CatsEffectSuite {
   test("a file is one the workspace names, and never a path to one") {
     asking(a =>
       a.run(
-        EditorCommand.Open,
+        "open",
         "file" -> s"../${a.ws.dir.last}/home.pkl".asJson
       ).assertEquals(Json.Null)
     )

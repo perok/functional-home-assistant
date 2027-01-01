@@ -63,7 +63,7 @@ is a build error, as it is for the editor's today.
 
 ## Steps, a PR each
 
-1. **Declared providers and their list.** The editor's names leave `fh-ha`; `Server` takes the list; access is
+1. **Built.** **Declared providers and their list**, without `Lives`, which comes with history. The editor's names leave `fh-ha`; `Server` takes the list; access is
    checked once; `Mounts` mounts what has `serves`. `BuildApp` is given the list too. A draft's preview gets only
    the `WithServer` ones, or it would open a draft of the draft. One test reflects over the Pkl modules and
    compares their fetches and commands with the declared ones. The suites of `fh-dashboard-view` that name the

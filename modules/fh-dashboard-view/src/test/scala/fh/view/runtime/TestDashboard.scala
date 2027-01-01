@@ -8,7 +8,7 @@ import cats.effect.std.Supervisor
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{EditorCommand, EditorFetch, SessionProvider}
+import fh.view.fetch.Provider
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.build.{DashboardBuild, Site, SystemPkl}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
@@ -523,19 +523,23 @@ object TestDashboard {
       settings: String = "",
       others: List[(String, String)] = Nil,
       windows: Server.SessionWindows = Server.SessionWindows.default,
-      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
+      providers: List[Provider.Placed] = Nil
   ): Resource[IO, TestDashboard] =
     for {
       dir <- stageWorkspace(slug, entrySource, entities, others, settings)
       (evaluated, _) <- DashboardBuild
-        .evalSite(dir, Logging.console.getLoggerFromName("test"))
+        .evalSite(
+          dir,
+          Logging.console.getLoggerFromName("test"),
+          providers = providers.map(_.declared)
+        )
         .toResource
       site <- siteOf(
         evaluated.islands.toMap,
         evaluated.paths,
         Some(evaluated.defaults)
       ).toResource
-      td <- over(site, slug, entities, config, windows, historyClock, editor)
+      td <- over(site, slug, entities, config, windows, historyClock, providers)
     } yield td
 
   private def siteOf(
@@ -563,7 +567,7 @@ object TestDashboard {
       config: FakeConfig,
       windows: Server.SessionWindows,
       historyClock: IO[java.time.Instant],
-      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
+      providers: List[Provider.Placed] = Nil
   ): Resource[IO, TestDashboard] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource
@@ -612,7 +616,7 @@ object TestDashboard {
         Logging.console,
         Meters.noop,
         Some(fetches),
-        editor = editor
+        providers = providers
       )
       auth <- TestAuth.admitted(logins).toResource
       // Acquired after the server, so the connect fibers are gone before it

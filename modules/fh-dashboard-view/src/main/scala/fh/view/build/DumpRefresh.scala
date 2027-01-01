@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.fetch.Provider
 import cats.effect.IO
 
 /** Picks up a home change (the dump is deliberately not watched) without a
@@ -30,7 +31,8 @@ object DumpRefresh {
   def refresh(
       newDump: String,
       dashboardsDir: os.Path,
-      minifier: Minifier = Minifier.none
+      minifier: Minifier = Minifier.none,
+      providers: List[Provider.Declared] = Nil
   ): IO[Result] =
     IO.blocking(
       (
@@ -40,7 +42,7 @@ object DumpRefresh {
     ).flatMap {
       case (Some(nv), Some(pv)) if nv == pv => IO.pure(Unchanged)
       case (newVersion, _)                  =>
-        newlyBroken(newDump, dashboardsDir, minifier).flatMap {
+        newlyBroken(newDump, dashboardsDir, minifier, providers).flatMap {
           case Nil    => IO.blocking(swap(newDump, dashboardsDir, newVersion))
           case errors => IO.pure(Rejected(errors))
         }
@@ -54,34 +56,40 @@ object DumpRefresh {
   private def newlyBroken(
       newDump: String,
       dashboardsDir: os.Path,
-      minifier: Minifier
+      minifier: Minifier,
+      providers: List[Provider.Declared]
   ): IO[List[(String, String)]] = {
     val current =
-      DashboardBuild.evalSite(dashboardsDir, minifier = minifier).attempt
+      DashboardBuild
+        .evalSite(dashboardsDir, minifier = minifier, providers = providers)
+        .attempt
     IO.blocking(stageWorkspace(newDump, dashboardsDir))
       .bracket { staged =>
-        DashboardBuild.evalSite(staged, minifier = minifier).attempt.flatMap {
-          case Left(err) =>
-            current.map {
-              case Right(_) => List(Site.EntryFile -> Site.messageOf(err))
-              case Left(_)  => Nil
-            }
-          case Right((staged, _)) =>
-            val broken = staged.islands.collect { case (slug, Left(err)) =>
-              slug -> err
-            }
-            if (broken.isEmpty) IO.pure(Nil)
-            else
-              current.map { now =>
-                val building = now.toOption
-                  .map(_._1.islands.collect { case (slug, Right(_)) =>
-                    slug
-                  })
-                  .getOrElse(Nil)
-                  .toSet
-                broken.filter((slug, _) => building(slug))
+        DashboardBuild
+          .evalSite(staged, minifier = minifier, providers = providers)
+          .attempt
+          .flatMap {
+            case Left(err) =>
+              current.map {
+                case Right(_) => List(Site.EntryFile -> Site.messageOf(err))
+                case Left(_)  => Nil
               }
-        }
+            case Right((staged, _)) =>
+              val broken = staged.islands.collect { case (slug, Left(err)) =>
+                slug -> err
+              }
+              if (broken.isEmpty) IO.pure(Nil)
+              else
+                current.map { now =>
+                  val building = now.toOption
+                    .map(_._1.islands.collect { case (slug, Right(_)) =>
+                      slug
+                    })
+                    .getOrElse(Nil)
+                    .toSet
+                  broken.filter((slug, _) => building(slug))
+                }
+          }
       }(staged => IO.blocking(os.remove.all(staged / os.up)))
   }
 

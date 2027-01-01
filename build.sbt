@@ -116,7 +116,7 @@ val commonSettings = Seq(
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
 addCommandAlias(
   "dashboardBuild",
-  "fh-server/runMain fh.view.build.BuildApp"
+  "fh-server/runMain fh.view.runtime.BuildApp"
 )
 addCommandAlias(
   // `sbt 'dashboardServe <dir>'` — the directory is REQUIRED (the alias

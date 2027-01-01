@@ -22,7 +22,6 @@ import fh.view.FHError
 import fh.view.fetch.{FetchKey, ProviderCommand}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
-  Access,
   CallDecl,
   CallField,
   CallId,
@@ -210,9 +209,9 @@ private[runtime] final class PageActions(
     )(steps.choose(key, value))
   }
 
-  /** A command of a provider of the page's own, for an admin as its fetches are
-    * ([[Snapshots.answerFor]]). Outside the session's steps: what it moves
-    * comes in one of those, as a fetch's new answer.
+  /** A command of a provider of the page's own, which says whom it is for.
+    * Outside the session's steps: what it moves comes in one of those, as a
+    * fetch's new answer.
     */
   private def run(
       req: Request[IO],
@@ -220,22 +219,20 @@ private[runtime] final class PageActions(
       input: Json,
       conn: String
   ): IO[StepEnd] =
-    (gate.of(req).map(Access.Admin.permits), sessions.get(conn))
+    (gate.of(req), sessions.get(conn))
       .flatMapN {
-        case (true, Some(session)) =>
+        case (viewer, Some(session)) =>
           session.state
             .map(_.parts.head.fetches)
             .flatMap(
               _.liftTo[IO](FHError.badCondition("this page has no providers"))
             )
-            .flatMap(_.run(command, input))
+            .flatMap(_.as(viewer).run(command, input))
             .map(out =>
               StepEnd(PageActions.outputSignals(req, out), goesOn = true)
             )
-        case (true, None) =>
+        case (_, None) =>
           IO.raiseError(FHError.badCondition(PageActions.NotConnectedMessage))
-        case _ =>
-          IO.raiseError(FHError.badCondition("only an admin may do that"))
       }
       .recover {
         case e: FHError if e.status < 500 =>

@@ -2,10 +2,10 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{EditorFetch, FetchKey, FetchRequest, Provider}
+import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.Window
 import fh.view.runtime.decide.Evaluator
-import io.circe.{Decoder, DecodingFailure}
+import io.circe.Decoder
 import io.circe.derivation.Configuration
 
 // The wire names each case exactly as here (`WireShapeSuite` checks Pkl's
@@ -141,27 +141,30 @@ enum FetchTemplate derives CanEqual:
   /** `entity`'s past over a window, written down or chosen. */
   case History(entity: String, window: Choice[Window])
 
-  case Editor(fetch: EditorFetch)
+  /** One of what a provider of the session's own declares, JSON for a slot of
+    * its own.
+    */
+  case Asked(provider: String, name: String)
 
   /** What decides the request, where it is not written down. */
   lazy val by: Option[ValueExpr] = this match
     case History(_, Choice.Chosen(by, _, _)) => Some(by)
     case History(_, Choice.Fixed(_))         => None
-    case _: Editor                           => None
+    case _: Asked                            => None
 
-  def provider: Provider = this match
-    case _: History => Provider.History
-    case _: Editor  => Provider.Editor
+  def ofSession: Boolean = this match
+    case _: History => false
+    case _: Asked   => true
 
   /** What its answer is, to whoever reads it. */
   def output: ValueType = this match
     case _: History => ValueType.Series
-    case _: Editor  => ValueType.Json
+    case _: Asked   => ValueType.Json
 
   def variables: List[String] = by.toList.flatMap(_.variables)
 
   /** [[ValueExpr.perViewer]] of what reads its answer. */
-  def perViewer: Boolean = provider.ofSession || by.exists(_.perViewer)
+  def perViewer: Boolean = ofSession || by.exists(_.perViewer)
 
   /** The entities [[by]] reads, which wake its reader as any entity read does.
     */
@@ -174,18 +177,18 @@ enum FetchTemplate derives CanEqual:
   def closed: Option[FetchRequest] = this match
     case History(entity, Choice.Fixed(w)) =>
       Some(FetchRequest.History(entity, w))
-    case Editor(fetch) => Some(FetchRequest.Editor(fetch))
-    case _             => None
+    case Asked(provider, name) => Some(FetchRequest.Asked(provider, name))
+    case _                     => None
 
   /** No value where [[by]] decides none: it asks nothing. */
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] = this match
     case History(entity, window) =>
       window.decide(answer).map(FetchRequest.History(entity, _))
-    case _: Editor => closed
+    case _: Asked => closed
 
   lazy val key: String = this match
     case History(entity, window) => s"history($entity,${window.key(_.key)})"
-    case Editor(fetch)           => s"${provider.name}.${fetch.name}"
+    case Asked(provider, name)   => s"$provider.$name"
 
 object FetchTemplate:
 
@@ -205,33 +208,11 @@ object FetchTemplate:
       )
 
   given Decoder[FetchTemplate] = Decoder.instance { c =>
-    def unknown(what: String, name: String, known: String) =
-      Left(
-        DecodingFailure(s"unknown $what '$name' — one of $known", c.history)
-      )
     c.get[String]("provider").flatMap {
-      case Provider.History.name =>
+      case "history" =>
         (c.get[String]("entity"), c.get[Choice[Window]]("window"))
           .mapN(History(_, _))
-      case Provider.Editor.name =>
-        c.get[String]("name")
-          .flatMap(name =>
-            EditorFetch.values
-              .find(_.name == name)
-              .fold(
-                unknown(
-                  "fetch of the editor",
-                  name,
-                  EditorFetch.values.map(_.name).mkString(", ")
-                )
-              )(f => Right(Editor(f)))
-          )
-      case other =>
-        unknown(
-          "provider",
-          other,
-          Provider.values.map(_.name).mkString(", ")
-        )
+      case provider => c.get[String]("name").map(Asked(provider, _))
     }
   }
 

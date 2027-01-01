@@ -112,12 +112,12 @@ the browser ask on an interval** (a server decision moved into the page, contrad
 ## Decision 6 — a provider is shared, or one session's
 
 History answers everyone alike. The editor's answers are about text one viewer has not saved
-(ADR 0037), so its provider, `editor`, has an instance for each session that asks (`SessionProvider`), and what it
+(ADR 0037), so its provider, `editor`, has an instance for each session that asks (`Instance.whileShown`), and what it
 has to remember between two questions is its own. A session knows nothing of that: its parts carry what
 answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
 the session's.
 
-A fetch says whose it is (`Provider.ofSession`), and what reads one of the session's is per viewer
+A fetch says whose it is (`FetchTemplate.ofSession`), and what reads one of the session's is per viewer
 for that alone, as what reads a variable is (`ValueExpr.perViewer`). Not by reading who the viewer is:
 two admins have one role, and a draft each.
 
@@ -131,8 +131,10 @@ two admins have one role, and a draft each.
   (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
 - **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
   answers are not kept in the stage cache either.
-- **Only an admin is answered by the editor's**, whatever the island's `access`: every dashboard's text is
-  not one island's to give away. Anyone else's card has the error its step says.
+- **A provider says who is answered** (`Provider.access`), whatever the island's `access`; one place asks it,
+  for fetches and commands both (`Providers.instance`), before anything is opened. The editor's is an
+  admin's: every dashboard's text is not one island's to give away. Anyone else's card has the error its step
+  says.
 - A draft's own preview has no such provider, or it would open a draft of the draft.
 
 A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.
@@ -148,7 +150,7 @@ declared call, so `.then(…)`, the busy state and a refusal are a tap's (ADR 00
   it has not, and a `null` in it would be taken out.
 - **The same instance does it**, so a fetch can see what a command did, and it counts as use for the
   clock. Its input is one value of any shape (`PostedJson`), which the command reads as its own type.
-- **An admin's alone**, as the editor's answers are.
+- **For whom its provider is for**, as the answers are.
 
 Rejected: **a command as a fetch whose parameter is what to do**. The server asks a fetch again on its own,
 so a change of a text would be given for the text it had changed, and be done twice.
@@ -156,17 +158,17 @@ so a change of a text would be given for the text it had changed, and be done tw
 ### And it can serve what is no value
 
 A preview is pages and a language server is a socket, which neither a fetch nor a command can carry. An
-instance **serves** such a thing (`SessionProvider.serves`, beside `answer` and `run`, nothing unless it says
+instance **serves** such a thing (`Provider.serves`, beside `fetches` and `commands`, nothing unless it says
 so): http4s routes, mounted at one address of its own, `/provider/<id>/` (`Mounts`). What is under it is
 for those routes to say, so `/d/…` is pages of a site and nothing else.
 
-- **It ends with the instance**, being mounted as part of its `Resource`, and is **an admin's alone**, which
-  one place holds for all of them.
+- **It ends with the instance**, being mounted as part of its `Resource`, and is for whom the
+  provider is for, which `Mounts` asks for all of them.
 - **What is served has that address as its base**, the way ingress mounts the whole server, so a site can be
   served there as it is.
 - **The card is told the address in an answer**, and spells none itself.
 - The id is random: two pages with an editor have an instance each. Whoever is an admin and has the address
-  can open it, while the instance lives.
+  can open the editor's, while the instance lives.
 
 Rejected: **the language server's messages as a command and a fetch**. A fetch is the newest answer, so of
 two messages between two pulls one would be lost, and a second press ends the first's request.
@@ -176,10 +178,24 @@ remembers would become a member of the session; **closing with the session**, wh
 page in the same tab does not end; **one shared provider keyed by session**, whose answers go as soon as
 nobody shows them, which a page swapped and back would do to unsaved text.
 
+### It is declared apart from running
+
+A provider of a session's own is a value (`Provider`): its name, whom it is for, what it can be asked and do,
+what it serves, and how one is started, which is given everything it holds as one `Resource`. `ServerApp` lists
+them and starts them; the engine knows none by name, so a new one is an object, its Pkl module and a line there.
+
+- **The build reads the list with nothing started.** A dashboard that asks what none of them has is refused
+  (`Dashboard.undeclared`), on every way in: the site, a push, a draft, `sbt dashboardBuild`.
+- **The decoder does not**: on the wire an ask is the provider's name and its own, and a wrong one decodes. Passing
+  the list to every decoder was rejected, since a fetch stands at any depth of an expression.
+- **The names are written in Pkl too**, for who writes a card, and `ShippedProvidersSuite` holds the two to each
+  other.
+
+History is not declared yet: it is shared, and its question has an input.
+
 ## Consequences
 
-- **A provider is a case in a closed sum**, not a registration, and the Pkl core names no provider
-  and no drawing stage: each provider's question is typed in its own module, the chart stage beside
+- **The Pkl core names no provider and no drawing stage**: each provider's question is typed in its own module, the chart stage beside
   the cards that draw with it.
 - **A provider says what its answer is** (`FetchTemplate.output`): history's a series, which a chart
   and an expression take, the editor's JSON, which only a slot of its own shows. A decision still reads

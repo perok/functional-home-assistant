@@ -805,7 +805,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
 `SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft`, `PklLspProject`).
 `modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, the editor in
-`runtime/editor/` (`EditorProvider`, which serves the preview, `Preview`, and the language server at the address `runtime/Mounts` gives it, `EditorRoutes`, `Draft`, `LspBridge`, `LanguageServer`), the add-on's own site beside the workspace's
+`runtime/editor/` (`EditorProvider`, which serves the preview, `Preview`, and the language server at the address `runtime/Mounts` (in `fh-dashboard-view`) gives it, `EditorRoutes`, `Draft`, `LspBridge`, `LanguageServer`), the add-on's own site beside the workspace's
 (`build/AdminSite`; `runtime/AdminPages`, which site a request is for; `Server.beside`; ADR 0037),
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and the suites of that wiring
 (`TestServer`); those of the dashboard's own server are beside it, on `TestDashboard`.
@@ -813,7 +813,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | Box | Code |
 |---|---|
 | a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromSite`, a page or one island, `model/Access.scala` · `Shown`; `FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/http/Server.scala`, and once for all of `runtime/http/AdminRoutes.scala` |
-| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/editor/EditorRoutes.scala`, `runtime/Mounts.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
+| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/editor/EditorRoutes.scala` and `runtime/http/AdminRoutes.scala` (both admin); `runtime/Mounts.scala` asks each provider's own |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
@@ -869,7 +869,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | the member graph | `runtime/decide/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/decide/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| what one page alone is answered, and for how long | `fetch/SessionProvider.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the editor's, `runtime/editor/EditorProvider.scala`, and what it does at a press, `runtime/editor/EditorCommands.scala` |
+| what one page alone is answered, and for how long | `fetch/Provider.scala`, what is declared; `fetch/Instance.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the editor's, `runtime/editor/EditorProvider.scala`, and what it does at a press, `runtime/editor/EditorCommands.scala` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |

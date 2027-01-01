@@ -1,5 +1,6 @@
 package fh.view.model
 
+import fh.view.fetch.Provider
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Cel, Evaluator, VarKey}
 import fh.view.runtime.render.{CompiledTheme, Templates}
@@ -1088,6 +1089,38 @@ case class Dashboard(
       .flatMap(_._1.fetches)
       .flatMap(_.fetch.by)
       .distinctBy(_.inputKey)
+
+  /** What it asks of a provider that is none of `declared`, or does not have
+    * it.
+    */
+  def undeclared(declared: List[Provider.Declared]): List[String] = {
+    def error(
+        provider: String,
+        name: String,
+        what: String,
+        has: Provider.Declared => List[String]
+    ) =
+      declared.find(_.name == provider) match
+        case None =>
+          Some(
+            s"unknown provider '$provider', asked for its $what '$name' — one of " +
+              ("history" :: declared.map(_.name)).mkString(", ")
+          )
+        case Some(p) =>
+          Option.unless(has(p).contains(name))(
+            s"the provider '$provider' has no $what '$name' — one of " +
+              has(p).mkString(", ")
+          )
+    (scopedSlots(card, Map.empty)
+      .flatMap(_._1.fetches)
+      .map(_.fetch)
+      .collect { case FetchTemplate.Asked(p, n) =>
+        error(p, n, "fetch", _.fetches)
+      } ++ calls.values.toList.flatMap(_.each).collect {
+      case CallDecl.Command(c, _) =>
+        error(c.provider, c.name, "command", _.commands)
+    }).flatten.distinct
+  }
 
   /** `scope` is where a tree starts. */
   private def scopedSlots(

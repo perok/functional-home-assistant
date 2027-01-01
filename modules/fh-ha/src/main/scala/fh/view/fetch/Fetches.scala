@@ -6,7 +6,9 @@ import fh.view.FHError
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
 import fh.view.model.{NodeId, Step}
 
-import io.circe.{Decoder, DecodingFailure, Json}
+import api.homeassistant.ws.domain.HaUser
+import fh.view.model.Access
+import io.circe.{Decoder, Json}
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -59,121 +61,29 @@ object Staged {
       Staged(FailedVersion, "Chart unavailable", isLabel = true)
 }
 
-/** What a page is answered by. `ofSession`: each session has an instance of its
-  * own ([[SessionProvider]]), so whatever reads one is per viewer, as what
-  * reads a variable is; else everyone is answered alike.
-  */
-enum Provider(val name: String, val ofSession: Boolean) derives CanEqual {
-  case History extends Provider("history", ofSession = false)
-  case Editor extends Provider("editor", ofSession = true)
-}
-
-/** A fetch as a provider answers it: decoded typed, with any node variable's
-  * choice already made. A closed sum, not a registry: adding a provider is a
-  * case here, an arm in [[Providers]], a decoder on
-  * `fh.view.model.FetchTemplate`, and a typed class in its component's Pkl
-  * module.
+/** A fetch as a provider answers it, with any node variable's choice already
+  * made.
   */
 enum FetchRequest derives CanEqual {
   case History(entityId: String, window: Window)
 
-  /** Of the text one session has unsaved, so its own instance answers
-    * ([[SessionProvider]]).
+  /** One of what a [[Provider]] declares. Each session has an instance of its
+    * own, so whatever reads one is per viewer, as what reads a variable is.
     */
-  case Editor(fetch: EditorFetch)
+  case Asked(provider: String, name: String)
 
-  def provider: Provider = this match
-    case _: History => Provider.History
-    case _: Editor  => Provider.Editor
+  def ofSession: Boolean = this match
+    case _: History => false
+    case _: Asked   => true
 }
 
-/** What a page asks of the editor's provider. */
-enum EditorFetch(val name: String) derives CanEqual {
-
-  /** Which draft it is, and why neither the site nor its text is built. */
-  case Build extends EditorFetch("build")
-
-  /** The files there are to edit, and the pages there are to look at. */
-  case Files extends EditorFetch("files")
-}
-
-/** What the editor's provider does at a press (ADR 0037). None waits for a
-  * build, since a card's presses are one at a time: [[EditorFetch.Build]] tells
-  * of one that ended.
+/** A command as a call declares it: one of what the [[Provider]] `provider`
+  * has, which the build checks.
   */
-enum EditorCommand(val name: String) derives CanEqual {
-
-  /** A file's text, as it is saved. */
-  case Open extends EditorCommand("open")
-
-  /** A file's new text, in place of the one the editor had. */
-  case Save extends EditorCommand("save")
-
-  /** What can be added, from the last time it was looked up. */
-  case Cards extends EditorCommand("cards")
-
-  /** The whole of what is unsaved, by file. */
-  case Write extends EditorCommand("write")
-
-  /** Where a card of the preview is written. */
-  case Pick extends EditorCommand("pick")
-
-  /** The preview's card that is written at a place. */
-  case Find extends EditorCommand("find")
-
-  /** What can be done to a card. */
-  case Look extends EditorCommand("look") with EditorCommand.OfText
-
-  /** A card put by another. */
-  case Move extends EditorCommand("move") with EditorCommand.OfText
-
-  /** A card written by another. */
-  case Add extends EditorCommand("add") with EditorCommand.OfText
-
-  /** Another argument for a card, or for one of its options. */
-  case Set extends EditorCommand("set") with EditorCommand.OfText
-
-  /** An option called on a card. */
-  case Option extends EditorCommand("option") with EditorCommand.OfText
-}
-
-object EditorCommand {
-
-  /** One about a text the page sends with it, of nothing on the server. */
-  sealed trait OfText
-}
-
-/** A command as a call declares it, by its provider: a closed sum, as
-  * [[FetchRequest]] is.
-  */
-enum ProviderCommand derives CanEqual {
-  case Editor(command: EditorCommand)
-
-  def key: String = this match
-    case Editor(command) => s"${Provider.Editor.name}.${command.name}"
-}
-
-object ProviderCommand {
-
-  given Decoder[ProviderCommand] = Decoder.instance { c =>
-    (c.get[String]("provider"), c.get[String]("name")).flatMapN {
-      (provider, name) =>
-        val all = provider match
-          case Provider.Editor.name =>
-            EditorCommand.values.toList.map(e => e.name -> Editor(e))
-          case _ => Nil
-        all
-          .collectFirst { case (`name`, command) => command }
-          .toRight(
-            DecodingFailure(
-              s"the provider '$provider' has no command '$name'" +
-                (if (all.isEmpty) ""
-                 else s" — one of ${all.map(_._1).mkString(", ")}"),
-              c.history
-            )
-          )
-    }
-  }
+final case class ProviderCommand(provider: String, name: String)
+    derives CanEqual,
+      Decoder {
+  def key: String = s"$provider.$name"
 }
 
 /** A fetch as the dashboard declares it: the source key its answers are logged
@@ -214,15 +124,18 @@ final class Providers private (
     history: History,
     chart: ChartDraw,
     staged: SharedCache[Providers.StageKey, String],
-    editor: Option[SessionProvider[EditorFetch, EditorCommand]]
+    own: Map[String, (Access, Instance)],
+    viewer: Option[HaUser]
 ) {
   import Providers.StageKey
 
-  /** As one session asks: what is shared, and its own `editor`. */
-  def withEditor(
-      editor: SessionProvider[EditorFetch, EditorCommand]
-  ): Providers =
-    new Providers(history, chart, staged, Some(editor))
+  /** As one session asks: what is shared, and its `own` instances. */
+  def withOwn(own: Map[String, (Access, Instance)]): Providers =
+    new Providers(history, chart, staged, own, viewer)
+
+  /** Asked by `viewer`; by nobody until this says. */
+  def as(viewer: Option[HaUser]): Providers =
+    new Providers(history, chart, staged, own, viewer)
 
   /** `keys` are the declarations closed into `request`, which its provider
     * ticks.
@@ -235,18 +148,31 @@ final class Providers private (
     request match {
       case FetchRequest.History(entityId, window) =>
         history.answer(identity, entityId, window, keys)
-      case FetchRequest.Editor(fetch) =>
-        editors.flatMap(_.answer(fetch, keys))
+      case FetchRequest.Asked(provider, name) =>
+        instance(provider).flatMap(_.answer(name, keys))
     }
 
   /** Runs `command` once, for the session these are; what it gives back. */
   def run(command: ProviderCommand, input: Json): IO[Json] =
-    command match {
-      case ProviderCommand.Editor(c) => editors.flatMap(_.run(c, input))
-    }
+    instance(command.provider).flatMap(_.run(command.name, input))
 
-  private def editors: IO[SessionProvider[EditorFetch, EditorCommand]] =
-    editor.liftTo[IO](FHError(403, "the editor is an admin's"))
+  /** Who may ask is decided here alone, and before one is started. */
+  private def instance(provider: String): IO[Instance] =
+    own
+      .get(provider)
+      .toRight(FHError.badCondition(s"this page has no provider '$provider'"))
+      .flatMap((access, i) =>
+        Either.cond(
+          access.permits(viewer),
+          i,
+          FHError(
+            403,
+            if (access == Access.Admin) "only an admin may do that"
+            else "you may not do that"
+          )
+        )
+      )
+      .liftTo[IO]
 
   /** Tells `rolled` of each key asked under as its answer is about to move, for
     * the providers' lives. A key nobody asks for again is not told of again
@@ -262,7 +188,7 @@ final class Providers private (
       answered: Answer
   ): IO[Staged] =
     // A session's has nobody to share it with, and would outlive it.
-    (if (fetch.provider.ofSession) run(stage, answered.data)
+    (if (fetch.ofSession) run(stage, answered.data)
      else
        staged.get(StageKey((identity, fetch), stage, answered.version))(
          run(stage, answered.data)
@@ -310,5 +236,5 @@ object Providers {
         failureTtl,
         onFailure
       )
-      .map(new Providers(history, chart, _, None))
+      .map(new Providers(history, chart, _, Map.empty, None))
 }

@@ -12,14 +12,14 @@ import scala.concurrent.duration.*
 /** When one session's instance of a provider is there: from its first question,
   * for as long as its page shows a reader, and one limit on. On the fake clock.
   */
-class SessionProviderSuite extends DumpOnTimeout {
+class InstanceSuite extends DumpOnTimeout {
 
   private val limit = 2.minutes
   private val key = FetchKey.Open("a", Nil)
 
   /** `opened` and `closed` count instances, `shown` is what the page shows. */
   private final class Session(
-      val provider: SessionProvider[Unit, Unit],
+      val provider: Instance,
       val opened: Ref[IO, Int],
       val closed: Ref[IO, Int],
       val shown: Ref[IO, Set[FetchKey]],
@@ -28,10 +28,10 @@ class SessionProviderSuite extends DumpOnTimeout {
   ) {
 
     /** Which instance answered. */
-    def ask: IO[Long] = provider.answer((), List(key)).map(_.version)
+    def ask: IO[Long] = provider.answer("a", List(key)).map(_.version)
 
     /** Which instance did it. */
-    def tell: IO[Json] = provider.run((), Json.Null)
+    def tell: IO[Json] = provider.run("do", Json.Null)
 
     def there: IO[Int] = (opened.get, closed.get).mapN(_ - _)
   }
@@ -53,13 +53,13 @@ class SessionProviderSuite extends DumpOnTimeout {
               )
             )
             .map(n =>
-              new SessionProvider[Unit, Unit] {
-                def answer(question: Unit, keys: Iterable[FetchKey]) =
+              new Instance {
+                def answer(fetch: String, keys: Iterable[FetchKey]) =
                   IO.pure(Answer(n.toLong, Json.Null))
-                def run(command: Unit, input: Json) = IO.pure(Json.fromInt(n))
+                def run(command: String, input: Json) = IO.pure(Json.fromInt(n))
               }
             )
-          provider <- SessionProvider.whileShown[Unit, Unit](
+          provider <- Instance.whileShown(
             _ => open,
             keys => told.update(_ ++ keys),
             keys => shown.get.map(s => keys.exists(s)),
@@ -153,14 +153,14 @@ class SessionProviderSuite extends DumpOnTimeout {
     for {
       closed <- Ref[IO].of(false)
       _ <- Supervisor[IO].use(
-        SessionProvider
-          .whileShown[Unit, Unit](
+        Instance
+          .whileShown(
             _ =>
               Resource.make(
-                IO.pure(new SessionProvider[Unit, Unit] {
-                  def answer(question: Unit, keys: Iterable[FetchKey]) =
+                IO.pure(new Instance {
+                  def answer(fetch: String, keys: Iterable[FetchKey]) =
                     IO.pure(Answer(0L, Json.Null))
-                  def run(command: Unit, input: Json) = IO.pure(Json.Null)
+                  def run(command: String, input: Json) = IO.pure(Json.Null)
                 })
               )(_ => closed.set(true)),
             _ => IO.unit,
@@ -168,7 +168,7 @@ class SessionProviderSuite extends DumpOnTimeout {
             limit,
             _
           )
-          .flatMap(_.answer((), Nil))
+          .flatMap(_.answer("a", Nil))
       )
       after <- closed.get
     } yield assert(after)

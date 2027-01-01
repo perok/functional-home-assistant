@@ -60,7 +60,12 @@ private[runtime] object AdminPages {
   def load(into: LiveSite, minifier: Minifier): IO[Unit] =
     for {
       json <- AdminSite.json
-      site <- Site.decode(json, minifier = minifier, beside = Nil)
+      site <- Site.decode(
+        json,
+        minifier = minifier,
+        beside = Nil,
+        providers = ServerApp.declared
+      )
       _ <- into.settle(site.defaults, minifier)
       _ <- into.applySite(site.islands, site.paths, Map.empty, Map.empty)
     } yield ()
