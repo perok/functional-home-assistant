@@ -71,9 +71,8 @@ private[runtime] object AdminPages {
   /** At the first request and not at boot, which few need it after. */
   def load(into: LiveSite, minifier: Minifier): IO[Unit] =
     for {
-      json <- AdminSite.json
       site <- Site.decode(
-        json,
+        AdminSite.json,
         minifier = minifier,
         beside = Nil,
         providers = ServerApp.providers
