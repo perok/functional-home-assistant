@@ -51,6 +51,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-add small { margin-left: 8px; color: #aaa }
 #fh-add-doc, #fh-set p { margin: 4px 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; color: #aaa }
 :is(#fh-add, #fh-set) :is(input, select) { max-width: 100%; padding: 4px 6px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px }
+#fh-set code { display: block; max-height: 6em; margin-bottom: 4px; padding: 2px 6px; overflow: auto; overflow-wrap: anywhere; color: #aaa; background: #252526; border-radius: 3px }
 #fh-add-find { width: 100% }
 #fh-add-close { margin-top: 6px }
 :is(#fh-add, #fh-set) label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px }

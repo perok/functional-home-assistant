@@ -366,6 +366,16 @@ class EditorSmokeSuite extends SmokeSuite {
       after.click()
       assertThat(text).containsText("c.title(\"one\")  c.row(new {})")
 
+      page.locator("#fh-card-add").click()
+      // There, and not to be chosen.
+      assertThat(
+        page
+          .locator("#fh-add-cards button")
+          .filter(
+            new Locator.FilterOptions()
+              .setHasText(java.util.regex.Pattern.compile("^iff\\b"))
+          )
+      ).isDisabled()
       add("title")
       assertThat(inside).isDisabled()
       page.locator("#fh-add-takes input").fill("two")
@@ -435,6 +445,7 @@ class EditorSmokeSuite extends SmokeSuite {
           |  c.button("two", c.tap.toggle(dump.entities.light_kitchen))
           |  c.title("th" + "ree")
           |  for (t in List("four")) { c.title(t) }
+          |  new c.SectionTitle { text = "five" }
           |})""".stripMargin
       )
       page.locator("#fh-pick").click()
@@ -442,6 +453,7 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(form).isHidden()
       page.locator("#fh-card-form").click()
       assertThat(fields).hasValue("one")
+      assertThat(form.locator("code")).hasText(".columns(6)")
 
       // What is written goes into the text once it is left, by a tap too.
       fields.fill("first")
@@ -463,9 +475,20 @@ class EditorSmokeSuite extends SmokeSuite {
       tap("three")
       assertThat(form.locator("code")).hasText("\"th\" + \"ree\"")
       assertThat(fields).hasCount(0)
+
+      // No form, and why; the next that has one shows it.
+      val asForm = page.locator("#fh-card-form")
+      val why = page.locator("#fh-card-why")
       tap("four")
-      assertThat(page.locator("#fh-card-why")).containsText("a loop")
-      assertThat(form).containsText("no form")
+      assertThat(why).containsText("a loop")
+      assertThat(asForm).isDisabled()
+      assertThat(form).isHidden()
+      tap("five")
+      assertThat(why).containsText("no form")
+      assertThat(asForm).isDisabled()
+      tap("second")
+      assertThat(why).isEmpty()
+      assertThat(fields).hasValue("second")
 
       page.locator("#fh-card-line").click()
       assertThat(form).isHidden()

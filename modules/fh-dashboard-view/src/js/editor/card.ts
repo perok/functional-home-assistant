@@ -72,6 +72,7 @@ export function cardPanel(editor: Editor) {
   editor.catalogue.listen((found) => {
     adding.offer(found)
     setting.offer(found)
+    if (!panel.hidden) again()
   })
   const views = { text: part<HTMLButtonElement>("fh-card-line"), form: part<HTMLButtonElement>("fh-card-form") }
   let asForm = false
@@ -89,6 +90,9 @@ export function cardPanel(editor: Editor) {
   // What is asked last is what counts.
   let turn = 0
 
+  // What was said last, but for that there is no form.
+  let said = ""
+
   const editsNow = () => can?.edits
 
   const show = (card: string | null) => {
@@ -105,13 +109,19 @@ export function cardPanel(editor: Editor) {
     const room = { after: edits?.after ?? false, inside: edits?.inside ?? false }
     addButton.disabled = !room.after && !room.inside
     adding.allow(room)
-    views.text.setAttribute("aria-pressed", String(!asForm))
-    views.form.setAttribute("aria-pressed", String(asForm))
-    // While one is being made of what was set, the form has the newer.
-    if (!asForm || moving || (!edits && why)) setting.hide()
+    // While one is being made of what was set, there are no edits, and the form has the newer.
+    const formed = edits ? setting.has(edits.call) : !why
+    const showing = asForm && formed && !moving
+    views.form.disabled = !formed
+    views.text.setAttribute("aria-pressed", String(!showing))
+    views.form.setAttribute("aria-pressed", String(showing))
+    if (!showing) setting.hide()
     else if (edits && telling < 2) setting.show(edits.call)
-    part("fh-card-why").textContent = why
+    said = why
+    part("fh-card-why").textContent = why || (edits && !formed && !moving ? "It has no form: it is changed in the text." : "")
   }
+
+  const again = () => say(said, editsNow())
 
   function forget() {
     turn++
@@ -270,7 +280,7 @@ export function cardPanel(editor: Editor) {
   })
   addButton.addEventListener("click", () => {
     asForm = false
-    say(part("fh-card-why").textContent ?? "", editsNow())
+    again()
     adding.open()
   })
   part("fh-card-stay").addEventListener("click", () => {
@@ -279,13 +289,13 @@ export function cardPanel(editor: Editor) {
   })
   views.text.addEventListener("click", () => {
     asForm = false
-    say(part("fh-card-why").textContent ?? "", editsNow())
+    again()
     if (shown) editor.toLine(page, shown)
   })
   views.form.addEventListener("click", () => {
     asForm = true
     adding.close()
-    say(part("fh-card-why").textContent ?? "", editsNow())
+    again()
   })
   part("fh-card-debug").addEventListener("click", () => editor.toPreview({ type: "fh-debug" }))
   part("fh-card-around").addEventListener("click", () => editor.toPreview({ type: "fh-around" }))

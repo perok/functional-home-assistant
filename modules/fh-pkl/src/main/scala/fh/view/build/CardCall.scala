@@ -9,12 +9,14 @@ import scala.util.Try
 import NewCard.Arg
 
 /** The call that makes a card, as `/edit`'s form shows it: `from` and `name`
-  * are [[CardCatalogue]]'s. What is called on it, as `.icon(…)`, is not of it.
+  * are [[CardCatalogue]]'s. `options`: what is called on it, as `.icon(…)`, and
+  * set in its braces, each as it is written.
   */
 final case class CardCall(
     from: String,
     name: String,
-    takes: List[CardCall.Given]
+    takes: List[CardCall.Given],
+    options: List[String]
 ) derives Codec.AsObject
 
 object CardCall {
@@ -30,14 +32,16 @@ object CardCall {
     for {
       call <- callOf(card)
       (from, name) <- pathOf(call, text) match {
-        case name :: Nil           => Some(names.file -> name)
-        case module :: name :: Nil => names.moduleOf(module).map(_ -> name)
-        case _                     => None
+        case name :: Nil    => Some(names.file -> name)
+        case module :: name =>
+          names.moduleOf(module).map(_ -> name.mkString("."))
+        case Nil => None
       }
     } yield CardCall(
       from,
       name,
-      argumentsOf(call).map(a => Given(textOf(a, text), read(a, text, names)))
+      argumentsOf(call).map(a => Given(textOf(a, text), read(a, text, names))),
+      optionsOf(card, text)
     )
 
   /** The arguments, in the order they are given. */
@@ -59,6 +63,29 @@ object CardCall {
       case _ => None
     }
   }
+
+  /** In the order they are written. */
+  private def optionsOf(node: Node, text: String): List[String] = {
+    val parts = node.children.asScala.toList.filterNot(isComment)
+    node.`type` match {
+      case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR =>
+        parts.headOption.toList.flatMap(optionsOf(_, text))
+      case NodeType.PARENTHESIZED_EXPR =>
+        parts.lift(1).toList.flatMap(optionsOf(_, text))
+      case NodeType.AMENDS_EXPR =>
+        parts.headOption.toList.flatMap(optionsOf(_, text)) ++
+          parts.drop(1).flatMap(membersOf).map(textOf(_, text))
+      case NodeType.QUALIFIED_ACCESS_EXPR if parts.headOption.exists(calls) =>
+        parts.headOption.toList.flatMap(optionsOf(_, text)) :+
+          "." + textOf(parts.last, text)
+      case _ => Nil
+    }
+  }
+
+  private def membersOf(body: Node): List[Node] =
+    Option(body.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS)).toList
+      .flatMap(_.children.asScala)
+      .filter(n => !isComment(n) && n.`type` != NodeType.SEMICOLON)
 
   private[build] def calls(node: Node): Boolean =
     node.`type` == NodeType.ARGUMENT_LIST || node.children.asScala.exists(calls)

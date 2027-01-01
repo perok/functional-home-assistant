@@ -518,14 +518,14 @@ class CardEditsSuite extends munit.FunSuite {
       Arg.Open("pkl-demo/x"),
       Arg.Cards
     )
-    val card = NewCard(Library, "any", args, several = false)
+    val card = NewCard(Library, "some.any", args, several = false)
     val (text, item) = marked(s"${Imports}a = new { ‸b() }")
     val edit = CardEdits
       .add(text, item, CardEdits.Where.After, card, ownComponents = false)
       .toOption
       .get
     val read = CardEdits.of(made(text, edit), edit.item.get).call.get
-    assertEquals((read.from, read.name), (Library, "any"))
+    assertEquals((read.from, read.name), (Library, "some.any"))
     assertEquals(read.takes.map(_.arg), args.map(Some(_)))
   }
 
@@ -538,13 +538,37 @@ class CardEditsSuite extends munit.FunSuite {
     )
     assertEquals(named("c.row(1)!!"), Some((Library, "row", List("1"))))
     assertEquals(named("mine(1, 2)"), Some(("a.pkl", "mine", List("1", "2"))))
+    assertEquals(
+      named("c.climate.thermostat(1)"),
+      Some((Library, "climate.thermostat", List("1")))
+    )
     // Above the workspace.
     assertEquals(named("own.f()"), None)
     // Of no module, or not of its own.
     assertEquals(named("some.f()"), None)
-    assertEquals(named("c.a.b()"), None)
     assertEquals(named("(c.frame) { x = f(4) }"), None)
     assertEquals(named("card"), None)
+  }
+
+  test("what is called on a card and set in its braces is told as written") {
+    val card = """((c.f(1).columns(6)) {
+                 |  // of it
+                 |  icon = "m"; end { c.g(2).hug() }
+                 |  for (x in y) { z = x }
+                 |} { a = 1 }).hug()""".stripMargin
+    val read = call(s"${Imports}a = new { ‸$card }").get
+    assertEquals(read.takes.map(_.text), List("1"))
+    assertEquals(
+      read.options,
+      List(
+        ".columns(6)",
+        "icon = \"m\"",
+        "end { c.g(2).hug() }",
+        "for (x in y) { z = x }",
+        "a = 1",
+        ".hug()"
+      )
+    )
   }
 
   test("what is given in another way is left to the text") {

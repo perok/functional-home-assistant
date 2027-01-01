@@ -90,7 +90,10 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
   returns a card or a list of them. `pkl:syntax` has the text and not the types.
 - **An argument's type says how it is asked for**: an entity of the classes it takes, an area, a floor, a
   text, a number, one of a union's texts, or for a tap an entity to toggle or a page to open. A
-  function that takes anything else is not offered. A container is made empty, and filled by *Inside it*.
+  function that takes anything else, and a card that is amended and not called (`c.tabs`), are listed as
+  the text's: leaving them out said there is no such card. A container is made empty, and filled by
+  *Inside it*.
+- **A module the library gives a name is looked into**, so `c.climate.thermostat` is one of the list.
 - **The call is written as the file would**: by its own names for the library and the dump, with an
   import where one is missing, which is the workspace's `components.pkl` if there is one. A function
   that returns several is written with `...`.
@@ -112,8 +115,10 @@ makes it, the same as *Add…* has, and each change is an edit of that argument 
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
   number. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
-- **Options (`.icon(…)`, `.columns(…)`) are the text's**, with completion; so is a card in a loop or a
-  function, as for moving it.
+- **Options are the text's**, with completion: what is called on a card (`.icon(…)`) and what is set in
+  its braces are shown as they are written.
+- **A card with no form says so when it is picked**, and *Form* is greyed: one in a loop or a function,
+  as for moving it, or one made by no function of the list.
 
 ### `/edit` runs a language server beside itself
 
