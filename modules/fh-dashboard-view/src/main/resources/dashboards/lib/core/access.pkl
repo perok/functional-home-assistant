@@ -13,43 +13,48 @@
 ///       }
 ///     }
 ///
+/// A rule is a condition too, whether who is looking is someone it admits:
+/// `c.iff(c.access.admin).then(…)`. That only shows: a press of a card hidden so
+/// is refused by the island's own `access` alone (ADR 0023).
+///
 /// Reached as `c.access`.
 module core.access
 
 import "../hass.pkl"
+import "simple.pkl" as simpleMod
+import "slot.pkl" as slotMod
 
-/// `kind` is the wire discriminator: the backend's `Access` case, verbatim.
-/// Closed: every case is one HA can answer, except [[Public]], which HA has no
-/// notion of.
-abstract class Access {
+/// The backend's `Access` case, by name. Closed: every one is something HA can
+/// answer, except `Public`, which HA has no notion of.
+class Rule {
   kind: String
+  ids: Listing<String>(!isEmpty)?
 }
+
+/// A [[Rule]], and the condition it is. On an island's `access` the wire has the
+/// rule alone (`nodeMod.wireRenderer`).
+class Access extends slotMod.Expr {
+  hidden rule: Rule
+  /// Set by the session alone (`fh.view.model.Access.Viewer`).
+  source = new slotMod.VarRead { name = "_viewer" }
+  steps = let (a = this) new Listing { new simpleMod.AdmitsStep { by = a.rule } }
+}
+
+const local function of(r: Rule): Access = new Access { rule = r }
 
 /// No login: a wall tablet, a kitchen screen. Its taps still act on the home.
-class Public extends Access { kind = "Public" }
+const public: Access = of(new Rule { kind = "Public" })
 
 /// Any HA user. The default.
-class Authenticated extends Access { kind = "Authenticated" }
+const authenticated: Access = of(new Rule { kind = "Authenticated" })
 
 /// HA admins, owner included.
-class Admin extends Access { kind = "Admin" }
+const admin: Access = of(new Rule { kind = "Admin" })
 
 /// Exactly these HA users, an unlisted admin included: an implicit admin
-/// override would make "only these two people" untrue. Built by [[users]].
-class Users extends Access {
-  kind = "Users"
-  ids: Listing<String>(!isEmpty)
-}
-
-const public: Public = new Public {}
-
-const authenticated: Authenticated = new Authenticated {}
-
-const admin: Admin = new Admin {}
-
+/// override would make "only these two people" untrue.
 /// `c.access.users(List(dump.users.peri, dump.users.heidi))`. Typed users, not
 /// ids, so a misspelled name fails the build. A `List`, since Pkl has no
 /// varargs.
-const function users(people: List<hass.User>): Users = new Users {
-  ids { for (p in people) { p.user_id } }
-}
+const function users(people: List<hass.User>): Access =
+  of(new Rule { kind = "Users"; ids = people.map((p) -> p.user_id).toListing() })

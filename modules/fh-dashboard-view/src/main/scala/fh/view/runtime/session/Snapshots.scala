@@ -13,7 +13,7 @@ import fh.view.fetch.{
   FetchSnapshot,
   Staged
 }
-import fh.view.model.{Role, SlotRead, Step}
+import fh.view.model.{Access, SlotRead, Step}
 import fs2.Stream
 import org.typelevel.log4cats.Logger
 
@@ -294,7 +294,7 @@ private[runtime] final class Snapshots(
       env: VarEnv
   ): IO[FetchSnapshot] =
     answered(
-      s.fetches.filter(_ => s.role == Role.Admin).orElse(fetches),
+      s.fetches.filter(_ => Access.Admin.permits(s.viewer)).orElse(fetches),
       wanted,
       env
     )

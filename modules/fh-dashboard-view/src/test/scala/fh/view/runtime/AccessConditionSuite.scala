@@ -8,29 +8,40 @@ import org.http4s.{Method, Request, ServerSentEvent}
 
 import scala.concurrent.duration.*
 
-/** `c.viewer.isAdmin` from a Pkl entry: whom it shows a card to, and a page
-  * whose viewer's role changes. The page is public, so its access rule never is
-  * what decides.
+/** An access rule as a condition in a Pkl entry: whom it shows a card to, and a
+  * page whose viewer's role changes. The page is public, so its own rule never
+  * is what decides.
   */
-class ViewerRoleSuite extends DumpOnTimeout {
+class AccessConditionSuite extends DumpOnTimeout {
 
-  private val entry =
-    """amends "@fh-dashboard/entry.pkl"
+  private def entry(condition: String) =
+    s"""amends "@fh-dashboard/entry.pkl"
       |
       |import "@fh-dashboard/components.pkl" as c
+      |import "@fh-dashboard/hass.pkl"
+      |
+      |local them: hass.User = new {
+      |  user_id = "${TestAuth.guest.id}"
+      |  user_name = "${TestAuth.guest.name}"
+      |  is_admin = false
+      |  is_owner = false
+      |}
       |
       |access = c.access.public
       |
       |card = (c.column) {
       |  children {
-      |    c.iff(c.viewer.isAdmin).then(c.title("For admins")).`else`(c.title("For the rest"))
+      |    c.iff($condition).then(c.title("For admins")).`else`(c.title("For the rest"))
       |  }
       |}
       |""".stripMargin
 
-  private def withServer[A](f: TestDashboard => IO[A]): IO[A] =
+  private def withServer[A](
+      f: TestDashboard => IO[A],
+      condition: String = "c.access.admin"
+  ): IO[A] =
     TestDashboard
-      .fromWorkspace("home", entry, List(HouseFixture.kitchenLight))
+      .fromWorkspace("home", entry(condition), List(HouseFixture.kitchenLight))
       .use(f)
       .timeout(60.seconds)
 
@@ -40,21 +51,32 @@ class ViewerRoleSuite extends DumpOnTimeout {
   private def shown(text: String): List[String] =
     List(Admin, Rest).filter(text.contains)
 
-  test("each viewer of one page is shown what is for them") {
-    withServer { ts =>
-      for {
-        user <- ts.auth.sessionFor(TestAuth.guest)
-        admin = Some(ts.auth.defaultSession)
-        // The admin again last: nothing another was shown is handed on.
-        pages <- List(admin, Some(user), None, admin)
-          .traverse(as => ts.page(as = as))
-      } yield assertEquals(
-        pages.flatMap(shown),
-        List(Admin, Rest, Rest, Admin),
-        clue = pages.head
+  // The admin again last: nothing another was shown is handed on.
+  List(
+    "c.access.admin" -> List(Admin, Rest, Rest, Admin),
+    "c.access.users(List(them))" -> List(Rest, Admin, Rest, Rest),
+    "c.access.authenticated" -> List(Admin, Admin, Rest, Admin),
+    "c.access.public" -> List(Admin, Admin, Admin, Admin),
+    "c.access.admin.or(c.access.users(List(them))).not()" ->
+      List(Rest, Rest, Admin, Rest)
+  ).foreach((condition, expected) =>
+    test(s"$condition shows an admin, a user, nobody and the admin their own") {
+      withServer(
+        ts =>
+          for {
+            user <- ts.auth.sessionFor(TestAuth.guest)
+            admin = Some(ts.auth.defaultSession)
+            pages <- List(admin, Some(user), None, admin)
+              .traverse(as => ts.page(as = as))
+          } yield {
+            assertEquals(pages.flatMap(shown), expected, clue = pages.head)
+            // Who somebody is stays on the server.
+            assert(!pages.exists(_.contains(TestAuth.admin.id)))
+          },
+        condition
       )
     }
-  }
+  )
 
   test("an open page follows its viewer's role, and is not reloaded") {
     withServer { ts =>

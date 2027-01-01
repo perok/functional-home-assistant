@@ -1328,17 +1328,18 @@ object Dashboard:
   /** What [[PagePath.Name]] reads. */
   val PathKey: VarKey = VarKey(NodeId.derived("page"), PagePath.Name)
 
-  /** What [[Role.Name]] reads. */
-  val RoleKey: VarKey = VarKey(PathKey.declarer, Role.Name)
+  /** What [[Access.Viewer]] reads. */
+  val ViewerKey: VarKey = VarKey(PathKey.declarer, Access.Viewer)
 
   /** The page's variables: no node declares one, so it is one key, and one
     * signal, on every island of a page. The session sets them, and nobody else
     * can ([[fh.view.runtime.session.PagePart.values]]).
     */
-  val PageVars: Set[String] = Set(PathKey.name, RoleKey.name)
+  val PageVars: Set[String] = Set(PathKey.name, ViewerKey.name)
 
+  /** Those an expression's CEL reads by name. */
   private[model] val PageReads: Map[String, ValueExpr] =
-    PageVars.map(name => name -> ValueExpr(Value.Var(name))).toMap
+    Map(PathKey.name -> ValueExpr(Value.Var(PathKey.name)))
 
   private val PageScope: Map[String, InScope] =
     PageVars

@@ -22,13 +22,13 @@ import fh.view.FHError
 import fh.view.fetch.{FetchKey, ProviderCommand}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
+  Access,
   CallDecl,
   CallField,
   CallId,
   NodeId,
   PagePath,
   Ready,
-  Role,
   Shown,
   SignalId,
   SlotValue,
@@ -220,9 +220,9 @@ private[runtime] final class PageActions(
       input: Json,
       conn: String
   ): IO[StepEnd] =
-    (gate.roleOf(req), sessions.get(conn))
+    (gate.of(req).map(Access.Admin.permits), sessions.get(conn))
       .flatMapN {
-        case (Role.Admin, Some(session)) =>
+        case (true, Some(session)) =>
           session.state
             .map(_.parts.head.fetches)
             .flatMap(
@@ -232,7 +232,7 @@ private[runtime] final class PageActions(
             .map(out =>
               StepEnd(PageActions.outputSignals(req, out), goesOn = true)
             )
-        case (Role.Admin, None) =>
+        case (true, None) =>
           IO.raiseError(FHError.badCondition(PageActions.NotConnectedMessage))
         case _ =>
           IO.raiseError(FHError.badCondition("only an admin may do that"))

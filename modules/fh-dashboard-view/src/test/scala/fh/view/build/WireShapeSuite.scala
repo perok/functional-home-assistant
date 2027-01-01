@@ -351,6 +351,7 @@ class WireShapeSuite extends munit.FunSuite {
     check("CompareStep", Step.Compare(Op.Eq, lit))
     check("NotStep", Step.Not)
     check("InsideStep", Step.Inside("a"))
+    check("AdmitsStep", Step.Admits(Access.Admin))
     check("CheckStep", Step.Check(Nil))
     check("FirstStep", Step.First())
     check("ThemeClassesStage", Step.ThemeClasses)
@@ -370,8 +371,9 @@ class WireShapeSuite extends munit.FunSuite {
   test("every discriminator Pkl writes is a Scala case name, verbatim") {
     // Scala's names come from each family's Mirror, so a renamed case fails
     // here rather than at the first decode of a dashboard that uses it.
-    // `Access` assigns a plain String, so a bad site rule reaches the decoder's
-    // fallback (`SiteAccessSuite`); its literals are pinned by decoding below.
+    // An access rule's `kind` is a plain String, so a bad site rule reaches the
+    // decoder's fallback (`SiteAccessSuite`); its literals are pinned by
+    // decoding below.
     val families: List[(Set[String], Set[String])] = List(
       caseNames[LayoutNode] -> Set("Node"),
       caseNames[Slot] -> Set("Slot", "NodesSlot"),
@@ -410,6 +412,7 @@ class WireShapeSuite extends munit.FunSuite {
         "CompareStep",
         "NotStep",
         "InsideStep",
+        "AdmitsStep",
         "CheckStep",
         "FirstStep",
         "ThemeClassesStage",
@@ -461,7 +464,7 @@ class WireShapeSuite extends munit.FunSuite {
   }
 
   test("the access rule agrees on both sides") {
-    check("Users", Access.Users(Nil))
+    check("Rule", Access.Users(Nil))
   }
 
   /** `check` subtracts `kind`, so names can agree while every `kind` literal
@@ -480,13 +483,13 @@ class WireShapeSuite extends munit.FunSuite {
         |
         |// Reached through the FACADE, so this also pins that the re-export
         |// stays wired — an author writes `c.access.admin`, not an import.
-        |publicRule = c.access.public
-        |authenticatedRule = c.access.authenticated
-        |adminRule = c.access.admin
+        |publicRule = c.access.public.rule
+        |authenticatedRule = c.access.authenticated.rule
+        |adminRule = c.access.admin.rule
         |usersRule = c.access.users(List(
         |  new hass.User { user_id = "abc123"; user_name = "a"; is_admin = false; is_owner = false },
         |  new hass.User { user_id = "def456"; user_name = "b"; is_admin = false; is_owner = false }
-        |))
+        |)).rule
         |""".stripMargin
     )
     val res = SourceEval
