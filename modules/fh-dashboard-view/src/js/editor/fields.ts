@@ -138,7 +138,7 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[], within = false):
       const element = el("input", { type: "checkbox", role: "switch", checked: true })
       return { element, arg: () => ({ kind: "switch", value: element.checked }), set: (to) => to.kind === "switch" && ((element.checked = to.value), true) }
     }
-    // Any text, since one of another set (`hue:`) is an icon too.
+    // Any text, since Home Assistant may have another set (`hue:`), which is not drawn here.
     case "icon":
       return picked("text", [], combo([], allIcons))
     case "text": {

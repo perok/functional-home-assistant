@@ -238,7 +238,9 @@ brings the new one without touching your files.
   the card has. What you wrote in another way, as `title` or
   `"a" + b`, is shown and left to the text, and so are the options that take a condition, as
   `.disabled(…)`. An entity can be swapped for another however you wrote it: its field shows
-  `stue` or `l.colourTemp` until you pick one. *Text* goes back, to the line.
+  `stue` or `l.colourTemp` until you pick one. An icon is found by any part of its name or by
+  what it shows (`beef`). Only `mdi:` icons are drawn, not those of a pack you added to Home
+  Assistant, such as `hue:`. *Text* goes back, to the line.
   Where a card has no form, such as one in a loop, it says so there.
   A card that stands alone in a place, `.end(card)`, is picked as the card it is
   in; in a `new { … }` it is picked itself.
