@@ -114,7 +114,7 @@ async function onDisk(name: string) {
 }
 
 /** What makes `to` of `from`, without what they begin and end with alike, so that the cursor stays. */
-function change(from: Text, to: Text) {
+function difference(from: Text, to: Text) {
   const [a, b] = [from.toString(), to.toString()]
   const most = Math.min(a.length, b.length)
   let start = 0
@@ -130,7 +130,7 @@ async function refresh() {
   if (!file || !view) return
   const disk = await onDisk(file.name)
   if (!disk || file !== current || unsaved.has(file.name) || disk.eq(file.saved)) return
-  view.dispatch({ changes: change(view.state.doc, disk) })
+  view.dispatch({ changes: difference(view.state.doc, disk) })
   file.saved = view.state.doc
   mark(file)
 }
@@ -296,40 +296,56 @@ function loadPreview() {
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
 /** What the server says of the draft (`p.editor.build`). */
-async function tellDraft(told: { draft: string; site: BuildError | null; text: BuildError | null } | { error: string }) {
+async function tellDraft(told: { draft: string; built: number; site: BuildError | null; text: BuildError | null } | { error: string }) {
   if (!("draft" in told)) { setMsg("this page has no preview: the server could not open one"); return }
   siteError = told.site
   draftError = told.text
   tellBuild()
-  if (told.draft === draft) return
+  built = told.built
+  const other = told.draft !== draft
+  waiting = waiting.filter(({ number, done }) => {
+    if (!other && number > built) return true
+    done(!other && !draftError)
+    return false
+  })
+  if (!other) return
   // Another than before knows nothing of what is unsaved.
   draft = told.draft
   drafted = "{}"
+  sent = Promise.resolve(0)
   await draftText()
   loadPreview()
   void cards.refresh()
 }
 
 let drafted: string | null = "{}"
-let sent: Promise<void> = Promise.resolve()
+// The number of the text sent last, none where it did not get there.
+let sent: Promise<number | null> = Promise.resolve(0)
+// That of the text the draft was built with last, and who waits for a later one.
+let built = 0
+let waiting: { number: number; done: (builds: boolean) => void }[] = []
+
 /** Shows what is unsaved. Not at each letter: half of an edit does not build. */
 async function draftText() {
-  if (!draft) return
+  if (!draft) return null
   if (current && view) current.left = view.state
-  const texts = JSON.stringify(Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()])))
+  const files = Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()]))
+  const texts = JSON.stringify(files)
   // On its way is not there yet: what asks next would be answered of the text before.
   if (texts === drafted) return sent
   drafted = texts
-  sent = sent.then(async () => {
-    const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
-    if (!res.ok) drafted = null
-  }).catch(() => { drafted = null })
+  sent = command<{ number: number }>("write", { files }).then((wrote) => {
+    if (!wrote && drafted === texts) drafted = null
+    return wrote?.number ?? null
+  })
   return sent
 }
 
 /** By the card that shows the editor now. */
-const command = async (name: string, input: object): Promise<Put> =>
-  (await ((tree.getRootNode() as ShadowRoot).host as FhEditor).command<Put>(name, input)) ?? {}
+const command = <T>(name: string, input: object) =>
+  ((tree.getRootNode() as ShadowRoot).host as FhEditor).command<T>(name, input)
+const change = async (name: string, input: object) => (await command<Put>(name, input)) ?? {}
+const written = (slug: string, node: string, built: number) => command<Written>("pick", { slug, node, built })
 
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
 const cards = catalogue({
@@ -348,11 +364,13 @@ const card = cardPanel({
   /** Once the preview has what is unsaved: whether that builds. */
   async drafted() {
     await refresh()
-    await draftText()
-    const res = await fetch(draftUrl() + "settled")
-    return res.ok && (await res.json()).builds
+    const number = await draftText()
+    if (number === null) return false
+    return built >= number ? !draftError : new Promise((done) => waiting.push({ number, done }))
   },
-  fromDraft: (path) => fetch(draftUrl() + path),
+  built: () => built,
+  written,
+  shownAt: async (item) => (await command<{ card: string }>("find", item))?.card ?? null,
   pane: show,
   toLine: ({ file, line, text }) => void toPlace(file, line, text),
   async textOf(name) {
@@ -361,15 +379,11 @@ const card = cardPanel({
     if (file) return file.left.doc.toString()
     return (await onDisk(name))?.toString() ?? null
   },
-  async can(text, item): Promise<Can | null> {
-    const body = JSON.stringify({ text, item })
-    const res = await fetch(base.pathname + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
-    return res.ok ? res.json() : null
-  },
-  move: (text, item, to, where) => command("move", { text, item, to, where }),
-  add: (text, to, where, card) => command("add", { text, to, where, card }),
-  set: (text, item, which, arg) => command("set", { text, item, ...which, arg }),
-  option: (text, item, name, takes) => command("option", { text, item, name, takes }),
+  can: (text, item) => command<Can>("look", { text, item }),
+  move: (text, item, to, where) => change("move", { text, item, to, where }),
+  add: (text, to, where, card) => change("add", { text, to, where, card }),
+  set: (text, item, which, arg) => change("set", { text, item, ...which, arg }),
+  option: (text, item, name, takes) => change("option", { text, item, name, takes }),
   catalogue: cards,
   pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
   async edit(name, text, { changes: made, item }) {
@@ -414,8 +428,7 @@ addEventListener("message", (e) => {
 })
 
 async function goToCard(slug: string, nodeId: string) {
-  const res = await fetch(draftUrl() + "edit/node/" + slug + "/" + encodeURIComponent(nodeId) + "/source")
-  const place: Written | null = res.ok ? await res.json() : null
+  const place = await written(slug, nodeId, built)
   if (!place || !(await goToPlace(place.file, place.line, place.text))) setMsg("no line of these files makes this card")
 }
 

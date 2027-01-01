@@ -41,7 +41,11 @@ export type Pane = "files" | "text" | "preview"
 type Editor = {
   toPreview: (message: ToPreview) => void
   drafted: () => Promise<boolean>
-  fromDraft: (path: string) => Promise<Response>
+  /** The number of the text the preview has (`p.editor.build`). */
+  built: () => number
+  /** Where the card is written that the preview had with the text `built`, and the card that is written there. */
+  written: (slug: string, node: string, built: number) => Promise<Written | null>
+  shownAt: (item: Item) => Promise<string | null>
   textOf: (file: string) => Promise<string | null>
   can: (text: string, item: Item) => Promise<Can | null>
   /** `item` put by the one at `to`. */
@@ -169,13 +173,9 @@ export function cardPanel(editor: Editor) {
     setting.hide()
   }
 
-  async function written(slug: string, id: string): Promise<Written | null> {
-    const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
-    return res.ok ? res.json() : null
-  }
-
   async function pick(slug: string, id: string) {
     const mine = ++turn
+    const had = editor.built()
     place = item = can = null
     shown = id
     name("")
@@ -184,12 +184,13 @@ export function cardPanel(editor: Editor) {
     await told
     // An id is by place, so one tapped before the preview has what is unsaved
     // can be another card's once it has.
-    const tapped = await written(slug, id)
+    const tapped = await editor.written(slug, id, had)
     const builds = await editor.drafted()
-    const found = await written(slug, id)
+    const has = editor.built()
+    const found = has === had ? tapped : await editor.written(slug, id, has)
     if (mine !== turn) return
     place = found
-    if (tapped && tapped.text !== place?.text) {
+    if (tapped?.text !== place?.text) {
       show(null)
       return say("The preview was behind the text. Tap the card again.")
     }
@@ -299,10 +300,8 @@ export function cardPanel(editor: Editor) {
     const builds = await editor.drafted()
     if (mine !== turn) return
     if (!builds) return say("With this the text does not compile: the line below says why. Undo takes it back.", editsNow())
-    const { file, line, column } = edit.item
-    const res = await editor.fromDraft("edit/card?" + new URLSearchParams({ file, line: String(line), column: String(column) }))
-    const now: { card: string } | null = res.ok ? await res.json() : null
-    if (mine === turn) show(now?.card ?? null)
+    const now = await editor.shownAt(edit.item)
+    if (mine === turn) show(now)
   }
 
   for (const way of ways)

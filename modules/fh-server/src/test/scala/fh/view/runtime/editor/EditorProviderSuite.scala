@@ -11,9 +11,11 @@ import fh.view.fetch.{
   SessionProvider,
   TextPlace
 }
+import fh.view.model.PagePath
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import io.circe.Json
+import io.circe.syntax.*
 import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
@@ -41,6 +43,9 @@ class EditorProviderSuite extends CatsEffectSuite {
     def card(file: String, line: Int, column: Int): IO[CardEdits.Can] =
       answer(EditorFetch.Card(TextPlace(file, line, column)))
         .flatMap(can => IO.fromEither(can.as[CardEdits.Can]))
+
+    def run(command: EditorCommand, input: (String, Json)*): IO[Json] =
+      provider.run(command, Json.obj(input*))
 
     def isTold: IO[Unit] = told.take.assertEquals(List(key))
 
@@ -137,6 +142,60 @@ class EditorProviderSuite extends CatsEffectSuite {
         _ <- a.isTold
         _ <- assertIO(why, (id, Some("boom"), Some(8)))
       } yield ()
+    }
+  }
+
+  test("what is sent is built, why not is told, and a card has its place") {
+    asking { a =>
+      /** Why `text` is not built, once that is known. */
+      def why(text: String): IO[List[Int]] =
+        for {
+          wrote <- a.run(
+            EditorCommand.Write,
+            "files" -> Map("home.pkl" -> text).asJson
+          )
+          number = wrote.hcursor.get[Long]("number")
+          build <- a
+            .answer(EditorFetch.Build)
+            .flatTap(_ => IO.sleep(20.millis))
+            .iterateUntil(_.hcursor.get[Long]("built") == number)
+        } yield build.hcursor
+          .downField("text")
+          .get[List[Json]]("places")
+          .getOrElse(Nil)
+          .flatMap(_.hcursor.get[Int]("line").toOption)
+      def pick(card: Json, built: Long): IO[Json] =
+        a.run(
+          EditorCommand.Pick,
+          "slug" -> "home".asJson,
+          "node" -> card.hcursor.get[String]("card").toOption.asJson,
+          "built" -> built.asJson
+        )
+      for {
+        _ <- a.draft.show(PagePath(List("home")))
+        _ <- assertIO(why(island("x", "c.nope(1)")), List(8))
+        _ <- assertIO(why("// above\n" + island("x")), Nil)
+        card <- a.run(
+          EditorCommand.Find,
+          "file" -> "home.pkl".asJson,
+          "line" -> 7.asJson,
+          "column" -> 3.asJson
+        )
+        place <- pick(card, 2)
+        // Its island did not build with the first, so that is as it was saved.
+        before <- pick(card, 1)
+        none <- pick(Json.obj("card" -> "nowhere".asJson), 2)
+        never <- pick(card, 9)
+      } yield {
+        assertEquals(place.hcursor.get[String]("file"), Right("home.pkl"))
+        assertEquals(place.hcursor.get[Int]("line"), Right(7))
+        assertEquals(
+          place.hcursor.get[String]("card"),
+          card.hcursor.get[String]("card")
+        )
+        assertEquals(before.hcursor.get[Int]("line"), Right(6))
+        assertEquals((none, never), (Json.Null, Json.Null))
+      }
     }
   }
 

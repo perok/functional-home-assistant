@@ -20,6 +20,10 @@ const local told: slotMod.Slot = slotMod.slot("told")
 
 /// What the element asks for by an event `fh-<name>`, whose detail is the input.
 const local commands: Map<String, slotMod.Command> = Map(
+  "write", editorMod.write,
+  "pick", editorMod.pick,
+  "find", editorMod.find,
+  "look", editorMod.look,
   "move", editorMod.move,
   "add", editorMod.add,
   "set", editorMod.set,

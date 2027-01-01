@@ -26,7 +26,8 @@ class DraftSuite extends CatsEffectSuite {
       val draft: Draft,
       val reads: SignallingRef[IO, Map[String, Set[String]]]
   ) {
-    def write(files: (String, String)*): IO[Unit] = draft.write(files.toMap)
+    def write(files: (String, String)*): IO[Unit] =
+      draft.write(files.toMap).void
 
     /** What the page's islands are made of. */
     def page(name: String): IO[String] =

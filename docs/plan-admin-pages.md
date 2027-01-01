@@ -91,7 +91,7 @@ which finds the instance and keeps the drawn charts, becomes `Providers`.
 | Provider | Instances | State | Fetches | Commands |
 |---|---|---|---|---|
 | `history` | one, shared | cached series, when each is due | `of` | none |
-| `editor` | one per session that uses it | unsaved text, last build, card list | `card`, `build`, `files`, `cards` | `move`, `add`, `set`, `option`, `write`, `save` |
+| `editor` | one per session that uses it | unsaved text, last build, card list | `card`, `build`, `files`, `cards` | `write`, `pick`, `find`, `look`, `move`, `add`, `set`, `option`, `save` |
 
 The `draft` provider becomes `editor`, `p.editor`, since it has the files and saving too: what the card
 `c.admin.editor` talks to. A draft is the site with what is unsaved, which the provider holds.
@@ -106,9 +106,10 @@ the add-on's code.
 A PR each:
 
 1. *The shape*, and the name `editor`, with today's three fetches moved over: built. Nothing an author sees changes.
-2. *Picking and changing a card*: `move`, `add`, `set`, `option`, the first commands. A pick is one press,
-   where it is five or six requests today.
-3. *The card list, the files, the unsaved text and saving.* The list is asked for while *Add…* is open. The
+2. *Picking and changing a card*: `move`, `add`, `set`, `option`, the first commands: built. With `write`,
+   `pick`, `find` and `look`, so a pick is two short presses where it was five or six requests, and the fetch
+   `build` says which text is built, so no press waits for one.
+3. *The card list, the files and saving.* The list is asked for while *Add…* is open. The
    files are given again when one changes on the disk; what is unsaved is not replaced, and the refused save
    is for that. This plan is deleted here.
 

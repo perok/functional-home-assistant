@@ -109,7 +109,7 @@ then have had to know to leave it out.
 ### Moving and removing a card is an edit of the text
 
 In the preview a card is picked, and ↑ and ↓ exchange it with the item next to it in the text
-(`CardEdits`, `POST /edit/card`).
+(`CardEdits`).
 
 - **Which item of which list a card is** (`CardPlaces.Item`) is the evaluation's to say: a card given a
   name first is moved where it is placed, not where it is made. One that stands in several lists is
@@ -126,7 +126,12 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
 - **Within one file.** A name a card uses is one of its file's.
 - **What is asked of the server is a command** of the editor's provider (`EditorCommands`, ADR 0031), pressed as
   any card presses: the element sends an event, the card's template posts it, and the answer is an attribute
-  the element reads. One at a time, since a second press of an element ends the first's request.
+  the element reads. One at a time, since a second press of an element ends the first's request. So none
+  waits for a build: `write` gives back the number of the text, and the fetch `build` says which number is
+  built.
+- **A tap is on the preview as it was.** An id is by place, so where the text was ahead of the preview, the
+  card is looked up again once that is built, and must be written the same. By the time it is asked for,
+  a newer text may be built, so `pick` says which one was tapped, and the draft keeps the last few.
 
 ### A card is added from what the site can make
 

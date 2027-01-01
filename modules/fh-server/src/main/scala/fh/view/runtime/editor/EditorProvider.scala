@@ -1,6 +1,8 @@
 package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
+import fh.view.build.{CardPlaces, PklDraft}
+import fh.view.model.NodeId
 import fh.view.fetch.{
   Answer,
   EditorCommand,
@@ -9,7 +11,8 @@ import fh.view.fetch.{
   SessionProvider
 }
 import fs2.concurrent.Signal
-import io.circe.Json
+import io.circe.syntax.*
+import io.circe.{Decoder, Json}
 
 /** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
   * its own. An answer that moves is told of once: whoever still shows it asks
@@ -38,8 +41,40 @@ private[runtime] object EditorProvider {
         }
 
         def run(command: EditorCommand, input: Json): IO[Json] =
-          commands.run(command, input)
+          command match {
+            case EditorCommand.Write =>
+              EditorCommands
+                .read[Written](input)
+                .flatMap(w => of.write(w.files))
+                .map(n => Json.obj("number" -> n.asJson))
+            case EditorCommand.Pick =>
+              EditorCommands
+                .read[Picked](input)
+                .flatMap(p =>
+                  of.placeOf(p.slug, NodeId.derived(p.node), p.built)
+                )
+                .map(
+                  _.fold(Json.Null)((card, place) =>
+                    place.asJson.deepMerge(cardJson(card))
+                  )
+                )
+            case EditorCommand.Find =>
+              EditorCommands
+                .read[CardPlaces.Item](input)
+                .flatMap(of.shown.cardAt)
+                .map(_.fold(Json.Null)(cardJson))
+            case edit: EditorCommand.OfText => commands.run(edit, input)
+          }
       }
+
+  private def cardJson(card: NodeId): Json =
+    Json.obj("card" -> Json.fromString(card))
+
+  private final case class Written(files: PklDraft.Sources) derives Decoder
+
+  /** A node of the island `slug`, as the preview had it ([[Draft.placeOf]]). */
+  private final case class Picked(slug: String, node: String, built: Long)
+      derives Decoder
 
   /** Takes the keys to tell `rolled` of once `answer` next moves. */
   private def telling[A](

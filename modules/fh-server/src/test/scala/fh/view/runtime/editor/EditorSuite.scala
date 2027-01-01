@@ -71,34 +71,6 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
-  test("what can be done to a card is said of the text that was sent") {
-    workspace { ws =>
-      val resp = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.POST, uri"/edit/card").withEntity(
-            """{ "text": "a = new { b().e(); d() }",
-              |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
-          )
-        )
-        .unsafeRunSync()
-      assertEquals(resp.status, Status.Ok)
-      assertEquals(
-        parse(resp.as[String].unsafeRunSync()),
-        parse(
-          """{ "up": null, "why": null, "down": {
-            |  "changes": [{ "from": 10, "to": 22, "insert": "d(); b().e()" }],
-            |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
-            |  "changes": [{ "from": 10, "to": 19, "insert": "" }],
-            |  "item": null }, "after": true, "inside": false,
-            |  "call": { "from": "a.pkl", "name": "b", "takes": [],
-            |  "options": [{ "text": ".e()", "name": "e", "takes": [], "remove": {
-            |  "changes": [{ "from": 13, "to": 17, "insert": "" }],
-            |  "item": { "file": "a.pkl", "line": 1, "column": 11 } } }] } }""".stripMargin
-        )
-      )
-    }
-  }
-
   test("only files the manifest names are served") {
     assert(
       FrontendAssets.serves(FrontendAssets.url("editor").stripPrefix("web/"))

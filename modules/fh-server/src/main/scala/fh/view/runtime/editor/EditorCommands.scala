@@ -14,24 +14,29 @@ import io.circe.{Decoder, Json}
 private[runtime] final class EditorCommands(dashboardsDir: os.Path) {
   import EditorCommands.*
 
-  def run(command: EditorCommand, input: Json): IO[Json] = command match {
-    case EditorCommand.Move =>
-      of[Moved](input)(m => IO(CardEdits.move(m.text, m.item, m.to, m.where)))
-    case EditorCommand.Add =>
-      of[Added](input)(a =>
-        ownComponents.map(CardEdits.add(a.text, a.to, a.where, a.card, _))
-      )
-    case EditorCommand.Set =>
-      of[Changed](input)(c =>
-        ownComponents.map(
-          CardEdits.set(c.text, c.item, c.option, c.index, c.arg, _)
+  def run(command: EditorCommand.OfText, input: Json): IO[Json] =
+    command match {
+      case EditorCommand.Look =>
+        read[Looked](input).map(l => CardEdits.of(l.text, l.item).asJson)
+      case EditorCommand.Move =>
+        of[Moved](input)(m => IO(CardEdits.move(m.text, m.item, m.to, m.where)))
+      case EditorCommand.Add =>
+        of[Added](input)(a =>
+          ownComponents.map(CardEdits.add(a.text, a.to, a.where, a.card, _))
         )
-      )
-    case EditorCommand.Option =>
-      of[Called](input)(c =>
-        ownComponents.map(CardEdits.option(c.text, c.item, c.name, c.takes, _))
-      )
-  }
+      case EditorCommand.Set =>
+        of[Changed](input)(c =>
+          ownComponents.map(
+            CardEdits.set(c.text, c.item, c.option, c.index, c.arg, _)
+          )
+        )
+      case EditorCommand.Option =>
+        of[Called](input)(c =>
+          ownComponents.map(
+            CardEdits.option(c.text, c.item, c.name, c.takes, _)
+          )
+        )
+    }
 
   private val ownComponents: IO[Boolean] =
     IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
@@ -39,13 +44,16 @@ private[runtime] final class EditorCommands(dashboardsDir: os.Path) {
 
 private[runtime] object EditorCommands {
 
-  private def of[A: Decoder](input: Json)(
-      edit: A => IO[Either[String, CardEdits.Edit]]
-  ): IO[Json] =
+  def read[A: Decoder](input: Json): IO[A] =
     input
       .as[A]
       .leftMap(e => FHError.badCondition(e.getMessage))
       .liftTo[IO]
+
+  private def of[A: Decoder](input: Json)(
+      edit: A => IO[Either[String, CardEdits.Edit]]
+  ): IO[Json] =
+    read[A](input)
       .flatMap(edit)
       .map(
         _.fold(
@@ -53,6 +61,9 @@ private[runtime] object EditorCommands {
           made => Json.obj("edit" -> made.asJson)
         )
       )
+
+  private final case class Looked(text: String, item: CardPlaces.Item)
+      derives Decoder
 
   private final case class Moved(
       text: String,

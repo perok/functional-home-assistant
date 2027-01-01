@@ -31,6 +31,14 @@ class EditorSmokeSuite extends SmokeSuite {
       |card = c.entityCard(dump.entities.light_kitchen)
       |""".stripMargin
 
+  /** Where the editor's card posts its provider's command `name`. */
+  private def command(page: Page, name: String): String =
+    """sse/call/[^/']+/[0-9a-f]+""".r
+      .findFirstIn(
+        page.locator("fh-editor").getAttribute(s"data-on:fh-$name")
+      )
+      .fold(sys.error(s"no command $name"))(url => s"**/$url*")
+
   /** The entry open in the editor; `route` gets the socket's traffic first. */
   private def editing(
       route: Option[WebSocketRoute => Unit] = None
@@ -652,16 +660,19 @@ class EditorSmokeSuite extends SmokeSuite {
       val title = form.locator("input[type=text]").first
       val columns = form.locator(".option input")
 
-      /** The answer of the command `f` presses held while it runs. */
-      def held(f: => Unit): Unit = {
+      /** The answer of the command `name` held while `f` runs. */
+      def held(name: String)(f: => Unit): Unit = {
         var route = Option.empty[Route]
-        page.route("**/sse/call/**", r => route = Some(r))
+        page.route(command(page, name), r => route = Some(r))
         f
         page.waitForCondition(() => route.isDefined)
-        page.unroute("**/sse/call/**")
+        page.unroute(command(page, name))
         // The form is told once the card is looked up in the new text.
         val _ =
-          page.waitForResponse("**/edit/card", () => route.foreach(_.resume()))
+          page.waitForResponse(
+            command(page, "look"),
+            () => route.foreach(_.resume())
+          )
         page.waitForTimeout(200)
       }
       card(
@@ -677,7 +688,7 @@ class EditorSmokeSuite extends SmokeSuite {
         .click(new Locator.ClickOptions().setForce(true))
       page.locator("#fh-card-form").click()
 
-      held {
+      held("set") {
         title.fill("first")
         columns.fill("1")
       }
@@ -689,7 +700,7 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText(".columns(12)")
 
       // Its fields are drawn anew by another option, so until then none is typed in.
-      held {
+      held("option") {
         form.locator("> select").selectOption("icon")
         form.locator(".more input").fill("mdi:fan")
         form.locator(".more button").click()
@@ -854,11 +865,12 @@ class EditorSmokeSuite extends SmokeSuite {
 
       // Nor is what the server says of a text that is written on meanwhile.
       var asked = Option.empty[Route]
-      page.route("**/edit/card", r => asked = Some(r))
+      page.route(command(page, "look"), r => asked = Some(r))
       tap("two")
       page.waitForCondition(() => asked.isDefined)
       write(page, "// more")
-      val _ = page.waitForResponse("**/edit/card", () => asked.get.resume())
+      val _ =
+        page.waitForResponse(command(page, "look"), () => asked.get.resume())
       assertThat(page.locator("#fh-card")).isHidden()
     }
   }
@@ -880,20 +892,15 @@ class EditorSmokeSuite extends SmokeSuite {
       (1 to 4).foreach(_ => page.keyboard().press("ArrowUp"))
       page.keyboard().press("End")
       page.keyboard().insertText("\n  c.title(\"zero\")")
-      // Tapped, and looked up, while the text is still on its way.
+      // Tapped while the text is still on its way.
       var held = Option.empty[Route]
-      page.route(
-        "**/edit/draft/*",
-        r =>
-          if (r.request().method() == "PUT") held = Some(r)
-          else r.resume()
-      )
-      val _ = page.waitForResponse("**/source", () => tap())
+      page.route(command(page, "write"), r => held = Some(r))
+      tap()
       page.waitForCondition(() => held.isDefined)
       // Long enough to be looked up in the text before, were it not waited for.
       page.waitForTimeout(500)
       held.foreach(_.resume())
-      page.unroute("**/edit/draft/*")
+      page.unroute(command(page, "write"))
       assertThat(why).containsText("Tap the card again")
       assertThat(page.locator("#fh-card-remove")).isDisabled()
       assertThat(

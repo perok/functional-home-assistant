@@ -16,11 +16,37 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
     os.remove.all(_)
   )
 
-  private def run(ws: os.Path, command: EditorCommand, input: String) =
+  private def run(ws: os.Path, command: EditorCommand.OfText, input: String) =
     EditorCommands(ws).run(command, parse(input).toOption.get)
 
   private def changes(output: Json): Option[Json] =
     output.hcursor.downField("edit").downField("changes").focus
+
+  workspace.test(
+    "what can be done to a card is said of the text that was sent"
+  ) { ws =>
+    run(
+      ws,
+      EditorCommand.Look,
+      """{ "text": "a = new { b().e(); d() }",
+          |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
+    ).map(can =>
+      assertEquals(
+        Right(can),
+        parse(
+          """{ "up": null, "why": null, "down": {
+              |  "changes": [{ "from": 10, "to": 22, "insert": "d(); b().e()" }],
+              |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
+              |  "changes": [{ "from": 10, "to": 19, "insert": "" }],
+              |  "item": null }, "after": true, "inside": false,
+              |  "call": { "from": "a.pkl", "name": "b", "takes": [],
+              |  "options": [{ "text": ".e()", "name": "e", "takes": [], "remove": {
+              |  "changes": [{ "from": 13, "to": 17, "insert": "" }],
+              |  "item": { "file": "a.pkl", "line": 1, "column": 11 } } }] } }""".stripMargin
+        )
+      )
+    )
+  }
 
   workspace.test("a card is added with the names the workspace has") { ws =>
     os.write(
@@ -63,7 +89,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
   workspace.test(
     "an option of a card is given something else, or another is added"
   ) { ws =>
-    def of(command: EditorCommand, what: String) =
+    def of(command: EditorCommand.OfText, what: String) =
       run(
         ws,
         command,
