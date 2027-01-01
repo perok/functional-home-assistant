@@ -53,15 +53,33 @@ class EditorSmokeSuite extends SmokeSuite {
       )
       .toString
 
-  /** The entry open in the editor; `route` gets the socket's traffic first. */
+  /** What has the focus, what is offered, and what the status line says. */
+  private val Shown =
+    """() => {
+      |  const root = document.querySelector("fh-editor").shadowRoot
+      |  const text = (at) => root.querySelector(at)?.textContent.slice(0, 200)
+      |  const on = root.activeElement
+      |  return JSON.stringify({
+      |    window: document.hasFocus(),
+      |    focus: on && (on.id || on.className),
+      |    offered: text(".cm-tooltip-autocomplete"),
+      |    status: text("#fh-status"),
+      |  })
+      |}""".stripMargin
+
+  /** The entry open in the editor; `route` gets each of its sockets, and the
+    * server's first word on one comes `starting` late.
+    */
   private def editing(
       route: Option[WebSocketRoute => Unit] = None,
+      starting: FiniteDuration = Duration.Zero,
       home: List[FixtureEntity] = List(HouseFixture.kitchenLight)
   )(f: Page => Unit): IO[Unit] =
-    editingOn(route, home)((page, _) => f(page))
+    editingOn(route, starting, home)((page, _) => f(page))
 
   private def editingOn(
       route: Option[WebSocketRoute => Unit] = None,
+      starting: FiniteDuration = Duration.Zero,
       home: List[FixtureEntity] = List(HouseFixture.kitchenLight)
   )(f: (Page, TestServer) => Unit): IO[Unit] =
     withPageOn(
@@ -75,13 +93,32 @@ class EditorSmokeSuite extends SmokeSuite {
     ) { (page, ts) =>
       IO.blocking {
         val origin = signedIn(page, ts)
-        route.foreach(r =>
-          page.routeWebSocket("**/provider/*/lsp", ws => r(ws))
-        )
         val said = scala.collection.mutable.Queue.empty[String]
+        val from = System.nanoTime()
         def note(way: String)(frame: WebSocketFrame): Unit = {
-          said += s"$way ${frame.text.take(300)}"
-          if (said.sizeIs > 20) { val _ = said.dequeue() }
+          val at = (System.nanoTime() - from).nanos.toMillis
+          said += s"$at ms $way ${frame.text.take(300)}"
+          if (said.sizeIs > 40) { val _ = said.dequeue() }
+        }
+        // `onWebSocket` is told of none that is routed.
+        route.foreach { r =>
+          page.routeWebSocket(
+            "**/provider/*/lsp",
+            { ws =>
+              val server = ws.connectToServer()
+              var first = true
+              ws.onMessage { frame =>
+                note("->")(frame)
+                server.send(frame.text)
+              }
+              server.onMessage { frame =>
+                if (first) { first = false; Thread.sleep(starting.toMillis) }
+                note("<-")(frame)
+                ws.send(frame.text)
+              }
+              r(ws)
+            }
+          )
         }
         page.onWebSocket { ws =>
           ws.onFrameSent(f => note("->")(f))
@@ -95,6 +132,7 @@ class EditorSmokeSuite extends SmokeSuite {
           case e: AssertionError =>
             println(said.mkString("the language server, last:\n", "\n", ""))
             println(s"the text: ${page.locator(".cm-content").textContent()}")
+            println(s"the page: ${page.evaluate(Shown)}")
             throw e
         }
       }
@@ -283,10 +321,7 @@ class EditorSmokeSuite extends SmokeSuite {
 
   test("another file is opened under a message of the language server") {
     var socket = Option.empty[WebSocketRoute]
-    editing(Some { ws =>
-      socket = Some(ws)
-      val _ = ws.connectToServer()
-    }) { page =>
+    editing(Some(ws => socket = Some(ws))) { page =>
       ready(page)
       var failed = List.empty[String]
       page.onPageError(e => failed ::= e)
@@ -317,14 +352,7 @@ class EditorSmokeSuite extends SmokeSuite {
 
   // pkl-lsp, which one can go back to, is a JVM, seconds in starting on a Pi.
   test("a language server that is slow to start still answers") {
-    editing(Some { ws =>
-      val server = ws.connectToServer()
-      var starting = true
-      server.onMessage { frame =>
-        if (starting) { starting = false; Thread.sleep(4000) }
-        ws.send(frame.text)
-      }
-    }) { page =>
+    editing(Some(_ => ()), starting = 4.seconds) { page =>
       ready(page)
       write(page, "local a = c.entityC")
       assertThat(offered(page, "entityCard")).isVisible()
@@ -333,10 +361,7 @@ class EditorSmokeSuite extends SmokeSuite {
 
   test("a lost language server comes back, knowing what was written") {
     var sockets = List.empty[WebSocketRoute]
-    editing(Some { ws =>
-      sockets = ws :: sockets
-      val _ = ws.connectToServer()
-    }) { page =>
+    editing(Some(ws => sockets = ws :: sockets)) { page =>
       ready(page)
       write(page, "local mine = c.entityCard(dump.entities.light_kitchen)")
       sockets.head.close()
