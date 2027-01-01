@@ -5,7 +5,8 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.runtime.http.{LanguageServer, Server}
+import fh.view.runtime.editor.LanguageServer
+import fh.view.runtime.http.Server
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}

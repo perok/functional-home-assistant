@@ -351,7 +351,7 @@ flowchart LR
   validates one dashboard.
 - **The registry decides what HA is asked for**: the union of the slugs' `watchedEntities` (ADR
   0030), an open draft's included. The store holds the dashboards' entities, not the house's.
-- **A draft is all of this again, in small** (ADR 0010): a `LiveSite` of one page's islands with a
+- **A draft is all of this again, in small** (ADR 0037): a `LiveSite` of one page's islands with a
   `Server`, steps and sessions of its own, beside the served one. Shared are the store, which knows
   its steps by the draft's name, and the fetches, whose ticks only the served one takes. It follows the
   served site through `LiveSite.moves`.
@@ -794,14 +794,15 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 (`RegistryDump`, `PklDump`, `DumpPackage`, `DumpDiff`, `HassVocabulary`), the packages and pins
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
 `SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `CardMoves`, `PklDraft`, `PklLspProject`).
-`modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, `runtime/http/{EditorRoutes,DraftRoutes,Draft,LspBridge}`,
+`modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, the editor in
+`runtime/editor/` (`EditorRoutes`, `DraftRoutes`, `Draft`, `LspBridge`, `LanguageServer`),
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and every suite that drives a
 running server.
 
 | Box | Code |
 |---|---|
 | a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromSite`, a page or one island, `model/Access.scala` · `Shown`; `FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/http/Server.scala`, and once for all of `runtime/http/AdminRoutes.scala` |
-| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/http/EditorRoutes.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
+| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/editor/EditorRoutes.scala`, `runtime/editor/DraftRoutes.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |

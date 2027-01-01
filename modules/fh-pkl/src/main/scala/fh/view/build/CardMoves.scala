@@ -10,7 +10,7 @@ import scala.jdk.CollectionConverters.*
 import CardPlaces.Item
 
 /** Where a card can go in the list it is written in, as edits of the text
-  * around it (ADR 0010, *Who knows what*).
+  * around it (ADR 0037, *Who knows what*).
   */
 object CardMoves {
 

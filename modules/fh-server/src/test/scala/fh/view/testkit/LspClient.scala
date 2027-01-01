@@ -1,6 +1,6 @@
 package fh.view.testkit
 
-import fh.view.runtime.http.{LanguageServer, LspBridge}
+import fh.view.runtime.editor.{LanguageServer, LspBridge}
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*

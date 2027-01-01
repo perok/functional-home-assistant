@@ -7,7 +7,6 @@ import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Snapshots}
 import fh.view.telemetry.Diagnostics
 import fh.view.build.{
-  CardPlaces,
   DashboardBuild,
   DumpRefresh,
   Minifier,
@@ -18,7 +17,6 @@ import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{Dashboard, NodeId}
 import io.circe.Json
-import io.circe.syntax.*
 import org.http4s.*
 import org.http4s.circe.*
 import org.http4s.dsl.io.*
@@ -28,7 +26,7 @@ import org.typelevel.log4cats.SelfAwareStructuredLogger
 import scala.concurrent.duration.FiniteDuration
 
 /** What only an admin may ask of the running server, the editor's own routes
-  * apart ([[EditorRoutes]]).
+  * apart.
   */
 private[runtime] final class AdminRoutes(
     gate: AuthGate,
@@ -44,27 +42,6 @@ private[runtime] final class AdminRoutes(
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
     case GET -> Root / "edit" / "node" / slug / id / "debug" =>
       nodeDebug(slug, id)
-
-    case GET -> Root / "edit" / "node" / slug / id / "source" =>
-      site
-        .placeOf(slug, NodeId.derived(id))
-        .flatMap(
-          _.fold(NotFound())((card, place) =>
-            Ok(place.asJson.deepMerge(AdminRoutes.cardJson(card)))
-          )
-        )
-
-    case req @ GET -> Root / "edit" / "card" =>
-      List("line", "column")
-        .traverse(req.params.get(_).flatMap(_.toIntOption))
-        .zip(req.params.get("file"))
-        .collect { case (List(line, column), file) =>
-          CardPlaces.Item(file, line, column)
-        }
-        .flatTraverse(site.cardAt)
-        .flatMap(
-          _.fold(NotFound())(card => Ok(AdminRoutes.cardJson(card)))
-        )
 
     // The body is the wire JSON the Pkl layer emits (ADR 0010, persona 4).
     case req @ POST -> Root / "system" / "push" / slug =>
@@ -231,9 +208,6 @@ private[runtime] final class AdminRoutes(
 }
 
 private[runtime] object AdminRoutes {
-
-  private def cardJson(card: NodeId): Json =
-    Json.obj("card" -> Json.fromString(card))
 
   private val RefreshGoesOn: Json =
     Json.obj("status" -> Json.fromString("waiting"))

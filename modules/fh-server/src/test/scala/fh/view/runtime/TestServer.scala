@@ -10,7 +10,8 @@ import cats.syntax.all.*
 import com.comcast.ip4s.{Port, host, port}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{HaFeed, StateChange, StateStore}
-import fh.view.runtime.http.{LanguageServer, PageWire, Server}
+import fh.view.runtime.editor.LanguageServer
+import fh.view.runtime.http.{PageWire, Server}
 import fh.view.runtime.render.{Renderer, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,

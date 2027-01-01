@@ -339,7 +339,7 @@ prose, and `/d/` stays. ADR 0002, 0021.
 
 **Draft** — the site as it would be with one author's unsaved text (`Draft`), shown in the preview of
 the editor page it was typed in and nowhere else. Not a **pushed** island, which is served to whoever
-the site admits. ADR 0010.
+the site admits. ADR 0037.
 
 ---
 

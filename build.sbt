@@ -300,7 +300,7 @@ lazy val `fh-dashboard-view` = project
   .enablePlugins(NpmPlugin, WasmPlugin)
   .settings(
     commonSettings,
-    // The CSS and JS minifier (ADR 0037): Rust, committed as wasm, on the
+    // The CSS and JS minifier (its README): Rust, committed as wasm, on the
     // classpath as JVM classes.
     wasmModule := (ThisBuild / baseDirectory).value /
       "modules" / "minify-wasm" / "minify.wasm",

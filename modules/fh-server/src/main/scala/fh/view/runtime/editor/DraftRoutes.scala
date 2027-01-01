@@ -1,10 +1,12 @@
-package fh.view.runtime.http
+package fh.view.runtime.editor
 
 import cats.effect.kernel.Ref
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.model.PagePath
+import fh.view.build.CardPlaces
+import fh.view.model.{NodeId, PagePath}
+import fh.view.runtime.http.Server
 import fs2.Stream
 import io.circe.Json
 import io.circe.syntax.*
@@ -76,6 +78,15 @@ private[runtime] final class DraftRoutes(
       .withUri(req.uri.withPath(rest.toAbsolute))
       .putHeaders(Header.Raw(CIString("X-Ingress-Path"), base))
     (req.method, rest.segments.map(_.decoded()).toList) match {
+      case (GET, List("edit", "node", slug, card, "source")) =>
+        draft.shown
+          .placeOf(slug, NodeId.derived(card))
+          .flatMap(
+            _.fold(NotFound())((card, place) =>
+              Ok(place.asJson.deepMerge(DraftRoutes.cardJson(card)))
+            )
+          )
+      case (GET, List("edit", "card"))                  => cardAt(draft, req)
       case (GET, List("edit", EditorRoutes.OverlayCss)) =>
         StaticFile
           .fromResource(s"/editor/${EditorRoutes.OverlayCss}", Some(req))
@@ -85,6 +96,17 @@ private[runtime] final class DraftRoutes(
       case _                  => draft.routes.orNotFound(inner)
     }
   }
+
+  /** The card that is an item of a list in the text. */
+  private def cardAt(draft: Draft, req: Request[IO]): IO[Response[IO]] =
+    List("line", "column")
+      .traverse(req.params.get(_).flatMap(_.toIntOption))
+      .zip(req.params.get("file"))
+      .collect { case (List(line, column), file) =>
+        CardPlaces.Item(file, line, column)
+      }
+      .flatTraverse(draft.shown.cardAt)
+      .flatMap(_.fold(NotFound())(card => Ok(DraftRoutes.cardJson(card))))
 
   /** Always with the overlay: a link in the page does not ask for it. */
   private def page(
@@ -96,4 +118,10 @@ private[runtime] final class DraftRoutes(
       draft.routes.orNotFound(
         req.withUri(req.uri.withQueryParam("edit", "1"))
       )
+}
+
+private object DraftRoutes {
+
+  private def cardJson(card: NodeId): Json =
+    Json.obj("card" -> Json.fromString(card))
 }

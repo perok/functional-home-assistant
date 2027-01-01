@@ -1,9 +1,9 @@
-package fh.view.runtime
+package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
 import com.comcast.ip4s.port
 import com.comcast.ip4s.host
-import fh.view.runtime.http.{LanguageServer, LspBridge}
+import fh.view.runtime.ServerApp
 import fh.view.testkit.{DumpOnTimeout, LspClient}
 import fs2.Stream
 import org.http4s.HttpRoutes

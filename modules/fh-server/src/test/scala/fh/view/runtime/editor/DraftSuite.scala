@@ -1,9 +1,10 @@
-package fh.view.runtime
+package fh.view.runtime.editor
 
 import cats.effect.kernel.Ref
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{PklBuild, Site, SiteEvalCache}
+import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, PklWorkspace, TestAuth}
 import io.circe.Json
 import io.circe.syntax.*
@@ -264,7 +265,7 @@ class DraftSuite extends CatsEffectSuite {
           fs2.concurrent.SignallingRef[IO].of(Map.empty[String, Set[String]])
         )
         .flatMap(reads =>
-          http.Draft
+          Draft
             .open(
               ws,
               ts.site,
