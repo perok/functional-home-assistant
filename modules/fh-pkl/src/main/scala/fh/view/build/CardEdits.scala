@@ -5,9 +5,9 @@ import org.pkl.parser.syntax.generic.{Node, NodeType}
 import org.pkl.parser.{GenericParser, GenericParserError, ParserError}
 
 import scala.annotation.tailrec
-import scala.jdk.CollectionConverters.*
 
 import CardPlaces.Item
+import PklTree.*
 
 /** What can be done to a card where it is written, as edits of the text around
   * it (ADR 0037).
@@ -215,7 +215,7 @@ object CardEdits {
         node.span.lineBegin == item.line && node.span.colBegin == item.column
       ) Some(node :: around)
       else
-        node.children.asScala.iterator
+        childrenOf(node).iterator
           .flatMap(in(_, node :: around))
           .nextOption()
     in(module, Nil).getOrElse(Nil)
@@ -247,23 +247,13 @@ object CardEdits {
     s"It is written in $which, so a change of it is one wherever that is used."
 
   private def nameOf(method: Node, text: String): Option[String] =
-    Option(method.findChildByType(NodeType.METHOD_HEADER))
-      .flatMap(h => Option(h.findChildByType(NodeType.IDENTIFIER)))
-      .map(name => text.substring(start(name), end(name)))
-
-  private def start(node: Node): Int = node.span.charIndex
-  private def end(node: Node): Int = start(node) + node.span.length
+    child(method, NodeType.METHOD_HEADER)
+      .flatMap(child(_, NodeType.IDENTIFIER))
+      .map(textOf(_, text))
 
   private def isItem(node: Node): Boolean = node.`type` match {
     case NodeType.OBJECT_ELEMENT | NodeType.OBJECT_SPREAD |
         NodeType.FOR_GENERATOR | NodeType.WHEN_GENERATOR =>
-      true
-    case _ => false
-  }
-
-  private def isComment(node: Node): Boolean = node.`type` match {
-    case NodeType.LINE_COMMENT | NodeType.BLOCK_COMMENT |
-        NodeType.DOC_COMMENT =>
       true
     case _ => false
   }
@@ -273,7 +263,7 @@ object CardEdits {
     */
   private def commentsEnding(node: Node): List[Node] = {
     val (comments, rest) =
-      node.children.asScala.toList.reverse.span(isComment)
+      childrenOf(node).reverse.span(isComment)
     if (comments.nonEmpty) comments.reverse
     else rest.headOption.fold(Nil)(commentsEnding)
   }
@@ -282,43 +272,37 @@ object CardEdits {
     * the `children` in `(c.row) { children { … } }`, whatever is called on it.
     */
   private def holds(card: Node, text: String): Option[Node] = {
-    def child(of: Node, kind: NodeType) = Option(of.findChildByType(kind))
     def ofCards(body: Node): Boolean =
       child(body, NodeType.OBJECT_MEMBER_ELEMENTS).forall(
-        _.children.asScala.forall(n =>
-          isItem(n) || isComment(n) || n.`type` == NodeType.SEMICOLON
-        )
+        partsOf(_).forall(n => isItem(n) || n.`type` == NodeType.SEMICOLON)
       )
     def listing(made: Node): Boolean =
       child(made, NodeType.NEW_HEADER).exists(h =>
         Set("new", "new Listing")(
-          text.substring(start(h), end(h)).takeWhile(_ != '<').trim
+          textOf(h, text).takeWhile(_ != '<').trim
         )
       )
     def argument(call: Node): Option[Node] =
       for {
         args <- child(call, NodeType.ARGUMENT_LIST)
         all <- child(args, NodeType.ARGUMENT_LIST_ELEMENTS)
-        last <- all.children.asScala
-          .filter(_.`type` == NodeType.NEW_EXPR)
-          .lastOption
+        last <- childrenOf(all).findLast(_.`type` == NodeType.NEW_EXPR)
         body <- child(last, NodeType.OBJECT_BODY)
         if listing(last) && ofCards(body)
       } yield body
     def children(amended: Node): Option[Node] =
       for {
-        body <- child(amended, NodeType.OBJECT_BODY)
-        members <- child(body, NodeType.OBJECT_MEMBER_ELEMENTS)
-        own <- members.children.asScala.find(m =>
+        members <- CardCall.listOf(amended)
+        own <- childrenOf(members).find(m =>
           m.`type` == NodeType.OBJECT_PROPERTY &&
             child(m, NodeType.OBJECT_PROPERTY_HEADER)
-              .exists(h => text.substring(start(h), end(h)) == "children")
+              .exists(textOf(_, text) == "children")
         )
         cards <- child(own, NodeType.OBJECT_BODY)
         if ofCards(cards)
       } yield cards
     def in(node: Node): Option[Node] = {
-      val parts = node.children.asScala.toList.filterNot(isComment)
+      val parts = partsOf(node)
       node.`type` match {
         case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR =>
           parts.headOption.flatMap(in)
@@ -378,7 +362,7 @@ object CardEdits {
       card: Node
   ) {
     private val parts =
-      list.children.asScala.toList.flatMap(n => n :: commentsEnding(n))
+      childrenOf(list).flatMap(n => n :: commentsEnding(n))
     private val items = parts.filter(isItem)
 
     def can: Can = {
@@ -403,9 +387,8 @@ object CardEdits {
     def without(option: CardCall.Written): Edit = {
       val changes = option match {
         case CardCall.Written.Called(access) =>
-          val before = access.children.asScala
-            .takeWhile(_.`type` != NodeType.OPERATOR)
-            .last
+          val before =
+            childrenOf(access).takeWhile(_.`type` != NodeType.OPERATOR).last
           val rest = text.substring(end(access), lineEndAfter(end(access)))
           val from =
             // Else the comment would take in the rest of the line.
@@ -414,7 +397,7 @@ object CardEdits {
             else end(before)
           List(Change(from, end(access), ""))
         case CardCall.Written.InBraces(amended, member) =>
-          val before = amended.children.asScala.head
+          val before = childrenOf(amended).head
           CardCall
             .listOf(amended)
             .filter(_ => CardCall.membersOf(amended).sizeIs > 1) match {
@@ -422,7 +405,7 @@ object CardEdits {
             case None         =>
               val more =
                 text.substring(end(amended)).stripLeading.startsWith("{")
-              before.children.asScala.toList match {
+              childrenOf(before) match {
                 // Its parentheses were there for the braces.
                 case List(_, inner, _)
                     if before.`type` == NodeType.PARENTHESIZED_EXPR && !more =>
@@ -488,11 +471,10 @@ object CardEdits {
         holds(card, text)
           .toRight("It holds no cards of its own.")
           .map(body =>
-            Option(body.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS))
+            child(body, NodeType.OBJECT_MEMBER_ELEMENTS)
               .flatMap(all =>
-                all.children.asScala
-                  .filter(isItem)
-                  .lastOption
+                childrenOf(all)
+                  .findLast(isItem)
                   .map(InList(text, file, all, _).putAfter(what))
               )
               .getOrElse(putFirst(what, body))

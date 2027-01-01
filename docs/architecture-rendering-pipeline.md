@@ -812,7 +812,7 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | the site's stylesheet and script | `runtime/render/SiteFiles.scala` |
 | which islands a path shows, and how they stand in each other | `model/PagePath.scala`, `model/SitePaths.scala`; `lib/components/islands.pkl`; what one owes the site, `build/PlacedIslands.scala` |
 | **Fetches** | |
-| what a provider is: asked, pressed, served, and for how long it lives | `fetch/Provider.scala`, `Instance.scala`; the two there are, `history/HistoryProvider.scala` and `runtime/editor/EditorProvider.scala`, listed in `ServerApp.declared` |
+| what a provider is: asked, pressed, served, and for how long it lives | `fetch/Provider.scala`, `Instance.scala`; the two there are, `history/HistoryProvider.scala` and `runtime/editor/EditorProvider.scala`, listed in `ServerApp.providers` |
 | asking, the stage cache, when a key rolls | `fetch/Fetches.scala` · `Providers`, `Rolls.scala`; for one render, `FetchSnapshot.scala` |
 | who gets which instance | `runtime/http/Server.scala` · `fetchesOf`, `fetchesFor`; what it serves, `runtime/Mounts.scala` |
 | **Who may** | |

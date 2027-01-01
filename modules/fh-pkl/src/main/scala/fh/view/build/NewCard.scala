@@ -4,9 +4,8 @@ import io.circe.syntax.*
 import io.circe.{Decoder, Encoder, HCursor, Json}
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 
-import scala.jdk.CollectionConverters.*
-
 import NewCard.*
+import PklTree.*
 
 /** A card yet to be written, as an author chose it from [[CardCatalogue]]:
   * `from` is the library's module or a file of the workspace, and `name` is
@@ -207,17 +206,16 @@ object NewCard {
       module: Node
   ): CardEdits.Change = {
     def lineEnd(node: Node): Int = {
-      val end = node.span.charIndex + node.span.length
-      val eol = text.indexOf('\n', end)
+      val at = end(node)
+      val eol = text.indexOf('\n', at)
       if (eol < 0) text.length
-      else end + text.substring(end, eol).stripTrailing.length
+      else at + text.substring(at, eol).stripTrailing.length
     }
     val all = lines.mkString("\n")
-    def child(kind: NodeType) = Option(module.findChildByType(kind))
-    child(NodeType.IMPORT_LIST)
+    child(module, NodeType.IMPORT_LIST)
       .map(l => CardEdits.Change(lineEnd(l), lineEnd(l), "\n" + all))
       .orElse(
-        child(NodeType.MODULE_DECLARATION)
+        child(module, NodeType.MODULE_DECLARATION)
           .map(d => CardEdits.Change(lineEnd(d), lineEnd(d), "\n\n" + all))
       )
       .getOrElse(CardEdits.Change(0, 0, all + "\n\n"))
@@ -226,13 +224,13 @@ object NewCard {
   /** Each import's address, and the name the file has it by. */
   private def importsOf(module: Node, text: String): List[(String, String)] =
     for {
-      list <- Option(module.findChildByType(NodeType.IMPORT_LIST)).toList
-      one <- list.children.asScala.toList
+      list <- child(module, NodeType.IMPORT_LIST).toList
+      one <- childrenOf(list)
       if one.`type` == NodeType.IMPORT
-      quoted <- Option(one.findChildByType(NodeType.STRING_CONSTANT)).toList
+      quoted <- child(one, NodeType.STRING_CONSTANT).toList
       uri = textOf(quoted, text).stripPrefix("\"").stripSuffix("\"")
-    } yield uri -> Option(one.findChildByType(NodeType.IMPORT_ALIAS))
-      .flatMap(a => Option(a.findChildByType(NodeType.IDENTIFIER)))
+    } yield uri -> child(one, NodeType.IMPORT_ALIAS)
+      .flatMap(child(_, NodeType.IDENTIFIER))
       .map(textOf(_, text))
       .getOrElse(PklDump.tick(uri.split('/').last.stripSuffix(".pkl")))
 
@@ -240,14 +238,8 @@ object NewCard {
     val own =
       if (node.`type` == NodeType.IDENTIFIER) Set(textOf(node, text))
       else Set.empty
-    node.children.asScala.foldLeft(own)(_ ++ identifiers(_, text))
+    childrenOf(node).foldLeft(own)(_ ++ identifiers(_, text))
   }
-
-  private def textOf(node: Node, text: String): String =
-    text.substring(
-      node.span.charIndex,
-      node.span.charIndex + node.span.length
-    )
 
   /** `floor-lights.pkl` as `floorLights`. */
   private def camel(file: String): String =

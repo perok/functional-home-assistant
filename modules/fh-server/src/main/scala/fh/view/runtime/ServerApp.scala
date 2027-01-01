@@ -241,9 +241,30 @@ object ServerApp extends IOApp {
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
 
-  /** What a dashboard may ask of, which [[assemble]] starts. */
+  /** What each of [[providers]] takes to start. */
+  private final case class Needs(
+      history: HistoryProvider.Needs,
+      editor: EditorProvider.Needs
+  )
+
+  private final class Listed[N](
+      provider: Provider[N, ?],
+      needs: Needs => N
+  ) {
+    val declared: Provider.Declared = provider.declared
+    def on(all: Needs): Provider.Ready = provider.on(needs(all))
+  }
+
+  /** Every provider there is: what a dashboard may ask of, and what
+    * [[assemble]] starts.
+    */
+  private val providers = List(
+    Listed(HistoryProvider, _.history),
+    Listed(EditorProvider, _.editor)
+  )
+
   private[view] val declared: List[Provider.Declared] =
-    List(HistoryProvider.declared, EditorProvider.declared)
+    providers.map(_.declared)
 
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
@@ -489,27 +510,24 @@ object ServerApp extends IOApp {
       mounts <- Mounts.create(gate).toResource
       // A draft's pages are served by one beside the server that opens it.
       ownServer <- Deferred[IO, Server].toResource
-      running = List(
-        HistoryProvider.on(
-          HistoryProvider.Needs(
-            SeriesSource.fromApi(feed.api),
-            edges.historyClock,
-            loggerFactory.getLoggerFromName("fh.view.history")
-          )
+      needs = Needs(
+        HistoryProvider.Needs(
+          SeriesSource.fromApi(feed.api),
+          edges.historyClock,
+          loggerFactory.getLoggerFromName("fh.view.history")
         ),
-        EditorProvider.on(
-          EditorProvider.Needs(
-            openDraft,
-            draft =>
-              ownServer.get.toResource
-                .flatMap(_.beside(draft.id, draft.shown))
-                .map(Preview.Pages.of),
-            workspace,
-            site,
-            edges.languageServer
-          )
+        EditorProvider.Needs(
+          openDraft,
+          draft =>
+            ownServer.get.toResource
+              .flatMap(_.beside(draft.id, draft.shown))
+              .map(Preview.Pages.of),
+          workspace,
+          site,
+          edges.languageServer
         )
-      ).map(mounts.place)
+      )
+      running = providers.map(p => mounts.place(p.on(needs)))
       server <- Server.fromFeed(
         feed,
         site,
