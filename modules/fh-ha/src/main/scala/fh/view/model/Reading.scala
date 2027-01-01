@@ -146,15 +146,20 @@ enum FetchTemplate derives CanEqual:
     */
   case Card(at: String)
 
+  /** One of [[DraftQuestion]] that is whole as written. */
+  case Draft(question: DraftQuestion)
+
   /** What decides the request, where it is not written down. */
   lazy val by: Option[ValueExpr] = this match
     case History(_, Choice.Chosen(by, _, _)) => Some(by)
     case History(_, Choice.Fixed(_))         => None
     case Card(at)                            => Some(ValueExpr(Value.Var(at)))
+    case _: Draft                            => None
 
   def provider: FetchProvider = this match
     case _: History => FetchProvider.History
     case _: Card    => FetchProvider.Draft
+    case _: Draft   => FetchProvider.Draft
 
   def variables: List[String] = by.toList.flatMap(_.variables)
 
@@ -172,7 +177,8 @@ enum FetchTemplate derives CanEqual:
   def closed: Option[FetchRequest] = this match
     case History(entity, Choice.Fixed(w)) =>
       Some(FetchRequest.History(entity, w))
-    case _ => None
+    case Draft(question) => Some(FetchRequest.Draft(question))
+    case _               => None
 
   /** No value where [[by]] decides none: it asks nothing. */
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] = this match
@@ -183,10 +189,12 @@ enum FetchTemplate derives CanEqual:
         .collect { case at: String => at }
         .flatMap(DraftQuestion.card)
         .map(FetchRequest.Draft(_))
+    case _: Draft => closed
 
   lazy val key: String = this match
     case History(entity, window) => s"history($entity,${window.key(_.key)})"
     case Card(at)                => s"draft.card($at)"
+    case Draft(question)         => s"draft.$question"
 
 object FetchTemplate:
 
@@ -216,8 +224,9 @@ object FetchTemplate:
           .mapN(History(_, _))
       case FetchProvider.Draft.name =>
         c.get[String]("question").flatMap {
-          case "card" => c.get[String]("at").map(Card(_))
-          case other  => unknown("question of the draft", other, "card")
+          case "card"  => c.get[String]("at").map(Card(_))
+          case "build" => Right(Draft(DraftQuestion.Build))
+          case other   => unknown("question of the draft", other, "card, build")
         }
       case other =>
         unknown(

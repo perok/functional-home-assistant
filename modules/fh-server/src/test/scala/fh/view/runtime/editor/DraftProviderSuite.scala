@@ -6,6 +6,7 @@ import fh.view.build.{CardEdits, Minifier}
 import fh.view.fetch.{DraftQuestion, FetchKey, SessionProvider}
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
+import io.circe.Json
 import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
@@ -27,10 +28,12 @@ class DraftProviderSuite extends CatsEffectSuite {
       provider: SessionProvider[DraftQuestion],
       told: Queue[IO, List[FetchKey]]
   ) {
+    def answer(question: DraftQuestion): IO[Json] =
+      provider.answer(question, List(key)).map(_.data)
+
     def card(file: String, line: Int, column: Int): IO[CardEdits.Can] =
-      provider
-        .answer(DraftQuestion.Card(file, line, column), List(key))
-        .flatMap(a => IO.fromEither(a.data.as[CardEdits.Can]))
+      answer(DraftQuestion.Card(file, line, column))
+        .flatMap(can => IO.fromEither(can.as[CardEdits.Can]))
 
     def isTold: IO[Unit] = told.take.assertEquals(List(key))
 
@@ -94,6 +97,35 @@ class DraftProviderSuite extends CatsEffectSuite {
         _ <- a.isTold
       } yield ()
     )
+  }
+
+  test("a page is told which draft it has, and why nothing is built") {
+    asking { a =>
+      val why = a
+        .answer(DraftQuestion.Build)
+        .map(_.hcursor)
+        .map(c =>
+          (
+            c.get[String]("draft").toOption,
+            c.downField("site").get[String]("message").toOption,
+            c.downField("text")
+              .downField("places")
+              .downArray
+              .get[Int]("line")
+              .toOption
+          )
+        )
+      val id = Some(a.draft.id)
+      for {
+        _ <- assertIO(why, (id, None, None))
+        _ <- a.draft.write(Map("home.pkl" -> island("x", "c.nope(1)")))
+        _ <- a.isTold
+        _ <- assertIO(why, (id, None, Some(8)))
+        _ <- a.ws.site.hold("boom")
+        _ <- a.isTold
+        _ <- assertIO(why, (id, Some("boom"), Some(8)))
+      } yield ()
+    }
   }
 
   test("a file is one the workspace names, and never a path to one") {

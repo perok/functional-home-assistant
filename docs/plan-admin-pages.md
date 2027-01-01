@@ -41,7 +41,7 @@ Step 5 adds the draft's other questions beside it, each as the card that needs i
 | Question | Parameter | Moves when |
 |---|---|---|
 | the workspace's files | none | a file comes or goes |
-| why the site, or the unsaved text, does not compile | none | a build ends |
+| why the site, or the unsaved text, does not compile (built) | none | a build ends |
 | the cards there are to add | none | the library, the dump or the author's functions change |
 
 Move, add, set and option are asked the same way, and answer with a change of the text. Save is the one
@@ -64,17 +64,12 @@ on the draft.
 
 ### 5. The editor's answers come on the page's stream
 
-In place of `edit/build` and `edit/draft`. Those two stay
-open in a hidden tab and count against the six connections a browser has for a server over plain HTTP:
-with a few tabs open, a pick waited for ever. A question is a short request of its own, as a tap is,
-and the language server keeps its socket.
+**The draft and what does not compile, built:** `p.draft.build`, which the editor's card shows, in place of
+the two streams the editor held open itself. The draft is the page's own, opened through `DraftRoutes`
+(ADR 0037).
 
-**The draft is the page's own**, the one step 2's provider opens. Nothing outside it can hold it, so:
-
-- the provider opens it through `DraftRoutes`, for the preview's iframe and the language server to find
-  it by its id, and for the unsaved text to be written to it as today;
-- an answer says which draft it is of. Where it is another than the page had, as after two minutes with
-  the editor on no page, the browser sends its unsaved text again.
+**Left:** the workspace's files, the cards there are to add, and what can be done to the picked card. Each
+is a short request of its own today, so none holds a connection.
 
 ## To find out first
 

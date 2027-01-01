@@ -4,6 +4,9 @@
 module components.admin
 
 import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../providers/draft.pkl" as draftMod
 
 /// The editor of the dashboards' files, with its preview. It fills what the page
 /// has left, and wants a page of its own:
@@ -12,17 +15,25 @@ import "../core/node.pkl" as nodeMod
 ///     card = c.admin.editor
 hidden editor: Editor = new Editor {}.grow()
 
+const local told: slotMod.Slot = slotMod.slot("told")
+
 class Editor extends nodeMod.Node {
   card = "editor"
   cardDef = new nodeMod.CardDef {
     classes = "fh-editor-card"
     // The element is in the page's own script, and loads the editor
     // (`src/js/editor/element.ts`).
-    template = "<fh-editor></fh-editor>"
+    template = "<fh-editor told=\"\(told)\"></fh-editor>"
     css = """
       .fh-editor-card{position:relative;min-block-size:28rem}
       .fh-editor-card>fh-editor{position:absolute;inset:0}
       .fh-frame>.fh-main:has(fh-editor){max-inline-size:none;margin:0;padding:0}
       """
+  }
+  slots {
+    told.of(new slotMod.Reading {
+      source = new slotMod.FetchRead { fetch = draftMod.build }
+      steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
+    })
   }
 }

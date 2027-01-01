@@ -2,17 +2,8 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{
-  BuildError,
-  CardEdits,
-  CardPlaces,
-  NewCard,
-  PklBuild,
-  Site
-}
-import fh.view.model.{Access, PagePath}
-import fh.view.runtime.http.Server
-import fs2.Stream
+import fh.view.build.{CardEdits, CardPlaces, NewCard, PklBuild, Site}
+import fh.view.model.PagePath
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import org.http4s.*
@@ -34,8 +25,7 @@ final class EditorRoutes(
     languageServer: Option[LanguageServer],
     // Per request: both change while the entrypoint is edited.
     defaultPath: IO[PagePath],
-    paths: IO[List[PagePath]],
-    problem: Stream[IO, Option[String]]
+    paths: IO[List[PagePath]]
 ) {
 
   /** Admin over the whole group, so a route added later inherits it (ADR 0023).
@@ -79,8 +69,6 @@ final class EditorRoutes(
               )
             )
         )
-
-      case req @ GET -> Root / "edit" / "build" => Ok(buildErrors(req))
 
       case req @ GET -> "edit" /: "file" /: rest =>
         (resolveEditable(rest) match {
@@ -173,14 +161,6 @@ final class EditorRoutes(
 
   private val ownComponents: IO[Boolean] =
     IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
-
-  /** A [[BuildError]], or null, now and at each change, for as long as who
-    * asked may see it: it quotes the source.
-    */
-  private def buildErrors(req: Request[IO]): Stream[IO, ServerSentEvent] =
-    EditorRoutes.told(gate, req)(
-      problem.map(_.map(BuildError.of(_, dashboardsDir)).asJson)
-    )
 
   /** `used`: whether the entrypoint reads this file ([[PklBuild.fileImports]],
     * from disk now, not the running site). A note, not a gate: a gate would
@@ -313,22 +293,6 @@ object EditorRoutes {
       to: CardPlaces.Item,
       where: CardEdits.Where
   ) derives Decoder
-
-  /** Each of `events`, for as long as who asked is an admin. */
-  def told(gate: AuthGate, req: Request[IO])(
-      events: Stream[IO, Json]
-  ): Stream[IO, ServerSentEvent] =
-    events
-      .evalMap(e =>
-        gate.of(req).map(Access.Admin.permits).map(Option.when(_)(e))
-      )
-      .unNoneTerminate
-      .map(e => ServerSentEvent(Some(e.noSpaces)))
-      .mergeHaltL(
-        Stream
-          .awakeEvery[IO](Server.KeepAliveInterval)
-          .as(ServerSentEvent(comment = Some("keepalive")))
-      )
 
   // Named because it has no `.pkl` extension.
   val Manifest: String = "PklProject"

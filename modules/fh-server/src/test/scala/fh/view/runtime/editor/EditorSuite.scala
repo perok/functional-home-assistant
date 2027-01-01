@@ -1,7 +1,5 @@
 package fh.view.runtime.editor
 
-import api.homeassistant.ws.domain.HaUser
-import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.model.PagePath
 import fh.view.runtime.http.FrontendAssets
 import fh.view.testkit.TestAuth
@@ -236,18 +234,13 @@ class EditorSuite extends munit.FunSuite {
     f(ws)
   }
 
-  private def routes(
-      ws: os.Path,
-      gate: AuthGate = TestAuth.openGate,
-      problem: fs2.Stream[IO, Option[String]] = fs2.Stream.empty
-  ) =
+  private def routes(ws: os.Path) =
     new EditorRoutes(
       ws,
-      gate,
+      TestAuth.openGate,
       None,
       IO.pure(PagePath(List("home"))),
-      IO.pure(List(PagePath(List("home")), PagePath(List("kitchen")))),
-      problem
+      IO.pure(List(PagePath(List("home")), PagePath(List("kitchen"))))
     ).routes(null)
 
   private def get(ws: os.Path, path: String): (Status, String) = {
@@ -423,52 +416,5 @@ class EditorSuite extends munit.FunSuite {
         .unsafeRunSync()
       assertEquals(lockfile.status, Status.Forbidden)
     }
-  }
-
-  test("build errors are told to an admin, and no longer than they are one") {
-    val told = fs2.Stream.emits(List(None, Some("boom"), Some("secret")))
-    def gate(admin: List[Boolean]) =
-      IO.ref(admin)
-        .map(left =>
-          new AuthGate(
-            AuthSessions.create(SessionStore.ephemeral).unsafeRunSync(),
-            _ => IO.never,
-            _ => IO.never
-          ) {
-            override def of(req: Request[IO]): IO[Option[HaUser]] =
-              left
-                .modify(l => (l.drop(1), l.headOption.contains(true)))
-                .map(Option.when(_)(TestAuth.admin))
-          }
-        )
-    def events(admin: List[Boolean]) =
-      gate(admin)
-        .flatMap(
-          routes(os.pwd, _, told).orNotFound
-            .run(Request[IO](Method.GET, uri"/edit/build"))
-        )
-        .flatMap(resp =>
-          resp.body
-            .through(ServerSentEvent.decoder[IO])
-            .mapFilter(_.data)
-            .compile
-            .toList
-            .map(resp.status -> _)
-        )
-        .unsafeRunSync()
-
-    // The door asks first, then each event.
-    val (status, sent) = events(List(true, true, true, false))
-    assertEquals(status, Status.Ok)
-    assertEquals(
-      sent.map(parse(_).toOption),
-      List(
-        Some(Json.Null),
-        Some(
-          Json.obj("message" -> "boom".asJson, "places" -> Json.arr())
-        )
-      )
-    )
-    assertEquals(events(List(false))._1, Status.Unauthorized)
   }
 }

@@ -8,7 +8,6 @@ import fh.view.build.CardPlaces
 import fh.view.model.{NodeId, PagePath}
 import fh.view.runtime.http.Server
 import fh.view.runtime.session.LiveSite
-import fs2.Stream
 import io.circe.Json
 import io.circe.syntax.*
 import org.http4s.*
@@ -17,8 +16,8 @@ import org.http4s.dsl.io.*
 import org.typelevel.ci.CIString
 
 /** `/edit`'s preview: the site with what the author has not saved ([[Draft]]).
-  * One belongs to one open editor, and lasts as long as the stream that page
-  * keeps open.
+  * One belongs to one page with the editor, and lasts as long as that page's
+  * provider keeps it ([[DraftProvider]]).
   */
 private[runtime] final class DraftRoutes(
     gate: AuthGate,
@@ -31,13 +30,6 @@ private[runtime] final class DraftRoutes(
   private val drafts = Ref.unsafe[IO, Map[String, Opened]](Map.empty)
 
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
-    // First its name, then why the unsaved text does not build, at each change.
-    case req @ GET -> Root / "edit" / "draft" =>
-      Ok(EditorRoutes.told(gate, req)(Stream.resource(opened).flatMap { d =>
-        Stream.emit(Json.obj("id" -> d.id.asJson)) ++
-          d.problem.map(why => Json.obj("problem" -> why.asJson))
-      }))
-
     // The whole of what is unsaved, by file.
     case req @ PUT -> Root / "edit" / "draft" / id =>
       drafted(id)(at =>
@@ -73,7 +65,8 @@ private[runtime] final class DraftRoutes(
       drafted(id)(served(_, req, rest))
   }
 
-  private def opened: Resource[IO, Draft] =
+  /** One, found under its name while it is held. */
+  def opened: Resource[IO, Draft] =
     for {
       d <- open
       pages <- pagesOf(d.id, d.shown)

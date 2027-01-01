@@ -72,9 +72,10 @@ mended on it.
 
 `/edit`'s preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
 own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
-`/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone when the page's
-stream ends. The alternative was a third kind of entry in the served site, beside the evaluated and the
-pushed; every list of pages, link, access rule and reload would then have had to know to leave it out.
+`/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone some
+minutes after the page is closed or shows no editor. The alternative was a third kind of entry in the
+served site, beside the evaluated and the pushed; every list of pages, link, access rule and reload would
+then have had to know to leave it out.
 
 - **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
   made from differs from what the served site was built from, which a reload hands over with the site
@@ -90,8 +91,13 @@ pushed; every list of pages, link, access rule and reload would then have had to
   is let go of after two idle minutes and before any whole site is evaluated.
 - **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
   cache. Text that does not build leaves the last that did, with the error under its line.
-- **A card may ask about a draft of its own page's** (`p.draft`): its provider is one of these per
-  session (`DraftProvider`, ADR 0031).
+- **It is the page's own provider's** (`p.draft`, `DraftProvider`, ADR 0031), and the editor's card shows
+  that provider's answer: which draft it is, and why neither the site nor the unsaved text is built. So
+  the editor is told on the page's stream and opens none itself: a browser has six connections for a
+  server over plain HTTP, and with streams of its own an editor and a few tabs take them all, which
+  leaves the next question waiting for ever.
+- **What is unsaved is the browser's to keep.** Told of another draft than before, as after those
+  minutes or a restart, it sends its text again.
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
 

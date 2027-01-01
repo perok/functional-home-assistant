@@ -225,7 +225,11 @@ class Server(
   /** A server of another site, for admins alone: pages and sessions of its own,
     * over the same home.
     */
-  def beside(name: String, other: LiveSite): Resource[IO, Server] =
+  def beside(
+      name: String,
+      other: LiveSite,
+      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
+  ): Resource[IO, Server] =
     Sessions.create.toResource.flatMap(own =>
       Server.withSite(
         actions,
@@ -243,7 +247,8 @@ class Server(
         Meters.noop,
         fetches,
         minifier,
-        besideAs = Some(name)
+        besideAs = Some(name),
+        drafts = drafts
       )
     )
 

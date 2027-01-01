@@ -171,7 +171,7 @@ private[model] object Validate:
           src.allInputs
             .map(_.source)
             .collect {
-              case Value.Fetch(f: FetchTemplate.Card) =>
+              case Value.Fetch(f) if f.provider.ofSession =>
                 askErrors(nodeId, name, f, scope) :+
                   s"$nodeId: slot '$name' reads the draft in an input, which " +
                   "is a series — show its answer in a slot of its own, as json"
@@ -208,6 +208,7 @@ private[model] object Validate:
               .map(why =>
                 s"$at reads the variable '$by' at its declared value: $why"
               )
+        case _: FetchTemplate.Draft => Nil
 
     def undeclared(
         at: String,
@@ -316,7 +317,7 @@ private[model] object Validate:
                 "name the fetch as an input of a slot that reads state"
             )
         val drawn = (template, src.expr.steps) match
-          case (_: FetchTemplate.Card, (_: Step.Chart) :: _) =>
+          case (f, (_: Step.Chart) :: _) if f.provider.ofSession =>
             Some(
               s"$nodeId: slot '$name' draws the draft as a chart — show its " +
                 "answer as json"

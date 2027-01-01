@@ -1,10 +1,8 @@
 package fh.view.runtime.editor
 
-import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
-import cats.syntax.all.*
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
-import fh.view.build.Minifier
+import fh.view.build.{BuildError, Minifier}
 import fh.view.model.Access
 import fh.view.runtime.session.LiveSite
 import fh.view.telemetry.Logging
@@ -33,13 +31,13 @@ class DraftRoutesSuite extends CatsEffectSuite {
   private val Ingress = CIString("X-Ingress-Path")
 
   private final class Routes(
-      all: HttpApp[IO],
+      drafts: DraftRoutes,
       val auth: TestAuth,
       val shown: IO[LiveSite]
   ) {
     def run(req: Request[IO], as: Option[String]): IO[Response[IO]] = {
       val asked = req.putHeaders(Header.Raw(Ingress, "/in"))
-      all.run(
+      drafts.routes.orNotFound.run(
         as.fold(asked)(asked.addCookie(AuthSessions.CookieName, _))
       )
     }
@@ -50,22 +48,9 @@ class DraftRoutesSuite extends CatsEffectSuite {
     ): IO[Response[IO]] =
       run(Request[IO](Method.GET, Uri.unsafeFromString(path)), as)
 
-    /** An open `/edit`: its draft's name, and what it is told next. */
-    def opened: Resource[IO, (String, IO[Json])] =
-      for {
-        told <- Resource.eval(Queue.unbounded[IO, Json])
-        resp <- Resource.eval(get("/edit/draft"))
-        _ <- resp.body
-          .through(ServerSentEvent.decoder[IO])
-          .mapFilter(_.data)
-          .evalMap(d => IO.fromEither(io.circe.parser.parse(d)))
-          .foreach(told.offer)
-          .compile
-          .drain
-          .background
-        first <- Resource.eval(told.take)
-        id <- Resource.eval(IO.fromEither(first.hcursor.get[String]("id")))
-      } yield (id, told.take)
+    /** A page's draft: its name, and why its text does not build, now. */
+    def opened: Resource[IO, (String, IO[Option[BuildError]])] =
+      drafts.opened.map(d => (d.id, d.problem.head.compile.lastOrError))
   }
 
   private val routes: Resource[IO, Routes] =
@@ -97,12 +82,12 @@ class DraftRoutesSuite extends CatsEffectSuite {
           Logging.console.getLoggerFromName("draft")
         ),
         (_, site) => Resource.eval(shown.complete(site).as(pages))
-      ).routes.orNotFound,
+      ),
       auth,
       shown.get
     )
 
-  test("it is an admin's, and ends with the page that asked for it") {
+  test("it is an admin's, and ends with the page whose it is") {
     routes.use { r =>
       for {
         guest <- r.auth.sessionFor(TestAuth.guest)
@@ -113,10 +98,6 @@ class DraftRoutesSuite extends CatsEffectSuite {
             _ <- assertIO(r.get(page, None).map(_.status), Status.Unauthorized)
             _ <- assertIO(
               r.get(page, Some(guest)).map(_.status),
-              Status.Forbidden
-            )
-            _ <- assertIO(
-              r.get("/edit/draft", Some(guest)).map(_.status),
               Status.Forbidden
             )
           } yield page
@@ -150,7 +131,7 @@ class DraftRoutesSuite extends CatsEffectSuite {
 
   test("what is sent is built, why not is told, and a card has its line") {
     routes.use(r =>
-      r.opened.use { (id, told) =>
+      r.opened.use { (id, problem) =>
         val at = s"/edit/draft/$id"
         def send(text: String): IO[Json] =
           r.run(
@@ -161,22 +142,13 @@ class DraftRoutesSuite extends CatsEffectSuite {
             r.get(s"$at/settled").flatMap(_.as[Json])
         for {
           _ <- r.get(s"$at/d/home")
-          _ <- assertIO(told, Json.obj("problem" -> Json.Null))
+          _ <- assertIO(problem, None)
           _ <- assertIO(
             send(island("x", "c.nope(1)")),
             Json.obj("builds" -> false.asJson)
           )
-          why <- told.iterateUntil(
-            _.hcursor.downField("problem").focus.exists(!_.isNull)
-          )
-          _ = assertEquals(
-            why.hcursor
-              .downField("problem")
-              .downField("places")
-              .downArray
-              .get[Int]("line"),
-            Right(8)
-          )
+          why <- problem
+          _ = assertEquals(why.toList.flatMap(_.places.map(_.line)), List(8))
           _ <- assertIO(
             send("// above\n" + island("x")),
             Json.obj("builds" -> true.asJson)

@@ -7,7 +7,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, undo, undoDepth }
 import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
-import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
+import { type BuildError, buildMessages, lineOf, showPlaces } from "./build"
 import { catalogue } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part, tree } from "./dom"
@@ -210,11 +210,6 @@ function tellBuild() {
   showBuild()
 }
 
-const toldOfSite = () => listen<BuildError | null>(base.pathname + "edit/build", (error) => {
-  siteError = error
-  tellBuild()
-})
-
 async function save() {
   if (!current || !view) return
   const file = current
@@ -275,7 +270,7 @@ dumpBtn.addEventListener("click", async () => {
 
 // --- preview ---------------------------------------------------------------
 // The site as it would be with what is unsaved: the server's for this page of
-// the editor alone, under a name that goes with the stream it is told on.
+// the editor alone, under a name the card is told.
 const previewSel = part<HTMLSelectElement>("fh-preview-slug")
 const previewFrame = part<HTMLIFrameElement>("fh-preview-frame")
 let draft: string | null = null
@@ -291,18 +286,20 @@ function loadPreview() {
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
-const toldOfDraft = () => listen<{ id: string } | { problem: BuildError | null }>(base.pathname + "edit/draft", async (told) => {
-  if (!("id" in told)) {
-    draftError = told.problem
-    tellBuild()
-    return
-  }
-  draft = told.id
+/** What the server says of the draft (`p.draft.build`). */
+async function tellDraft(told: { draft: string; site: BuildError | null; text: BuildError | null } | { error: string }) {
+  if (!("draft" in told)) { setMsg("this page has no preview: the server could not open one"); return }
+  siteError = told.site
+  draftError = told.text
+  tellBuild()
+  if (told.draft === draft) return
+  // Another than before knows nothing of what is unsaved.
+  draft = told.draft
   drafted = "{}"
   await draftText()
   loadPreview()
   void cards.refresh()
-})
+}
 
 let drafted: string | null = "{}"
 let sent: Promise<void> = Promise.resolve()
@@ -484,20 +481,24 @@ async function begin() {
   const { home, lsp }: { home: string; lsp: boolean } = await res.json()
   if (lsp) help = languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] })
   else statusLsp.textContent = "no Pkl help on this server"
-  if (stops) help?.open()
+  if (shown) help?.open()
   await loadFiles(home)
 }
 
-// While it is on the page: what it holds open to the server.
-let stops: (() => void)[] | null = null
+let shown = false
 let begun = false
+
+/** `json` is what the card in `root` has been told; of two cards, the one that shows the editor is heard. */
+export function tell(root: ShadowRoot, json: string | null) {
+  if (json && root.contains(tree)) void tellDraft(JSON.parse(json))
+}
 
 /** Shows the editor in `root`: from another, where a page shows two. */
 export function on(root: ShadowRoot) {
   root.replaceChildren(tree)
   view?.setRoot(root)
-  if (stops) return
-  stops = [toldOfSite(), toldOfDraft()]
+  if (shown) return
+  shown = true
   if (!begun) void begin()
   else {
     help?.open()
@@ -509,8 +510,6 @@ export function on(root: ShadowRoot) {
 /** `root` has left the page. What is written stays, for when the editor is shown again. */
 export function off(root: ShadowRoot) {
   if (!root.contains(tree)) return
-  stops?.forEach((stop) => stop())
-  stops = null
-  draft = null
+  shown = false
   help?.close()
 }
