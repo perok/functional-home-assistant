@@ -56,7 +56,7 @@ private[runtime] final class Draft private (
     looked: Ref[IO, Option[CardCatalogue.Kept]],
     looks: SignallingRef[IO, Looks],
     beside: Supervisor[IO],
-    // What the preview had with the texts built last, without the one it has now.
+    // What the preview had with the texts built before the last.
     before: Ref[IO, SortedMap[Long, LiveSite.PlaceOf]],
     log: SelfAwareStructuredLogger[IO]
 ) {
@@ -165,14 +165,15 @@ private[runtime] final class Draft private (
       card: NodeId,
       built: Long
   ): IO[Option[(NodeId, CardPlaces.Place)]] =
-    before.get.map(_.get(built).flatMap(_(slug, card))).flatMap {
-      // Of a page opened since, or there is no later text.
-      case None =>
-        ended.get.flatMap(last =>
-          if (last.writing == built) shown.placeOf(slug, card) else IO.none
-        )
-      case found => IO.pure(found)
-    }
+    // In this order: a later text has the earlier's places kept before it is
+    // shown, so with none kept what was read is of `built`.
+    (ended.get, shown.placeOf(slug, card), before.get).mapN(
+      (last, now, earlier) =>
+        earlier.get(built) match {
+          case Some(places) => places(slug, card)
+          case None         => now.filter(_ => last.writing == built)
+        }
+    )
 
   /** The page at `path`, from here on, and those of `others`, which are open
     * already; at once, as far as it is built.
@@ -210,12 +211,14 @@ private[runtime] final class Draft private (
           // before that is the one built last.
           places <- shown.placesNow
           was <- ended.get
-          _ <- before.update(b =>
-            (b + (was.writing -> places)).takeRight(KeptPlaces)
+          // Another page of the same text leaves the cards where they are.
+          _ <- IO.unlessA(was.writing == ask.writing)(
+            before.update(b =>
+              (b + (was.writing -> places)).takeRight(KeptPlaces)
+            )
           )
           why <- told(step(ask))
           _ <- ended.set(Ended(ask.writing, why))
-          _ <- before.update(_ - ask.writing)
         } yield ()
       )
       .switchMap(_ =>
