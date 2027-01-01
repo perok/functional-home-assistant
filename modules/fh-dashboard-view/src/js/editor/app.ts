@@ -10,7 +10,7 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
 import { catalogue } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
-import { part } from "./dom"
+import { part, tree } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
@@ -26,14 +26,16 @@ type DumpRefresh =
   | { status: "swapped"; backup?: string | null }
   | { status: "rejected"; errors: { slug: string; error: string }[] }
 
-const cfg: { defaultPath: string; basePath: string; lsp: boolean } = JSON.parse(part("fh-editor-config").textContent!)
+
+// The page has a <base href>, the ingress's where it is behind one.
+const base = new URL(".", document.baseURI)
 
 const statusFile = part("fh-status-file")
 const statusMsg = part("fh-status-msg")
 const setMsg = (m: string) => { statusMsg.textContent = m }
 
 // --- the panes, where the page has room for one -------------------------------
-const paneButtons = document.querySelectorAll<HTMLElement>("#fh-bar [data-pane]")
+const paneButtons = tree.querySelectorAll<HTMLElement>("#fh-bar [data-pane]")
 function show(pane: Pane) {
   if (pane !== "text") draftText()
   part("fh-editor").dataset.shows = pane
@@ -62,17 +64,15 @@ const baseExt = [
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
 
-// The WebSocket ctor ignores <base href>, so build the URL from location + the
-// configured base.
-const wsUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + cfg.basePath + "lsp/pkl"
+// The WebSocket ctor ignores <base href>.
+const wsUrl = new URL("lsp/pkl", base).href.replace(/^http/, "ws")
 const statusLsp = part("fh-status-lsp")
 const LSP_SAYS: Record<LspState, string> = {
   starting: "Pkl help is starting…",
   ready: "Pkl help is on",
   lost: "Pkl help is lost, trying again…",
 }
-const lspClient = cfg.lsp ? languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] }) : null
-if (!lspClient) statusLsp.textContent = "no Pkl help on this server"
+let help: ReturnType<typeof languageServer> | null = null
 
 // Guarded: a broken editor must never blank the file tree / preview.
 const coloursComp = new Compartment()
@@ -91,7 +91,7 @@ pklHighlighting().then((loaded) => {
 let current: Opened | null = null
 const unsaved = new Map<string, Opened>()
 const saveButton = part<HTMLButtonElement>("fh-save")
-const listed = () => document.querySelectorAll<HTMLElement>("#fh-file-list li")
+const listed = () => tree.querySelectorAll<HTMLElement>("#fh-file-list li")
 
 function mark(file: Opened) {
   undoButton.disabled = !view || undoDepth(view.state) === 0
@@ -108,7 +108,7 @@ addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() }
 
 /** The file as it is on the server's disk, or null where it cannot be had. */
 async function onDisk(name: string) {
-  const res = await fetch(cfg.basePath + "edit/file/" + name)
+  const res = await fetch(base.pathname + "edit/file/" + name)
   return res.ok ? stateOf(await res.text(), []).doc : null
 }
 
@@ -133,7 +133,7 @@ async function refresh() {
   file.saved = view.state.doc
   mark(file)
 }
-addEventListener("focus", refresh)
+addEventListener("focus", () => { if (tree.isConnected) void refresh() })
 
 let opening: Source | null = null
 
@@ -142,11 +142,11 @@ async function openFile(f: Source) {
   opening = f
   let file = unsaved.get(f.name)
   if (!file) {
-    const res = await fetch(cfg.basePath + "edit/file/" + f.name)
+    const res = await fetch(base.pathname + "edit/file/" + f.name)
     const text = res.ok ? await res.text() : null
     if (opening !== f) return
     if (text === null) { setMsg("could not load " + f.name); return }
-    const left = stateOf(text, lspClient ? lspClient.plugin("file://" + encodeURI(f.path), "pkl") : [])
+    const left = stateOf(text, help ? help.client.plugin("file://" + encodeURI(f.path), "pkl") : [])
     file = { name: f.name, saved: left.doc, left }
   }
   if (current) current.left = view.state
@@ -210,7 +210,7 @@ function tellBuild() {
   showBuild()
 }
 
-listen<BuildError | null>(cfg.basePath + "edit/build", (error) => {
+const toldOfSite = () => listen<BuildError | null>(base.pathname + "edit/build", (error) => {
   siteError = error
   tellBuild()
 })
@@ -220,7 +220,7 @@ async function save() {
   const file = current
   const doc = view.state.doc
   setMsg("saving…")
-  const res = await fetch(cfg.basePath + "edit/file/" + file.name, { method: "PUT", body: doc.toString() })
+  const res = await fetch(base.pathname + "edit/file/" + file.name, { method: "PUT", body: doc.toString() })
   if (!res.ok) { setMsg("save failed"); return }
   file.saved = doc
   mark(file)
@@ -243,7 +243,7 @@ async function save() {
 
 saveButton.addEventListener("click", save)
 window.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save() }
+  if (tree.isConnected && (e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save() }
 })
 
 // --- dump refresh ------------------------------------------------------------
@@ -255,7 +255,7 @@ dumpBtn.addEventListener("click", async () => {
   dumpBtn.disabled = true
   setMsg("refreshing dump…")
   try {
-    const res = await fetch(cfg.basePath + "system/dump/refresh", { method: "POST" })
+    const res = await fetch(base.pathname + "system/dump/refresh", { method: "POST" })
     if (!res.ok) { setMsg("dump refresh -> " + res.status); return }
     const r: DumpRefresh = await res.json()
     if (r.status === "unchanged") setMsg("dump refresh: home unchanged")
@@ -279,14 +279,14 @@ dumpBtn.addEventListener("click", async () => {
 const previewSel = part<HTMLSelectElement>("fh-preview-slug")
 const previewFrame = part<HTMLIFrameElement>("fh-preview-frame")
 let draft: string | null = null
-const draftUrl = () => cfg.basePath + "edit/draft/" + draft + "/"
+const draftUrl = () => base.pathname + "edit/draft/" + draft + "/"
 
 function loadPreview() {
   if (draft && previewSel.value) previewFrame.src = draftUrl() + "d/" + previewSel.value
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
-listen<{ id: string } | { problem: BuildError | null }>(cfg.basePath + "edit/draft", async (told) => {
+const toldOfDraft = () => listen<{ id: string } | { problem: BuildError | null }>(base.pathname + "edit/draft", async (told) => {
   if (!("id" in told)) {
     draftError = told.problem
     tellBuild()
@@ -348,27 +348,27 @@ const card = cardPanel({
   },
   async can(text, item): Promise<Can | null> {
     const body = JSON.stringify({ text, item })
-    const res = await fetch(cfg.basePath + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(base.pathname + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : null
   },
   async move(text, item, to, where): Promise<Put> {
     const body = JSON.stringify({ text, item, to, where })
-    const res = await fetch(cfg.basePath + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(base.pathname + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
   async add(text, to, where, card): Promise<Put> {
     const body = JSON.stringify({ text, to, where, card })
-    const res = await fetch(cfg.basePath + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(base.pathname + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
   async set(text, item, which, arg): Promise<Put> {
     const body = JSON.stringify({ text, item, ...which, arg })
-    const res = await fetch(cfg.basePath + "edit/card/set", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(base.pathname + "edit/card/set", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
   async option(text, item, name, takes): Promise<Put> {
     const body = JSON.stringify({ text, item, name, takes })
-    const res = await fetch(cfg.basePath + "edit/card/option", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(base.pathname + "edit/card/option", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
   catalogue: cards,
@@ -422,9 +422,9 @@ async function goToCard(slug: string, nodeId: string) {
 
 // --- file list -------------------------------------------------------------
 let files: Source[] = []
-async function loadFiles() {
+async function loadFiles(home: string) {
   try {
-    const r = await fetch(cfg.basePath + "edit/files")
+    const r = await fetch(base.pathname + "edit/files")
     if (!r.ok) { setMsg("GET edit/files -> " + r.status); return }
     files = await r.json()
   } catch (e) { setMsg("could not load file list: " + (e as Error).message); return }
@@ -433,7 +433,7 @@ async function loadFiles() {
   // preview list comes from the runtime rather than from the file list.
   let paths: string[] = []
   try {
-    const r = await fetch(cfg.basePath + "edit/dashboards")
+    const r = await fetch(base.pathname + "edit/dashboards")
     if (r.ok) paths = await r.json()
   } catch (e) { setMsg("could not load dashboard list: " + (e as Error).message) }
 
@@ -458,7 +458,7 @@ async function loadFiles() {
     opt.textContent = path
     previewSel.appendChild(opt)
   }
-  previewSel.value = cfg.defaultPath
+  previewSel.value = home
   loadPreview()
 
   const params = new URLSearchParams(location.search)
@@ -472,4 +472,40 @@ async function loadFiles() {
   const line = parseInt(params.get("line") || "", 10)
   if (view && line > 0 && view.state.doc.lines >= line) goTo(view.state.doc.line(line))
 }
-loadFiles()
+/** Once: what is open stays so while the page shows another. */
+async function begin() {
+  const res = await fetch(base.pathname + "edit/about")
+  if (!res.ok) { setMsg("GET edit/about -> " + res.status); return }
+  const { home, lsp }: { home: string; lsp: boolean } = await res.json()
+  if (lsp) help = languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] })
+  else statusLsp.textContent = "no Pkl help on this server"
+  if (stops) help?.open()
+  await loadFiles(home)
+}
+
+// While it is on the page: what it holds open to the server.
+let stops: (() => void)[] | null = null
+let begun = false
+
+/** Shows the editor in `root`: from another, where a page shows two. */
+export function on(root: ShadowRoot) {
+  root.replaceChildren(tree)
+  view?.setRoot(root)
+  if (stops) return
+  stops = [toldOfSite(), toldOfDraft()]
+  if (!begun) void begin()
+  else {
+    help?.open()
+    void refresh()
+  }
+  begun = true
+}
+
+/** `root` has left the page. What is written stays, for when the editor is shown again. */
+export function off(root: ShadowRoot) {
+  if (!root.contains(tree)) return
+  stops?.forEach((stop) => stop())
+  stops = null
+  draft = null
+  help?.close()
+}

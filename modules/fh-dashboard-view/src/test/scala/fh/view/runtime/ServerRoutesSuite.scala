@@ -235,11 +235,11 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("the frontend bundles are served immutable, and only by built name") {
     // A rebuild is a new hashed URL, which makes `immutable` honest.
-    val app = FrontendAssets.url("app")
+    val app = FrontendAssets.url("editor")
     for {
       hit <- response("/" + app)
       cached = hit.headers.get(CIString("Cache-Control")).map(_.head.value)
-      miss <- response("/web/app.js")
+      miss <- response("/web/editor.js")
     } yield {
       assertEquals(hit.status, Status.Ok)
       assertEquals(cached, Some("public, max-age=31536000, immutable"))

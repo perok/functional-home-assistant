@@ -24,7 +24,7 @@ const CEL_STRINGS = `
 /** A class for each character from `from` on. */
 type Paint = (string | undefined)[]
 
-/** `keyword.operator` is `hl-keyword`: the colours are app.css's. */
+/** `keyword.operator` is `hl-keyword`: the colours are editor.css's. */
 const className = (capture: string) =>
   // What CEL's grammar calls a member, Pkl's calls a property.
   capture === "variable.member" ? "hl-property" : "hl-" + capture.split(".")[0]

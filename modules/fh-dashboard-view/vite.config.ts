@@ -68,20 +68,21 @@ function treeSitterForBrowsers(): Plugin {
 // One build, six entries. The output tree mirrors the CLASSPATH, because
 // sbt's NpmPlugin copies it straight into managed resources: `fh/shell.js` is
 // read and inlined by `Server`, `editor/*.js` are served by `EditorRoutes` next
-// to the hand-written index.html/app.css/overlay.css that stay in
+// to the hand-written index.html and overlay.css that stay in
 // src/main/resources.
 //
 //   shell    inlined into every dashboard page by `PageShell.page`. Must work as a
 //            CLASSIC script: it defines helpers that a mid-body <script> and
 //            Datastar's first effect both call, so a deferred module is too
 //            late.
-//   app      <script type="module"> from the editor's index.html. CodeMirror +
-//            lsp-client are bundled in, which is the point: one file, one
-//            @codemirror/state instance, no CDN, no import map.
+//   editor   imported by `<fh-editor>` where a page shows one: its markup and
+//            CSS, CodeMirror and lsp-client are bundled in, which is the point:
+//            one file, one @codemirror/state instance, no CDN, no import map.
 //   overlay  a classic <script src> injected into a dashboard under ?edit=1.
 //   datastar <script type="module"> on every dashboard page: the vendored
 //            Datastar bundle plus our own attributes, so the page has one
-//            Datastar instance and nothing hands it around. Also `<fh-chart>`.
+//            Datastar instance and nothing hands it around. Also `<fh-chart>` and
+//            `<fh-editor>`.
 //   apex     the chart library, which a page showing a chart loads as a module
 //            script and any other chart imports (`ClientModule`).
 //   sw       the service worker, served at the fixed root URL `sw.js` — see the
@@ -136,7 +137,7 @@ export default defineConfig({
         shell: resolve(import.meta.dirname, "src/js/shell.ts"),
         datastar: resolve(import.meta.dirname, "src/js/datastar.ts"),
         apex: resolve(import.meta.dirname, "src/js/chart/apex.ts"),
-        app: resolve(import.meta.dirname, "src/js/editor/app.ts"),
+        editor: resolve(import.meta.dirname, "src/js/editor/app.ts"),
         overlay: resolve(import.meta.dirname, "src/js/editor/overlay.ts"),
         sw: resolve(import.meta.dirname, "src/js/sw.ts"),
       },

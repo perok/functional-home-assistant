@@ -5,10 +5,14 @@ import { defineConfig } from "vite"
 // served shell and Datastar on a linkedom document, as one script a bare
 // V8 context runs (`JsHost`). Unminified, so a stack trace names the source.
 export default defineConfig({
-  // No layout here for a chart to draw in, so `<fh-chart>` stays an element
-  // nobody defined, an empty box: its module is swapped for one
-  // this page has loaded already.
-  resolve: { alias: { "./chart": resolve(import.meta.dirname, "src/test/js/oracle/pre.js") } },
+  // No layout here for a chart to draw in, nor for the editor, so `<fh-chart>`
+  // and `<fh-editor>` stay elements nobody defined, empty boxes: their modules
+  // are swapped for one this page has loaded already.
+  resolve: {
+    alias: Object.fromEntries(
+      ["./chart", "./editor/element"].map((m) => [m, resolve(import.meta.dirname, "src/test/js/oracle/pre.js")]),
+    ),
+  },
   build: {
     target: "es2022",
     outDir: "target/frontend-test",

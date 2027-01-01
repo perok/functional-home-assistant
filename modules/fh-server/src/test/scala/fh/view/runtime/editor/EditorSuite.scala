@@ -30,7 +30,7 @@ class EditorSuite extends munit.FunSuite {
   private def bundle(entry: String): String = FrontendAssets.content(entry)
 
   test("the editor bundle is present and self-contained") {
-    val app = bundle("app")
+    val app = bundle("editor")
 
     // CodeMirror is inside it: the source is ~10KB and the bundle ~650KB.
     assert(app.length > 100000, clue = app.length)
@@ -44,7 +44,8 @@ class EditorSuite extends munit.FunSuite {
     assertEquals(
       unbundled,
       Nil,
-      clue = s"app.js imports unbundled modules: ${unbundled.mkString(", ")}"
+      clue =
+        s"the editor imports unbundled modules: ${unbundled.mkString(", ")}"
     )
   }
 
@@ -62,13 +63,13 @@ class EditorSuite extends munit.FunSuite {
       val (status, html) = get(ws, "/edit")
       assertEquals(status, Status.Ok)
       // Relative, so it resolves against <base href> behind ingress.
-      val app = FrontendAssets.url("app")
+      val app = FrontendAssets.url("datastar")
       assert(html.contains(s"""src="$app""""), clue = html)
-      assert(!html.contains("__APP_JS__"), clue = html)
+      assert(!html.contains("__DATASTAR_JS__"), clue = html)
       assert(app.startsWith("web/") && app.endsWith(".js"), clue = app)
       // A hash is what makes the route's immutable caching honest.
-      assertNotEquals(app, "web/app.js", clue = app)
-      assertEquals(get(ws, "/edit/app.js")._1, Status.NotFound)
+      assertNotEquals(app, "web/datastar.js", clue = app)
+      assertEquals(get(ws, "/edit/datastar.js")._1, Status.NotFound)
     }
   }
 
@@ -239,10 +240,12 @@ class EditorSuite extends munit.FunSuite {
   }
 
   test("only files the manifest names are served") {
-    assert(FrontendAssets.serves(FrontendAssets.url("app").stripPrefix("web/")))
+    assert(
+      FrontendAssets.serves(FrontendAssets.url("editor").stripPrefix("web/"))
+    )
     // An allowlist of built filenames, so a made-up name or traversal is no
     // route.
-    assert(!FrontendAssets.serves("app.js"))
+    assert(!FrontendAssets.serves("editor.js"))
     assert(!FrontendAssets.serves("../application.conf"))
   }
 
