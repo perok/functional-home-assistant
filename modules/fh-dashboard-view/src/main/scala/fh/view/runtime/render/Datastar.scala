@@ -568,9 +568,11 @@ object Datastar {
     */
   def painting(read: String, kind: SignalBind, classes: ThemeClasses): String =
     kind match
-      case SignalBind.Text            => s"""data-text="$read""""
-      case SignalBind.Style(property) => s"""data-style:$property="$read""""
-      case SignalBind.Attr(name)      => s"""data-attr:$name="$read""""
+      case SignalBind.Text => s"""data-text="$read""""
+      // On an empty value the bundle puts back what the first HTML had.
+      case SignalBind.Style(property) =>
+        s"""data-style:$property="$read||'revert-layer'""""
+      case SignalBind.Attr(name) => s"""data-attr:$name="$read""""
       // The bundle kebab-cases a `data-class` key, so write the CSS name.
       case SignalBind.Class(name) =>
         classes

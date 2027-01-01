@@ -96,6 +96,9 @@ plain form (no bindings, no seeds) reachable behind one predicate (issue #133). 
 against the slot's type, and every kind reads the signal **bare**: the value carries its own unit
 (`39.37%`), so its shape is decided once, in the reading.
 
+An empty style takes the property away (`||'revert-layer'`, which leaves it to the stylesheet): on an
+empty value Datastar puts back the inline style it first saw, here what the first HTML was drawn with.
+
 ### Which runtime evaluates a state-dependent value
 
 A function whose result the **DOM** consumes is a server-side transform. One whose result only an

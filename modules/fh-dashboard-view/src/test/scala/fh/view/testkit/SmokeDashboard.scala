@@ -17,10 +17,12 @@ object SmokeDashboard {
     * the MDI icon font, leaving only sub-pixel antialiasing. The live theme
     * keeps its system stack.
     */
+  val InterFont = "https://cdn.jsdelivr.net/npm/@fontsource/inter@5/latin.css"
+
   private val fontPinnedTheme =
-    """theme = (import("@fh-dashboard/theme-beer.pkl").theme) {
+    s"""theme = (import("@fh-dashboard/theme-beer.pkl").theme) {
       |  stylesheets {
-      |    "https://cdn.jsdelivr.net/npm/@fontsource/inter@5/latin.css"
+      |    "$InterFont"
       |  }
       |}""".stripMargin
 

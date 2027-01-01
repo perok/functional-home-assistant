@@ -134,7 +134,9 @@ class ControlSmokeSuite extends SmokeSuite {
   test(
     "a slider's badge spins while its commit is slow, never for a fast one"
   ) {
-    def spun(callDelay: FiniteDuration): IO[Boolean] =
+    // The page's time moves only as told: a machine under load answers even a
+    // fast commit later than the 300 ms a spinner waits.
+    def spun(callDelay: FiniteDuration, answered: Boolean): IO[Boolean] =
       Ref[IO].of(false).flatMap { seen =>
         withPage(scene, fakeConfig = FakeConfig(callDelay = callDelay)) {
           (page, ts) =>
@@ -150,20 +152,28 @@ class ControlSmokeSuite extends SmokeSuite {
                     |}""".stripMargin
                 )
               )
-              _ <- IO.blocking(
-                page.locator("input[type=range]").first().press("ArrowRight")
-              )
-              _ <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
-              // Well past the 300 ms a spinner waits.
-              _ <- IO.sleep(1.second)
+              _ <- IO.blocking {
+                val slider = page.locator("input[type=range]").first()
+                page.clock().install()
+                page.clock().pauseAt(System.currentTimeMillis() + 1000)
+                val press = () => slider.press("ArrowRight")
+                if (answered) {
+                  val _ = page.waitForResponse("**/sse/call/**", () => press())
+                  assertThat(slider).isEnabled()
+                } else {
+                  press()
+                  assertThat(slider).isDisabled()
+                }
+                page.clock().runFor(1000)
+              }
               s <- IO.blocking(page.evaluate("() => window.spun").asJsBoolean)
               _ <- seen.set(s)
             } yield ()
         } *> seen.get
       }
     for {
-      slow <- spun(800.millis)
-      fast <- spun(Duration.Zero)
+      slow <- spun(5.seconds, answered = false)
+      fast <- spun(Duration.Zero, answered = true)
     } yield {
       assert(slow, "a slow commit never spun")
       assert(!fast, "a fast commit spun")

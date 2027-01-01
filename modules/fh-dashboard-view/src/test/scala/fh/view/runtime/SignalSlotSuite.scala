@@ -445,7 +445,7 @@ class SignalSlotSuite extends ServerHarness {
       clue = html
     )
     assert(
-      html.contains(s"""data-style:--_end="$$${sig("light.a", fillPct)}""""),
+      html.contains(s"""data-style:--_end="$$${sig("light.a", fillPct)}||"""),
       clue = html
     )
     // Scoped to its node: an input writes it back, and must not drive another
@@ -1423,7 +1423,7 @@ class SignalSlotSuite extends ServerHarness {
     )
     assert(
       html.contains(
-        s"data-style:background=\"$$${sig("sensor.a", tintRead)}\""
+        s"data-style:background=\"$$${sig("sensor.a", tintRead)}||"
       ),
       clue = html
     )
