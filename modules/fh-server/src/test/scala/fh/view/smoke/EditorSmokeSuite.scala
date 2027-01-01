@@ -690,13 +690,14 @@ class EditorSmokeSuite extends SmokeSuite {
         page.route(command(page, name), r => route = Some(r))
         f
         page.waitForCondition(() => route.isDefined)
-        page.unroute(command(page, name))
         // The form is told once the card is looked up in the new text.
         val _ =
           page.waitForResponse(
             command(page, "look"),
             () => route.foreach(_.resume())
           )
+        // Not before: it lets go of what is held.
+        page.unroute(command(page, name))
         page.waitForTimeout(200)
       }
       card(
