@@ -579,6 +579,55 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("an icon is found by what it is called, or typed out") {
+    editing() { page =>
+      val text = page.locator(".cm-content")
+      val field = page.locator("#fh-set [role=combobox]")
+      val offers = page.locator("#fh-set [role=option]")
+      card(
+        page,
+        "c.column(new {\n  c.title(\"icons\")\n  c.button(\"Press\", c.view.navigate(\"home\")).icon(\"hue:bulb\")\n})"
+      )
+      page.locator("#fh-pick").click()
+      val preview = page.frameLocator("#fh-preview-frame")
+      assertThat(preview.getByText("icons").first).isVisible()
+      preview
+        .getByText("Press")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      // One of another set is an icon too.
+      assertThat(field).hasValue("hue:bulb")
+
+      // By an alias: `food-steak` is also `beef`.
+      field.fill("beef")
+      offers
+        .filter(
+          new Locator.FilterOptions()
+            .setHasText(java.util.regex.Pattern.compile("food-steak$"))
+        )
+        .click()
+      assertThat(field).hasValue("mdi:food-steak")
+      assertThat(offers.first).isHidden()
+      assertThat(text).containsText(".icon(\"mdi:food-steak\")")
+
+      // The name itself before those with more to it, and by the keys.
+      field.fill("mdi:fa")
+      assertThat(offers.first).isVisible()
+      field.fill("fan")
+      assertThat(offers.first).containsText("fan")
+      page.keyboard().press("ArrowDown")
+      page.keyboard().press("Enter")
+      assertThat(field).hasValue("mdi:fan")
+      assertThat(text).containsText(".icon(\"mdi:fan\")")
+
+      // What is typed is given, offered or not.
+      field.fill("hue:lamp")
+      page.keyboard().press("Tab")
+      assertThat(text).containsText(".icon(\"hue:lamp\")")
+    }
+  }
+
   test("one of many entities is found by a part of its name") {
     val lamps = (1 to 60).toList.map(n =>
       FixtureEntity(

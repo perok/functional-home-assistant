@@ -183,6 +183,10 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **What a card is called is an annotation on its function**, `@c.InEditor { title = … }`, which an author's
   own takes as well. Pkl refuses a misspelled one, where a convention inside a doc comment would be
   passed over in silence. An argument can have none, so a field is called what the argument is.
+- **An icon is a text with proposals**, found by name or alias: one of another set is an icon too, so
+  typing is a choice here, where it is none for an entity. Names and glyphs are `@mdi/svg`'s and
+  `@mdi/font`'s, files of ours that are fetched once an icon's field is used. Home Assistant serves
+  a list as well, undocumented, and of its own version and not our font's.
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a

@@ -1,5 +1,6 @@
 import { combo, type Option } from "./combo"
 import { el } from "./dom"
+import { allIcons } from "./icons"
 
 /** What an argument is asked for as (`catalogue.pkl`). */
 type Input = {
@@ -63,8 +64,8 @@ function oneOf(all: Option[]) {
 }
 
 function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
-  const picked = (kind: "entity" | "area" | "floor" | "text" | "toggle" | "open", options: Option[]): Field => {
-    const { element, value, set } = oneOf(options)
+  const picked = (kind: "entity" | "area" | "floor" | "text" | "toggle" | "open", options: Option[], from = oneOf(options)): Field => {
+    const { element, value, set } = from
     return {
       element,
       arg: () => { const v = value(); return v === null ? null : { kind, value: v } },
@@ -94,9 +95,11 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
       const element = el("input", { type: "checkbox", role: "switch", checked: true })
       return { element, arg: () => ({ kind: "switch", value: element.checked }), set: (to) => to.kind === "switch" && ((element.checked = to.value), true) }
     }
-    case "text":
-    case "icon": {
-      const element = el("input", { type: "text", placeholder: input.kind === "icon" ? "mdi:fan" : "" })
+    // Any text, since one of another set (`hue:`) is an icon too.
+    case "icon":
+      return picked("text", [], combo([], allIcons))
+    case "text": {
+      const element = el("input", { type: "text" })
       return { element, arg: () => (element.value === "" ? null : { kind: "text", value: element.value }), set: (to) => to.kind === "text" && ((element.value = to.value), true) }
     }
     case "tap": {
