@@ -24,7 +24,7 @@ class EditorSuite extends munit.FunSuite {
   private def bundle(entry: String): String = FrontendAssets.content(entry)
 
   test("the editor bundle is present and self-contained") {
-    val app = bundle("editor")
+    val app = bundle("app")
 
     // CodeMirror is inside it: the source is ~10KB and the bundle ~650KB.
     assert(app.length > 100000, clue = app.length)
@@ -64,7 +64,7 @@ class EditorSuite extends munit.FunSuite {
 
   test("only files the manifest names are served") {
     assert(
-      FrontendAssets.serves(FrontendAssets.url("editor").stripPrefix("web/"))
+      FrontendAssets.serves(FrontendAssets.url("app").stripPrefix("web/"))
     )
     // An allowlist of built filenames, so a made-up name or traversal is no
     // route.
