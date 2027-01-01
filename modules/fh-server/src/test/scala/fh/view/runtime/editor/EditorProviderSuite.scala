@@ -107,7 +107,7 @@ class EditorProviderSuite extends CatsEffectSuite {
               .toOption
           )
         )
-      val id = Some(a.draft.id)
+      val id = Some(EditorServes.previewOf(a.draft))
       for {
         _ <- assertIO(why, (id, None, None))
         _ <- a.draft.write(Map("home.pkl" -> island("x", "c.nope(1)")))

@@ -151,6 +151,23 @@ declared call, so `.then(…)`, the busy state and a refusal are a tap's (ADR 00
 Rejected: **a command as a fetch whose parameter is what to do**. The server asks a fetch again on its own,
 so a change of a text would be given for the text it had changed, and be done twice.
 
+### And it can serve what is no value
+
+A preview is pages and a language server is a socket, which neither a fetch nor a command can carry. An
+instance **mounts** such a thing (`Mounts`): http4s routes, at an address of its own under the editor's
+page, `/d/admin/edit/<name>/<id>/`.
+
+- **It ends with the instance**, being mounted as part of its `Resource`, and is **an admin's alone**, which
+  one place holds for all of them.
+- **What is served has that address as its base**, the way ingress mounts the whole server, so a site can be
+  served there as it is.
+- **The card is told the address in an answer**, and spells none itself.
+- The id is random: two pages with an editor have an instance each. Whoever is an admin and has the address
+  can open it, while the instance lives.
+
+Rejected: **the language server's messages as a command and a fetch**. A fetch is the newest answer, so of
+two messages between two pulls one would be lost, and a second press ends the first's request.
+
 Rejected: **the session holding the draft** for a provider to find there, since each thing a provider
 remembers would become a member of the session; **closing with the session**, which going to another
 page in the same tab does not end; **one shared provider keyed by session**, whose answers go as soon as

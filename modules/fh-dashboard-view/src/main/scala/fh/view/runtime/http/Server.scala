@@ -226,6 +226,19 @@ class Server(
   private[runtime] def has(conn: String): IO[Boolean] =
     sessions.get(conn).map(_.isDefined)
 
+  /** The pages open now: one whose stream has ended is not. */
+  private[runtime] def openPages: IO[Set[PagePath]] =
+    sessions.all.flatMap(
+      _.values.toList
+        .traverseFilter(s =>
+          (s.tenure.get, s.state).mapN {
+            case (Tenure.Fresh | Tenure.Held(_), state) => Some(state.path)
+            case _                                      => None
+          }
+        )
+        .map(_.toSet)
+    )
+
   /** A server of another site, for admins alone: pages and sessions of its own,
     * over the same home.
     */

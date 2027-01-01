@@ -15,9 +15,9 @@ const RETRY_MAX = 30_000
 /**
  * The language server behind `url`, from `open` to `close`: a socket that closes
  * otherwise (a restart, a laptop asleep) is opened again, onto a new server,
- * which is told what is open.
+ * which is told what is open. That one can have another address.
  */
-export function languageServer(url: string, on: (state: LspState) => void) {
+export function languageServer(url: () => string, on: (state: LspState) => void) {
   const client = new LSPClient({
     extensions: languageServerExtensions(),
     timeout: TIMEOUT,
@@ -31,7 +31,7 @@ export function languageServer(url: string, on: (state: LspState) => void) {
   let again: ReturnType<typeof setTimeout> | undefined
   let now: WebSocket | null = null
   function open() {
-    const socket = (now = new WebSocket(url))
+    const socket = (now = new WebSocket(url()))
     const handlers = new Set<(message: string) => void>()
     socket.onmessage = (e) => handlers.forEach((h) => h(e.data))
     socket.onopen = () => {

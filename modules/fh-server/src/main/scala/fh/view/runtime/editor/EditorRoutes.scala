@@ -6,18 +6,14 @@ import io.circe.syntax.*
 import org.http4s.*
 import org.http4s.circe.*
 import org.http4s.dsl.io.*
-import org.http4s.server.websocket.WebSocketBuilder2
 
-/** The editor: a CodeMirror page over the workspace's Pkl sources, with a
-  * language server over `/lsp/pkl` ([[LspBridge]]). Its assets are classpath
-  * resources; only the `.pkl` files are edited on disk. A write lands on disk
-  * and the source watcher's reload repaints every preview. `dump.pkl` is
-  * generated and never editable.
+/** What of the editor is not its provider's ([[EditorProvider]],
+  * [[EditorServes]]): `fh push --write`, whose write the source watcher's
+  * reload takes up, and the stylesheet of a page's overlay.
   */
 final class EditorRoutes(
     dashboardsDir: os.Path,
-    gate: AuthGate,
-    languageServer: Option[LanguageServer]
+    gate: AuthGate
 ) {
 
   private val files = EditorFiles(dashboardsDir)
@@ -25,12 +21,10 @@ final class EditorRoutes(
   /** Admin over the whole group, so a route added later inherits it (ADR 0023).
     * The write path is clamped separately ([[EditorFiles]]).
     */
-  def routes(wsb: WebSocketBuilder2[IO]): HttpRoutes[IO] =
+  val routes: HttpRoutes[IO] =
     AuthGate.require(gate, Requirement.Admin) {
       case req @ GET -> Root / "edit" / EditorRoutes.OverlayCss =>
-        StaticFile
-          .fromResource(s"/editor/${EditorRoutes.OverlayCss}", Some(req))
-          .getOrElseF(NotFound())
+        EditorRoutes.overlayCss(req)
 
       // Whatever is there: `fh push --write` sends what is on another disk.
       case req @ PUT -> "edit" /: "file" /: rest =>
@@ -41,13 +35,6 @@ final class EditorRoutes(
               Forbidden("""{"error":"not an editable dashboard source"}""")
             )(saved => Ok(saved.asJson))
           )
-
-      case GET -> Root / "lsp" / "pkl" =>
-        (languageServer match {
-          case Some(server) => LspBridge.wsResponse(wsb, server, dashboardsDir)
-          case None         =>
-            ServiceUnavailable("""{"error":"no language server"}""")
-        })
     }
 }
 
@@ -57,4 +44,9 @@ object EditorRoutes {
   val Manifest: String = "PklProject"
 
   val OverlayCss: String = "overlay.css"
+
+  def overlayCss(req: Request[IO]): IO[Response[IO]] =
+    StaticFile
+      .fromResource(s"/editor/$OverlayCss", Some(req))
+      .getOrElseF(NotFound())
 }

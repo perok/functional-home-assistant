@@ -12,8 +12,8 @@ import fh.view.runtime.http.{AssetCache, Server}
 import fh.view.runtime.editor.{
   Draft,
   EditorProvider,
-  DraftRoutes,
   EditorRoutes,
+  EditorServes,
   LanguageServer
 }
 import fh.view.runtime.render.Renderer
@@ -480,10 +480,20 @@ object ServerApp extends IOApp {
         edges.minifier,
         loggerFactory.getLoggerFromClass(classOf[Draft])
       )
-      // They serve a draft's pages with the server, which opens drafts by them.
-      draftRoutes <- Deferred[IO, DraftRoutes].toResource
+      mounts <- Mounts.create(gate).toResource
+      // A draft's pages are served by one beside the server that opens it.
+      ownServer <- Deferred[IO, Server].toResource
       pageEditor = EditorProvider.open(
-        draftRoutes.get.toResource.flatMap(_.opened),
+        EditorServes.opened(
+          openDraft,
+          (id, shown) =>
+            ownServer.get.toResource
+              .flatMap(_.beside(id, shown))
+              .map(EditorServes.Pages.of),
+          edges.languageServer,
+          workspace,
+          mounts
+        ),
         workspace,
         site,
         edges.languageServer.isDefined
@@ -512,17 +522,8 @@ object ServerApp extends IOApp {
         historyClock = edges.historyClock,
         editor = pageEditor
       )
-      editor = new EditorRoutes(
-        workspace,
-        gate,
-        edges.languageServer
-      )
-      drafts = new DraftRoutes(
-        gate,
-        openDraft,
-        server.beside(_, _).map(_.routes)
-      )
-      _ <- draftRoutes.complete(drafts).toResource
+      _ <- ownServer.complete(server).toResource
+      editor = new EditorRoutes(workspace, gate)
       adminSite <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
@@ -593,9 +594,10 @@ object ServerApp extends IOApp {
                 }
               )(
                 {
-                  val own = server.routes <+> editor
-                    .routes(wsb) <+> drafts.routes
-                  authRoutes.routes <+> admin.routes(own)
+                  val own = server.routes <+> editor.routes
+                  // Before the page they are under.
+                  authRoutes.routes <+> mounts.routes(wsb) <+>
+                    admin.routes(own)
                 }
               ).orNotFound
             )
