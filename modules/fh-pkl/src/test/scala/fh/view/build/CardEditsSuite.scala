@@ -402,6 +402,9 @@ class CardEditsSuite extends munit.FunSuite {
 
   import NewCard.Arg
 
+  private def toggle(key: String) =
+    Arg.Call(Library, "tap.toggle", List(Arg.Entity(key)))
+
   test("a new card is written with the names the file has") {
     assertEquals(
       added(
@@ -415,7 +418,7 @@ class CardEditsSuite extends munit.FunSuite {
         NewCard(
           Library,
           "button",
-          List(Arg.Text("Say \"hi\" \\(x)"), Arg.Toggle("light_kitchen")),
+          List(Arg.Text("Say \"hi\" \\(x)"), toggle("light_kitchen")),
           several = false
         )
       ),
@@ -557,8 +560,15 @@ class CardEditsSuite extends munit.FunSuite {
       Arg.Number(BigDecimal("-1.5")),
       Arg.Switch(true),
       Arg.Switch(false),
-      Arg.Toggle("b"),
-      Arg.Open("pkl-demo/x"),
+      toggle("b"),
+      Arg.Call(Library, "view.navigate", List(Arg.Text("pkl-demo/x"))),
+      Arg.Call(
+        Library,
+        "view.confirmPopup",
+        List(Arg.Text("Sure?"), toggle("b"))
+      ),
+      Arg.Call("own.pkl", "mine", Nil),
+      Arg.Call("a.pkl", "mine", List(Arg.Number(1))),
       Arg.Cards
     )
     val card = NewCard(Library, "some.any", args, several = false)
@@ -643,7 +653,7 @@ class CardEditsSuite extends munit.FunSuite {
       called(
         s"${Imports}a = new { ‸(f(1).b()) { x = 1 } }",
         "tapAction",
-        Arg.Toggle("k")
+        toggle("k")
       ),
       s"${Imports}a = new { (f(1).b().tapAction(c.tap.toggle(dump.entities.k))) { x = 1 } }"
     )
@@ -665,7 +675,7 @@ class CardEditsSuite extends munit.FunSuite {
         |}""".stripMargin
     )
     assertEquals(
-      called("a = new { ‸f() }", "end", Arg.Toggle("k")),
+      called("a = new { ‸f() }", "end", toggle("k")),
       """import "@fh-dashboard/components.pkl" as c
         |import "@fh-home/dump.pkl" as dump
         |
@@ -747,7 +757,7 @@ class CardEditsSuite extends munit.FunSuite {
     assertEquals(read("dump.lights.all_light"), Some(Arg.Entity("light_all")))
     assertEquals(
       read("c.tap.toggle(dump.switches.fan)"),
-      Some(Arg.Toggle("switch_fan"))
+      Some(toggle("switch_fan"))
     )
   }
 

@@ -181,6 +181,59 @@ class CardCatalogueSuite extends CatsEffectSuite {
     }
   }
 
+  private def taps(all: Json): Map[String, List[(String, List[String])]] =
+    all.hcursor
+      .get[List[Json]]("taps")
+      .toOption
+      .get
+      .map(t => t.hcursor.get[String]("name").toOption.get -> kinds(Some(t)))
+      .toMap
+
+  test("what a tap can do, each with what it takes") {
+    val mine =
+      """import "@fh-dashboard/core/tap.pkl" as tap
+        |import "@fh-dashboard/hass.pkl" as hass
+        |function dim(l: hass.LightEntity, to: Number): tap.Call = tap.toggle(l)
+        |function other(f: Duration): tap.TapAction = tap.navigate("home")
+        |function asked(p: tap.PagePath, then: tap.Press): tap.TapAction = then
+        |""".stripMargin
+    catalogue(Map("own.pkl" -> mine)).map { all =>
+      val light = "entity" -> List("LightEntity")
+      val lock = "entity" -> List("LockEntity")
+      // `call`, `run`, `popup` and the colour wheel take what only text can say,
+      // and `tap.default` is `tap`.
+      assertEquals(
+        taps(all),
+        Map(
+          "tap" -> List("entity" -> List("Entity")),
+          "tap.toggle" -> List("entity" -> List("Entity")),
+          "tap.activate" -> List(
+            "entity" -> List(
+              "SceneEntity",
+              "ScriptEntity",
+              "ButtonEntity",
+              "InputButtonEntity"
+            )
+          ),
+          "tap.lights.on" -> List(light),
+          "tap.lights.off" -> List(light),
+          "tap.lights.toggle" -> List(light),
+          "tap.locks.lock" -> List(lock),
+          "tap.locks.unlock" -> List(lock),
+          "tap.locks.openLatch" -> List(lock),
+          "view.moreInfo" -> List("entity" -> List("Entity")),
+          "view.navigate" -> List("page" -> Nil),
+          "view.link" -> List("text" -> Nil),
+          "view.confirmPopup" -> List("text" -> Nil, "tap" -> List("Press")),
+          "view.closePopup" -> Nil,
+          // The author's own, whatever it is called.
+          "dim" -> List(light, "number" -> Nil),
+          "asked" -> List("page" -> Nil, "tap" -> List("Press"))
+        )
+      )
+    }
+  }
+
   test("an author's function is one where it says it returns cards") {
     catalogue(Map("own.pkl" -> own)).map { all =>
       val both = card(all, "both")

@@ -80,6 +80,7 @@ hidden its: itsMod = itsMod
 
 /// What a tap on `e` means, from its domain: a scene activates, a light
 /// toggles, a lock or a sensor opens more-info (`c.tap.default`).
+@editorMod.InEditor { title = "What suits the entity" }
 function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
 
 /// Values worked out from what is read, without an expression:

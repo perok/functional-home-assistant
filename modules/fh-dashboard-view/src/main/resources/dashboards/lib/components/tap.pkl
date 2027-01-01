@@ -11,6 +11,7 @@
 /// the tap kit a component author builds on is `core/tap.pkl`.
 module components.tap
 
+import "../core/editor.pkl" as editorMod
 import "../core/tap.pkl" as core
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
@@ -20,6 +21,7 @@ import "moreinfo.pkl" as moreinfo
 
 /// Switch `e` on or off, or do what its domain does instead: `hass/actions.pkl`
 /// has the service. A kind that has none, as a sensor, is refused.
+@editorMod.InEditor { title = "Toggle" }
 function toggle(e: hass.Entity): core.Call = (core.toggle(e)) { icon = "mdi:power"; label = "Toggle"; lit = slotMod.activeOf(e) }
 
 /// What a tap on an entity card does unless told otherwise: its domain's
@@ -31,6 +33,7 @@ function default(e: hass.Entity): core.TapAction =
 /// Fire `x` through its own domain's service: `scene/turn_on`, `script/turn_on`,
 /// `button/press` or `input_button/press`. `.with("transition", "2")` fades a
 /// scene in.
+@editorMod.InEditor { title = "Run a scene, script or button" }
 function activate(x: hass.Activatable): core.Call =
   (core.byDomain(x)!!) { label = x.friendly_name ?? x.entity_id }
 
@@ -71,12 +74,15 @@ const local function lowered(t: core.Target|q.EntitySet): core.Target =
 /// `c.tap.lights.off(dump.areas.stue)` — on a light, a room, a floor or a set
 /// of lights ([[call]]).
 class Lights {
+  @editorMod.InEditor { title = "Turn lights on" }
   function on(scope: hass.LightEntity|hass.Area|hass.Floor|q.EntitySet): core.Call =
     (core.call("light/turn_on", lowered(scope))) { icon = "mdi:lightbulb-on"; label = "On" }
+  @editorMod.InEditor { title = "Turn lights off" }
   function off(scope: hass.LightEntity|hass.Area|hass.Floor|q.EntitySet): core.Call =
     (core.call("light/turn_off", lowered(scope))) { icon = "mdi:lightbulb-off"; label = "Off" }
   /// HA toggles each light on its own: in a half-lit room the lit ones go off
   /// and the others come on.
+  @editorMod.InEditor { title = "Toggle lights" }
   function toggle(scope: hass.LightEntity|hass.Area|hass.Floor|q.EntitySet): core.Call =
     (core.call("light/toggle", lowered(scope))) { icon = "mdi:lightbulb"; label = "Toggle"; lit = if (scope is hass.LightEntity) slotMod.activeOf(scope) else null }
 }
@@ -87,13 +93,16 @@ hidden lights: Lights = new {}
 /// (`hass/lock.pkl`), by every card that sends it. [[toggle]] picks `lock` or
 /// `unlock` from the state instead.
 class Locks {
+  @editorMod.InEditor { title = "Lock" }
   function lock(l: hass.LockEntity): core.Call =
     (core.call("lock/lock", l)) { disabledWhile = hassLock.CANNOT_LOCK.toListing(); icon = "mdi:lock"; label = "Lock" }
+  @editorMod.InEditor { title = "Unlock" }
   function unlock(l: hass.LockEntity): core.Call =
     (core.call("lock/unlock", l)) { disabledWhile = hassLock.CANNOT_UNLOCK.toListing(); icon = "mdi:lock-open-variant"; label = "Unlock" }
   /// HA's `lock/open`: the door opens, not just unlocks. `open` itself is a Pkl
   /// keyword. Refused in HA's `canOpen` states (`hass/lock.pkl`) by every card
   /// that sends it.
+  @editorMod.InEditor { title = "Open the door" }
   function openLatch(l: hass.LockEntity): core.Call =
     (core.call("lock/open", l)) { disabledWhile = hassLock.CANNOT_OPEN.toListing(); icon = "mdi:door-open"; label = "Open" }
 }

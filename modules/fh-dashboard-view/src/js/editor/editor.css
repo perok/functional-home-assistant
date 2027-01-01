@@ -83,8 +83,10 @@
 /* What they are called in one column, what is given in the next. */
 :is(#fh-add, #fh-set) label { display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: center; gap: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere }
 :is(#fh-add, #fh-set) label > * { grid-column: 2; width: 100% }
-:is(#fh-add, #fh-set) label span { display: flex; flex-wrap: wrap; gap: 6px }
-:is(#fh-add, #fh-set) label span > * { flex: 1 1 8em; min-width: 0 }
+/* What a tap does, and below it what that is given. */
+.tap, .take { display: grid; gap: 6px; min-width: 0 }
+.tap:empty { display: none }
+.take { grid-template-columns: 5em minmax(0, 1fr); align-items: baseline; color: #aaa }
 :is(#fh-add, #fh-set) label [hidden] { display: none }
 :is(#fh-add, #fh-set) [role=switch] { appearance: none; justify-self: start; width: 36px; height: 20px; margin: 0; padding: 2px; border-radius: 10px; cursor: pointer }
 [role=switch]::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: #ddd; transition: translate .15s }

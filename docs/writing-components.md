@@ -185,6 +185,17 @@ function banner(text: String): c.LayoutNode = …
 The first paragraph of the comment stands beside the name. Without a title, the
 function's own name is shown.
 
+A function of yours that returns a tap is offered the same way, wherever a card
+takes one. Give an argument that is a page's path the type `tapMod.PagePath`,
+and the form lists the pages:
+
+```pkl
+import "@fh-dashboard/core/tap.pkl" as tapMod
+
+@editor.InEditor { title = "Ask, then go" }
+function askedGo(question: String, page: tapMod.PagePath): tapMod.TapAction = …
+```
+
 If your card should follow the workspace's `defaults` (set in its
 `components.pkl`), have your function take them: `mine.banner("Hello",
 c.defaults)`. Pkl has no way for a card to see them otherwise, which is also

@@ -160,11 +160,16 @@ after the picked card or last inside it (`NewCard`, the command `add`).
   a new builder is offered without being listed anywhere, and an author's function is where it says that it
   returns a card or a list of them. `pkl:syntax` has the text and not the types.
 - **An argument's type says how it is asked for**: an entity of the classes it takes, an area, a floor, a
-  text, a number, one of a union's texts, or for a tap an entity to toggle or a page to open. A
+  text, a page of the site (`PagePath`, an alias of `String`), a number, one of a union's texts, or a tap. A
   function that takes anything else, and a card that is amended and not called (`c.tabs`), are listed as
   the text's: leaving them out said there is no such card. A container is made empty, and filled by
   *Add inside it*.
 - **A module the library gives a name is looked into**, so `c.climate.thermostat` is one of the list.
+- **A tap is a call as a card is**: a function that returns a `TapAction`, chosen from a list and given what
+  it takes, so a new one is offered without the editor knowing it. Of an author's file every one that can be
+  asked for is listed; of the library, those with a title, since some are another's short form
+  (`c.tap.default` is `c.tap`). An argument that is a narrower tap (`Press`) lists those that return one. A tap given to a
+  tap (`c.view.confirmPopup`) is one that takes none, or the form would nest without end.
 - **The call is written as the file would**: by its own names for the library and the dump, with an
   import where one is missing, which is the workspace's `components.pkl` if there is one. A function
   that returns several is written with `...`.
@@ -191,7 +196,7 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
 - **The form shows what it could have written itself**: `dump.entities.x`, a plain text, a
-  number, `true` or `false`. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
+  number, `true` or `false`, and a tap's function called with those. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
 - **An entity can always be swapped for another.** `dump.lights.kitchen` is the same one by another name
   (`PklDump.entityOf`). Where a name of the author's stands, or a part of one (`l.colourTemp`), the field shows that text, and

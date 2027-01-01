@@ -13,6 +13,10 @@ import "../hass/actions.pkl" as hassActions
 /// HA expands an area or a floor when the call runs, so a light added to the
 /// room later is included. A tally (`q.from(…).where(…).count()`) the server
 /// expands at the press, to the candidates present then.
+/// The path of a page of the site: `"kitchen"`, or `"upstairs/bedroom"`. An
+/// argument of this type is given by a list of the pages in the editor's form.
+typealias PagePath = String
+
 typealias Target = hass.Entity|hass.Area|hass.Floor|pred.Tally
 
 typealias CallValue = hass.DataValue
@@ -495,7 +499,7 @@ const function byDomain(e: hass.Entity): Call? =
 /// repaints what differs over the stream it has, when the target loads the same
 /// theme scripts; else, and for a new tab, a modifier click or no JS, it loads
 /// `d/<path>` (ADR 0002).
-function navigate(path: String): Navigate = new {
+function navigate(path: PagePath): Navigate = new {
   href = "d/\(path)"
   page = path
 }

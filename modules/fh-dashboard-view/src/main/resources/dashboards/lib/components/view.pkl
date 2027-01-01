@@ -10,6 +10,7 @@
 /// component author builds on is `core/tap.pkl`.
 module components.view
 
+import "../core/editor.pkl" as editorMod
 import "../core/tap.pkl" as core
 import "../core/node.pkl" as nodeMod
 import "../hass.pkl"
@@ -19,14 +20,17 @@ import "wheel.pkl" as wheelMod
 
 /// Open `e`'s more-info popup: its card, its domain's controls, and every
 /// attribute it reports.
+@editorMod.InEditor { title = "Show its details" }
 function moreInfo(e: hass.Entity): core.SetVar =
   (moreinfo.moreInfo(e)) { icon = "mdi:information-outline"; label = "Details" }
 
 /// Go to the page at `path`, `"kitchen"` or `"upstairs/bedroom"`: in place,
 /// keeping what the two pages share; `.pageLoad()` always loads it as a new page.
-function navigate(path: String): core.Navigate = core.navigate(path)
+@editorMod.InEditor { title = "Go to a page" }
+function navigate(path: core.PagePath): core.Navigate = core.navigate(path)
 
 /// Open a web page or another app, in a new tab: `c.view.link("https://…")`.
+@editorMod.InEditor { title = "Open a web address" }
 function link(address: core.Address): core.Link = core.link(address)
 
 /// Ask before `tap` is sent: a popup with `question`, a button that sends it
@@ -34,6 +38,7 @@ function link(address: core.Address): core.Link = core.link(address)
 /// where Home Assistant refuses it.
 ///
 ///     c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+@editorMod.InEditor { title = "Ask first" }
 function confirmPopup(question: String, tap: core.Press): popupMod.OpenPopup = popupMod.confirming(question, tap)
 
 /// Open the popup `popupId`, holding `body`: `c.view.popup("help", c.title("…"))`,
@@ -54,4 +59,5 @@ function colourWheel(colour: hass.Colour): core.SetVar =
   }
 
 /// Close the open popup.
+@editorMod.InEditor { title = "Close the popup" }
 function closePopup(): core.SetVar = popupMod.closePopup()
