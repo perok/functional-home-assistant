@@ -183,7 +183,7 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
-  number. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
+  number, `true` or `false`. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
 - **An option is written as a call** (`.icon(…)`, the command `option`), which needs no parentheses round the card. One set in
   the card's braces is changed there and not moved: both say the same, and the form is not there to

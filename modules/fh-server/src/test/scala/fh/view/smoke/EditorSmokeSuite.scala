@@ -8,6 +8,7 @@ import com.microsoft.playwright.{
   WebSocketFrame,
   WebSocketRoute
 }
+import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.build.AdminSite
 import fh.view.runtime.TestServer
@@ -554,6 +555,33 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText("c.entityCard(dump.entities.light_kitchen)")
       assertThat(page.locator("#fh-add")).isHidden()
       assertThat(page.locator("#fh-card-remove")).isEnabled()
+    }
+  }
+
+  test("a yes or no is a switch, and is on where it is added") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val form = page.locator("#fh-set")
+      val switch = form.getByRole(AriaRole.SWITCH)
+      card(
+        page,
+        "c.column(new {\n  c.title(\"slides\")\n  c.entitySlider(dump.entities.light_kitchen)\n})"
+      )
+      page.locator("#fh-pick").click()
+      assertThat(preview.getByText("slides").first).isVisible()
+      preview
+        .getByText("Kitchen")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      form.locator("> select").selectOption("busyVisual")
+      assertThat(switch).isChecked()
+      form.locator(".more button").click()
+      assertThat(text).containsText("light_kitchen).busyVisual(true)")
+      switch.click()
+      assertThat(text).containsText("light_kitchen).busyVisual(false)")
+      assertThat(switch).not().isChecked()
     }
   }
 

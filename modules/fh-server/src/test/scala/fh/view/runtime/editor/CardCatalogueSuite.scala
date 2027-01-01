@@ -20,7 +20,8 @@ class CardCatalogueSuite extends CatsEffectSuite {
       |function both(l: hass.LightEntity, size: "s"|"m"): List<c.LayoutNode> = List(c.title(size), c.toggle(l))
       |function either(e: hass.LightEntity|hass.SwitchEntity|String): c.LayoutNode = c.title("x")
       |function untyped(l: hass.LightEntity) = c.toggle(l)
-      |function unasked(f: Boolean): c.LayoutNode = c.title("x")
+      |function wide(on: Boolean): c.LayoutNode = c.title("x")
+      |function unasked(f: Duration): c.LayoutNode = c.title("x")
       |""".stripMargin
 
   private def catalogue(more: PklDraft.Sources): IO[Json] =
@@ -179,6 +180,7 @@ class CardCatalogueSuite extends CatsEffectSuite {
         List("entity" -> List("LightEntity", "SwitchEntity"))
       )
       assertEquals(card(all, "untyped"), None)
+      assertEquals(kinds(card(all, "wide")), List("switch" -> Nil))
       assertEquals(unasked(card(all, "unasked")), Some(List("f")))
     }
   }
