@@ -138,7 +138,7 @@ class EditorSmokeSuite extends SmokeSuite {
     withEditorCard() { (page, go, origin) =>
       def loaded: Boolean = page
         .evaluate(
-          "() => performance.getEntriesByType('resource').some(r => /web[/]editor-/.test(r.name))"
+          "() => performance.getEntriesByType('resource').some(r => /web[/]app-/.test(r.name))"
         ) == true
       page.navigate(origin)
       assertThat(page.locator("text=Kitchen").first()).isVisible()

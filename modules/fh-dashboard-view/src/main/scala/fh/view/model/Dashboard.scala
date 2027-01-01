@@ -448,6 +448,7 @@ object SignalBind:
   */
 enum ClientModule(val entry: String) derives CanEqual:
   case Apex extends ClientModule("apex")
+  case Editor extends ClientModule("editor")
 
 object ClientModule:
   given Decoder[ClientModule] = Decoder.decodeString.emap(s =>

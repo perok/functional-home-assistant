@@ -420,8 +420,9 @@ class CardDef {
 }
 
 /// A script file the server ships (`fh.view.model.ClientModule`): `apex` is
-/// ApexCharts, which `<fh-chart>` draws with.
-typealias ClientModule = "apex"
+/// ApexCharts, which `<fh-chart>` draws with, and `editor` is `<fh-editor>`, which
+/// loads the editor where one is shown.
+typealias ClientModule = "apex"|"editor"
 
 /// A [[CardDef]] as the wire holds it: the root written around the template,
 /// with the two holes the renderer fills, `cellClasses` (each with its leading
