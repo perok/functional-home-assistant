@@ -1,0 +1,74 @@
+/// What a card that sets one axis of an entity needs of it, with no look: the
+/// range, the readings and the call. The slider and the stepper each hold one,
+/// so they show and post the same.
+module components.axis
+
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../hass.pkl"
+import "base/slider.pkl" as sliderBase
+
+/// What a card can set: an entity (its domain's default axis) or one of its
+/// axes (`l.brightness`, `l.colourTemp`, `l.colour` for the hue), which carries
+/// its owner. A value rather than a selector, so `c.entitySlider(l.colourTemp)`
+/// on a light with no kelvin range is a nullability error the editor shows (ADR
+/// 0013, "Shapes considered").
+typealias SlideAxis = hass.Entity|hass.Axis
+
+/// The entity `a` is of.
+const function entityOf(a: SlideAxis): hass.Entity = if (a is hass.Axis) a.owner else a
+
+/// The axis `a` stands for; `ctor` is the function the author called.
+const function axisOf(a: SlideAxis, ctor: String): hass.Axis =
+  if (a is hass.Axis) a
+  else a.mainAxis ?? throw("\(ctor)(\(a.entity_id)): there is no number a slider knows how to set on it; give it the hass.Axis to set")
+
+/// How a number is read out: as its share of the range, or itself with its unit.
+typealias Shows = "percent"|"level"
+
+class AxisControl {
+  /// What the call acts on. Not the axis' `owner`, whose type a hand-made
+  /// `light.` entity need not have.
+  entity: hass.Entity
+  axis: hass.Axis
+
+  // The number as reported, a list's own element of it.
+  local reported: slotMod.Reading =
+    if (axis.attr == null) new { steps { new simpleMod.NumberStep {} } }
+    else (simpleMod.attr(axis.attr!!)) { steps { when (axis.element != null) { new simpleMod.Element { at = axis.element!! } } } }
+
+  /// What it sets, as it is read: whole where it is a list's element (a hue),
+  /// which HA reports to a decimal.
+  hidden level: slotMod.Reading =
+    if (axis.element == null) reported else (reported) { steps { new simpleMod.Round {} } }
+
+  /// Where the device is, as an input's number. An entity without the attribute
+  /// (off, unavailable) reads the bottom of the range, not "unavailable": the
+  /// drag signal adopts it, and a press posting a value outside the range is
+  /// refused ([[commit]]'s check).
+  hidden position: slotMod.Reading = (level) { default = axis.min.toString() }
+
+  /// The number read out.
+  function shown(how: Shows): slotMod.Reading =
+    if (how == "percent")
+      (reported) { steps { new simpleMod.Percent { min = axis.min; max = axis.max } }; default = "0 %" }
+    else
+      (slotMod.textReading(if (axis.unit == "") level else level.suffix(axis.unit))) {
+        // A thermostat that is off has no target.
+        default = "–"
+      }
+
+  /// The call a gesture supplies the number of, refused outside the range the
+  /// card draws. Refuses only while unavailable — an `opening` cover takes a
+  /// new position.
+  hidden commit: tapMod.Call =
+    tapMod.call(axis.service, entity).postingChecked(axis.key,
+      (sliderBase.slide) {
+        type =
+          if (axis.sentWith != null) "list(real)"
+          else if (axis.min is Int && axis.max is Int && axis.step is Int) "int"
+          else "real"
+      },
+      simpleMod.elementWithin(if (axis.sentWith == null) null else 0, axis.min, axis.max))
+}

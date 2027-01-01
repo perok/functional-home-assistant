@@ -1,0 +1,805 @@
+{
+  "cards" : {
+    "card" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<article class=\"fh-cell fh-card fh-col{{#tappable.has}} fh-tappable{{/tappable.has}}{{#tapDisabled}} fh-disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} fh-disabled{{/disabled}}{{/tapDisabled}}{{{cellClasses}}}\"{{{cell}}} {{#tappable.has}} data-on:click=\"evt.target.closest('a,button,input,select,label,summary,.fh-slider,[data-on\\\\:click]') != el ? '' : {{#busy.has}}$_{{id}}__busy ? '' : {{/busy.has}}{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"{{/tappable.has}}{{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}}{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>{{{children}}}</article>"
+    },
+    "fhcol" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-col{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "fhrow" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-row{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "gauge" : {
+      "regions" : [
+        "middle"
+      ],
+      "template" : "<div class=\"fh-cell fh-gauge{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-gauge-face\" style=\"--fh-value:{{value}};{{#mark.has}}--fh-mark:{{mark}};{{/mark.has}}--fh-min:{{min}};--fh-max:{{max}};--fh-gauge:{{colour}}\" {{{value.bind}}}{{#mark.has}} {{{mark.bind}}}{{/mark.has}} {{{colour.bind}}}>\n  <svg class=\"fh-gauge-ring{{#mark.has}} fh-gauge-marked{{/mark.has}}\" viewBox=\"-144 -144 288 276\" aria-hidden=\"true\"><g transform=\"rotate(135)\"><path class=\"fh-gauge-track\" d=\"M130 0A130 130 0 1 1 0 -130\" pathLength=\"270\"/><path class=\"fh-gauge-fill\" d=\"M130 0A130 130 0 1 1 0 -130\" pathLength=\"270\"/>{{#mark.has}}<path class=\"fh-gauge-between\" d=\"M130 0A130 130 0 1 1 0 -130\" pathLength=\"270\"/><path class=\"fh-gauge-mark\" d=\"M130 0h.01\"/>{{/mark.has}}<path class=\"fh-gauge-at\" d=\"M130 0h.01\"/></g></svg>\n  <div class=\"fh-gauge-middle\">{{{middle}}}</div>\n</div></div>"
+    },
+    "group_div__false" : {
+      "layoutCell" : false,
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "label" : {
+      "template" : "<div class=\"fh-cell{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-label fh-label-{{tone}} fh-text\"><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></span></div>"
+    },
+    "page" : {
+      "layoutCell" : false,
+      "regions" : [
+        "body",
+        "popups"
+      ],
+      "template" : "<div class=\"fh-page{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-page\" data-preserve-attr=\"inert\">{{{body}}}</div>{{{popups}}}</div>"
+    },
+    "sectionTitle" : {
+      "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></h2>"
+    },
+    "selectDropdown" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<details class=\"fh-cell fh-select-menu{{{cellClasses}}}\"{{{cell}}} data-on:click__outside=\"el.open = false\"><summary class=\"fh-select-summary\"><span {{{chosen.bind}}}>{{chosen}}</span><i class=\"mdi mdi-chevron-down\"></i></summary><div class=\"fh-select-list\" data-on:click=\"el.closest('details').open = false\">{{{children}}}</div></details>"
+    },
+    "selectEntityOption" : {
+      "layoutCell" : false,
+      "template" : "<a class=\"fh-select-opt{{{cellClasses}}}\"{{{cell}}} title=\"{{label}}\" data-on:click=\"{{#busy.has}}$_{{id}}__busy ? '' : {{/busy.has}}{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}}{{#tapDisabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}}{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>{{#glyph}}<i class=\"{{glyph}}\"></i>{{/glyph}}{{^glyph}}{{label}}{{/glyph}}</a>"
+    },
+    "stepper" : {
+      "template" : "<div class=\"fh-cell fh-stepper{{{cellClasses}}}\"{{{cell}}} role=\"group\" aria-label=\"{{name}}\" data-unit=\"{{unit}}\" {{{value.bind}}} data-init=\"$_{{id}}__slide = {{{value.jsValue}}}; $_{{id}}__waiting = false\" {{#value.signal}}data-on-signal-patch-filter=\"{include:/^{{value.signal}}$/}\" data-on-signal-patch=\"$_{{id}}__waiting || ($_{{id}}__slide = {{{value.jsValue}}})\"{{/value.signal}} {{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}} data-class:fh-error=\"$_{{id}}__error\" data-on:click__debounce.600ms=\"$_{{id}}__waiting && ($_{{id}}__waiting = false, {{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': {{#valueRest.has}}[{{/valueRest.has}}$_{{id}}__slide{{#valueRest.has}}, {{valueRest}}]{{/valueRest.has}}}, seen: {{{tap.seen}}} } }))\"><button type=\"button\" class=\"fh-step\" aria-label=\"Less\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} || {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}$_{{id}}__slide <= {{min}}\" data-on:click=\"fhPressed(); $_{{id}}__waiting = true; $_{{id}}__slide = +(Math.max({{min}}, $_{{id}}__slide - {{step}})).toFixed(6){{#dragPercent.has}}{{#state.signal}}; ${{state.signal}} = Math.round((($_{{id}}__slide - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}; ${{state.signal}} = ($_{{id}}__slide) + el.parentElement.dataset.unit{{/state.signal}}{{/dragLevel.has}}\"><i class=\"mdi mdi-minus\"></i></button>\n<span class=\"fh-reading\" data-on-signal-patch-filter=\"{include:/^_{{id}}__error$/}\" data-on-signal-patch=\"$_{{id}}__error && ($_{{id}}__slide = {{{value.jsValue}}}{{#dragPercent.has}}{{#state.signal}}, ${{state.signal}} = Math.round((({{{value.jsValue}}} - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}, ${{state.signal}} = ({{{value.jsValue}}}) + el.parentElement.dataset.unit{{/state.signal}}{{/dragLevel.has}})\" {{{state.bind}}}>{{state}}</span>\n<button type=\"button\" class=\"fh-step\" aria-label=\"More\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}} data-attr:disabled=\"{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} || {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}$_{{id}}__slide >= {{max}}\" data-on:click=\"fhPressed(); $_{{id}}__waiting = true; $_{{id}}__slide = +(Math.min({{max}}, $_{{id}}__slide + {{step}})).toFixed(6){{#dragPercent.has}}{{#state.signal}}; ${{state.signal}} = Math.round((($_{{id}}__slide - {{min}}) * 100 / ({{max}} - {{min}}))) + ' %'{{/state.signal}}{{/dragPercent.has}}{{#dragLevel.has}}{{#state.signal}}; ${{state.signal}} = ($_{{id}}__slide) + el.parentElement.dataset.unit{{/state.signal}}{{/dragLevel.has}}\"><i class=\"mdi mdi-plus\"></i></button></div>"
+    }
+  },
+  "failedLabel" : "<span class=\"fh-label fh-label-error fh-text\"><span class=\"fh-text-run\">{{text}}</span></span>",
+  "root" : {
+    "card" : "page",
+    "id" : "root",
+    "kind" : "Component",
+    "vars" : [
+      {
+        "default" : {
+          
+        },
+        "inHistory" : true,
+        "name" : "popups",
+        "shadowable" : false
+      }
+    ],
+    "wireSlots" : {
+      "body" : {
+        "fill" : {
+          "choice" : [
+            {
+              "card" : "fhcol",
+              "id" : "c",
+              "kind" : "Component",
+              "vars" : [
+              ],
+              "wireSlots" : {
+                "children" : {
+                  "fill" : {
+                    "choice" : [
+                      {
+                        "card" : "card",
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "children" : {
+                            "fill" : {
+                              "choice" : [
+                                {
+                                  "card" : "sectionTitle",
+                                  "cell" : {
+                                    "classes" : {
+                                      "fh-head-center" : true
+                                    }
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "label" : {
+                                      "kind" : "Value",
+                                      "source" : "climate.heater"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "gauge",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "colour" : {
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Style",
+                                        "property" : "--fh-gauge"
+                                      },
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "part" : {
+                                          "kind" : "Whole"
+                                        }
+                                      },
+                                      "steps" : [
+                                        {
+                                          "kind" : "Cel",
+                                          "src" : "{'heating': '#f97316', 'preheating': '#f97316', 'heat': '#f97316', 'cooling': '#3b82f6', 'cool': '#3b82f6'}\n  [?string(value.attr[?'hvac_action'].orValue(value.state))].orValue('var(--fh-text-dim)')"
+                                        }
+                                      ]
+                                    },
+                                    "entity_id" : {
+                                      "kind" : "Value",
+                                      "source" : "climate.heater"
+                                    },
+                                    "mark" : {
+                                      "default" : "none",
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Style",
+                                        "property" : "--fh-mark"
+                                      },
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "part" : {
+                                          "kind" : "Attr",
+                                          "name" : "current_temperature"
+                                        }
+                                      }
+                                    },
+                                    "max" : {
+                                      "kind" : "Value",
+                                      "source" : 30,
+                                      "type" : "number"
+                                    },
+                                    "middle" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "label",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-gauge-coloured" : true
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "label" : {
+                                                "default" : "",
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Text"
+                                                },
+                                                "source" : {
+                                                  "bypassUnavailable" : true,
+                                                  "kind" : "Entity",
+                                                  "of" : "climate.heater",
+                                                  "part" : {
+                                                    "kind" : "Whole"
+                                                  }
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "kind" : "Cel",
+                                                    "src" : "value.attr[?'hvac_action'].orValue(value.state)"
+                                                  }
+                                                ]
+                                              },
+                                              "tone" : {
+                                                "kind" : "Value",
+                                                "source" : "normal"
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "calls" : {
+                                              "tap" : {
+                                                "data" : {
+                                                  "temperature" : {
+                                                    "source" : {
+                                                      "key" : "slide",
+                                                      "kind" : "Posted",
+                                                      "type" : "real"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "Check",
+                                                        "steps" : [
+                                                          {
+                                                            "kind" : "Compare",
+                                                            "op" : "gte",
+                                                            "to" : 5
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "kind" : "Check",
+                                                        "steps" : [
+                                                          {
+                                                            "kind" : "Compare",
+                                                            "op" : "lte",
+                                                            "to" : 30
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "kind" : "Service",
+                                                "service" : "climate/set_temperature",
+                                                "target" : {
+                                                  "entity_id" : [
+                                                    "climate.heater"
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "card" : "stepper",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "busy" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "disabled" : {
+                                                "default" : true,
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Handler"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity",
+                                                  "part" : {
+                                                    "kind" : "Attr",
+                                                    "name" : "temperature"
+                                                  }
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "kind" : "Compare",
+                                                    "op" : "gte",
+                                                    "to" : -1000000000000
+                                                  },
+                                                  {
+                                                    "kind" : "Not"
+                                                  }
+                                                ],
+                                                "type" : "bool"
+                                              },
+                                              "dragLevel" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "entity_id" : {
+                                                "kind" : "Value",
+                                                "source" : "climate.heater"
+                                              },
+                                              "max" : {
+                                                "kind" : "Value",
+                                                "source" : 30,
+                                                "type" : "number"
+                                              },
+                                              "min" : {
+                                                "kind" : "Value",
+                                                "source" : 5,
+                                                "type" : "number"
+                                              },
+                                              "name" : {
+                                                "kind" : "Value",
+                                                "source" : "climate.heater"
+                                              },
+                                              "state" : {
+                                                "default" : "–",
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Text"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity",
+                                                  "part" : {
+                                                    "kind" : "Attr",
+                                                    "name" : "temperature"
+                                                  }
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "kind" : "Suffix",
+                                                    "text" : "°"
+                                                  }
+                                                ]
+                                              },
+                                              "step" : {
+                                                "kind" : "Value",
+                                                "source" : 0.5,
+                                                "type" : "number"
+                                              },
+                                              "tapDisabled" : {
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Handler"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "unavailable" : true
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : false
+                                                  }
+                                                ],
+                                                "type" : "bool"
+                                              },
+                                              "unit" : {
+                                                "kind" : "Value",
+                                                "source" : "°"
+                                              },
+                                              "value" : {
+                                                "default" : "5",
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Attr",
+                                                  "name" : "data-value"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity",
+                                                  "part" : {
+                                                    "kind" : "Attr",
+                                                    "name" : "temperature"
+                                                  }
+                                                },
+                                                "type" : "number"
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "card" : "label",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "label" : {
+                                                "default" : "",
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Text"
+                                                },
+                                                "source" : {
+                                                  "bypassUnavailable" : true,
+                                                  "kind" : "Entity",
+                                                  "of" : "climate.heater",
+                                                  "part" : {
+                                                    "kind" : "Whole"
+                                                  }
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "kind" : "Cel",
+                                                    "src" : "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue('')"
+                                                  }
+                                                ]
+                                              },
+                                              "tone" : {
+                                                "kind" : "Value",
+                                                "source" : "normal"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    },
+                                    "min" : {
+                                      "kind" : "Value",
+                                      "source" : 5,
+                                      "type" : "number"
+                                    },
+                                    "value" : {
+                                      "default" : "none",
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Style",
+                                        "property" : "--fh-value"
+                                      },
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "part" : {
+                                          "kind" : "Attr",
+                                          "name" : "temperature"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "fhrow",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "children" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "selectDropdown",
+                                            "cell" : {
+                                              "layout" : [
+                                                "fh-hug"
+                                              ]
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "children" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "data" : {
+                                                            "hvac_mode" : "off"
+                                                          },
+                                                          "kind" : "Service",
+                                                          "service" : "climate/set_hvac_mode",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "climate.heater"
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "card" : "selectEntityOption",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Entity",
+                                                              "of" : "climate.heater"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "off"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "off"
+                                                        },
+                                                        "tapDisabled" : {
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Handler"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity",
+                                                            "of" : "climate.heater"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "unavailable" : true
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : false
+                                                            }
+                                                          ],
+                                                          "type" : "bool"
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "data" : {
+                                                            "hvac_mode" : "heat"
+                                                          },
+                                                          "kind" : "Service",
+                                                          "service" : "climate/set_hvac_mode",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "climate.heater"
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "card" : "selectEntityOption",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Entity",
+                                                              "of" : "climate.heater"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "heat"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "heat"
+                                                        },
+                                                        "tapDisabled" : {
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Handler"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity",
+                                                            "of" : "climate.heater"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "unavailable" : true
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : false
+                                                            }
+                                                          ],
+                                                          "type" : "bool"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              },
+                                              "chosen" : {
+                                                "default" : "–",
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Text"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity",
+                                                  "of" : "climate.heater"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "heat" : "heat",
+                                                      "off" : "off"
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : {
+                                                      "kind" : "Entity"
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    },
+                                    "class" : {
+                                      "kind" : "Value",
+                                      "source" : "fh-justify-center",
+                                      "steps" : [
+                                        {
+                                          "kind" : "ThemeClasses"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ],
+                              "kind" : "Nodes"
+                            },
+                            "kind" : "Nodes"
+                          }
+                        }
+                      },
+                      {
+                        "card" : "gauge",
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "colour" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Style",
+                              "property" : "--fh-gauge"
+                            },
+                            "source" : {
+                              "kind" : "Entity",
+                              "part" : {
+                                "kind" : "Whole"
+                              }
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "Cel",
+                                "src" : "num(value.state) > 10.0 ? 'var(--fh-error)' : 'var(--fh-accent)'"
+                              }
+                            ]
+                          },
+                          "entity_id" : {
+                            "kind" : "Value",
+                            "source" : "input_number.guests"
+                          },
+                          "max" : {
+                            "kind" : "Value",
+                            "source" : 20,
+                            "type" : "number"
+                          },
+                          "middle" : {
+                            "fill" : {
+                              "choice" : [
+                                {
+                                  "card" : "label",
+                                  "cell" : {
+                                    "classes" : {
+                                      "fh-gauge-large" : true
+                                    }
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "label" : {
+                                      "default" : "",
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Text"
+                                      },
+                                      "source" : {
+                                        "bypassUnavailable" : true,
+                                        "kind" : "Entity",
+                                        "of" : "input_number.guests"
+                                      },
+                                      "steps" : [
+                                        {
+                                          "kind" : "WithUnit",
+                                          "unit" : {
+                                            "kind" : "Entity",
+                                            "part" : {
+                                              "kind" : "Attr",
+                                              "name" : "unit_of_measurement"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "tone" : {
+                                      "kind" : "Value",
+                                      "source" : "normal"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "label",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "label" : {
+                                      "kind" : "Value",
+                                      "source" : "input_number.guests"
+                                    },
+                                    "tone" : {
+                                      "kind" : "Value",
+                                      "source" : "normal"
+                                    }
+                                  }
+                                }
+                              ],
+                              "kind" : "Nodes"
+                            },
+                            "kind" : "Nodes"
+                          },
+                          "min" : {
+                            "kind" : "Value",
+                            "source" : 0,
+                            "type" : "number"
+                          },
+                          "value" : {
+                            "default" : "none",
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Style",
+                              "property" : "--fh-value"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "kind" : "Nodes"
+                  },
+                  "kind" : "Nodes"
+                }
+              }
+            }
+          ],
+          "kind" : "Nodes"
+        },
+        "kind" : "Nodes"
+      },
+      "popups" : {
+        "fill" : {
+          "choice" : [
+            {
+              "card" : "group_div__false",
+              "id" : "popups",
+              "kind" : "Component",
+              "vars" : [
+              ],
+              "wireSlots" : {
+                
+              }
+            }
+          ],
+          "kind" : "Nodes"
+        },
+        "kind" : "Nodes"
+      }
+    }
+  }
+}

@@ -1,0 +1,187 @@
+/// The theme contract, [[Theme]]. Implementations are sibling modules;
+/// `theme-beer.pkl` (BeerCSS, Material 3) is the default.
+///
+/// A theme is any module exporting `theme: Theme`, for instance one in your
+/// workspace beside `site.pkl`. `site.pkl` picks it with
+/// `theme = import("theme-mine.pkl").theme` — the call form, since
+/// `(import "x").theme` does not parse — and may amend it. Every property has a
+/// working default, so `new Theme {}` is a whole theme: the HA tokens, no
+/// framework, and every card usable as it stands.
+///
+/// ## A theme is the third CSS layer (ADR 0020)
+///
+///   1. `core/css.pkl` — the `fh-` layout contract, the `--fh-*` colour
+///      variables, the runtime's own classes. Always there.
+///   2. each card's `cardDef.css` — the structure of its markup.
+///   3. the theme's `styles` — the palette, the `--fh-*` re-pointing, the
+///      framework's own classes, and any retune of 1–2.
+///
+/// All three are one file, in that order, so the theme overrides by
+/// cascade without restating anything.
+///
+/// ## What a card guarantees you
+///
+/// A card's markup carries `fh-` classes only, besides an icon's `mdi` ones
+/// (`PklLibraryTestSuite` checks every card), so these are all your `styles`
+/// and [[classes]] need: `.fh-grid`/`.fh-row`/`.fh-col`, every card's root
+/// `.fh-cell` (a tab's root is its bare `<a>`), a query set's `.fh-group` (always a passthrough),
+/// `.fh-cols-<1..12>`/`.fh-cols-full`, `.fh-start`, a card's surface `.fh-card`, `.fh-section`, a head between buttons `.fh-head`,
+/// a labelled button's `.fh-press` and an icon-only one's `.fh-circle`, a link
+/// button's `.fh-button`, `.fh-chip`, a tile's `.fh-tile` row, the toggle's
+/// `.fh-switch` (a `<label>` round a checkbox and a `<span>`), the shared glyph
+/// `.fh-badge` and the `.fh-lines` text column, `.fh-reading`, `.fh-sub`,
+/// `.fh-popup`, a tab bar's `.fh-tabs` with the open tab's
+/// `.fh-chosen`, `.fh-entity-info`/`.fh-entity-info-id`/`.fh-entity-info-attrs`,
+/// and the slider's `.fh-slider-card`/`.fh-slider-head`/`.fh-slider-icon`/
+/// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`,
+/// `.fh-slider-master` on the row over a group's members.
+/// Its track is `.fh-slider`, holding a range input and the `.fh-slider-fill`.
+///
+/// ## What a theme and a card owe each other
+///
+/// Nothing outside a theme knows which theme is used:
+///
+///   1. Every card is usable under `new Theme {}`.
+///   2. A theme relies on the `fh-` classes above and the `--fh-*` variables,
+///      never on a card's tags or on what stands in what.
+///   3. A theme may style bare tags, and undoes in its own `styles` what that
+///      breaks in a card (`theme-beer.pkl` frees the height of a button).
+///   4. A card's tags are chosen for what they mean, not for how a framework
+///      draws them.
+///   5. A theme's script may decorate. It never writes a value, a state or a
+///      class the server sends.
+///
+/// What a card needs no theme for is written in `:where()`, which any rule of
+/// yours beats: a button's box, a tab bar, a popup's frame, the page's font.
+///
+/// ## What to know before restyling
+///
+///   - A card's surface: the base paints `.fh-card` from the `--fh-*`
+///     variables, and leaves it off a card on another one, so restyle the first
+///     and keep the second bare.
+///   - The slider's `.fh-slider-fill` ends `--fh-fill` from the right edge, which
+///     the base works out from the card's number (`--fh-value`). Under text it is
+///     `--fh-fill-colour` at 30 %, which `--fh-text` reads on, so leave that
+///     alone: [[Theme.sliderFill]] is the way to the whole colour.
+///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
+///     `background`: the base draws the seat's rim from it, and a transparent
+///     seat has none.
+///
+/// A glyph spinning for a slow tap has `aria-busy="true"`, whatever
+/// [[classes]] made of `fh-busy-spin`.
+///
+/// A guarded action in flight puts `.fh-disabled` (inert) and `.fh-loading`
+/// (still working) on the tapped element; a press the entity's state refuses
+/// gets `.fh-disabled` alone. Both are immediate — they are the answer to the
+/// tap — so keep them so. A failed action shows `.fh-toast`.
+///
+/// ## Your own class names in card markup
+///
+/// CSS cannot make one class inherit another's rules, so a framework class a
+/// card should carry comes through [[classes]]: each `fh-` class you name, and
+/// the classes the markup carries in its place. Keep the `fh-` class in the
+/// content to add to it; leave it out to replace it, which also drops the base
+/// CSS for it. The server applies this to every card's `class="…"` and
+/// `data-class:…`, a card's root included, and to the classes it puts on the
+/// root, live ones included;
+/// `fh-cell` and `fh-group` must stay in their own content.
+///
+///     classes {
+///       ["fh-busy-spin"] = "shape loading-indicator"   // in its place
+///       ["fh-disabled"]  = "fh-disabled disabled"      // beside it
+///     }
+///
+/// The delayed spinner is the case that needs it. Style it as "showing", with
+/// no delay of its own; the delay is already in the signal. `""` declines it.
+/// A button's `fh-size-small`/`-medium`/`-large` are the other: map them to the
+/// framework's own sizes, or set `--fh-press-size` on `.fh-press`.
+///
+/// ## Writing one
+///
+///   1. A module importing `@fh-dashboard/theme.pkl` and exporting
+///      `theme: Theme`, or an `open class` extending it for amendable knobs.
+///   2. `tokens`/`tokensDark`: HA-named tokens (`tokens.pkl` is the default),
+///      emitted as `:root` properties; every `--fh-*` falls back to them.
+///   3. `stylesheets`/`scripts`: pinned CDN links, never `@latest`. Ship JS
+///      only for visuals your CSS needs, bound to survive morphs (delegated
+///      listeners do); behaviour stays Datastar's. `inlineScripts` is for JS
+///      you write yourself, each run as a card's `cardDef.script` is: once,
+///      returning the function that undoes it. `scripts` reload the page when
+///      they change; everything else is swapped in place.
+///   4. `styles`: the palette, the `--fh-*` re-pointing, your framework's
+///      classes. A chart takes the theme only
+///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
+///      (else none), `--fh-chart-grid` (else `--fh-border`) and
+///      `--fh-chart-label` (else `--fh-text-dim`).
+///   5. `classes`: see above. The frame round a site's pages is a card too
+///      (`components/base/frame.pkl`); its `<main>` is `fh-main`, its bars `fh-frame-top`
+///      and `fh-frame-bottom`, so a framework's container class goes on with
+///      `["fh-main"] = "fh-main container"`.
+///   6. `offlineBanners`: the "connection lost" and "Home Assistant
+///      unavailable" notices, to restyle or translate. Leave it out to keep
+///      the default.
+module theme
+
+import "tokens.pkl" as tokenPalette
+import "core/shell.pkl"
+
+/// Material Design Icons, HA's own set, so an entity's `icon` renders as its
+/// author chose under any theme: the cards emit its `mdi mdi-x` classes. ~500 KB
+/// for a few dozen used glyphs: the way out is to inline the used icons as SVG
+/// paths at build time (`@mdi/js`), since every icon name is known then.
+/// The editor offers the icons of the same version (`package.json`).
+const local mdiVersion: String = "7.4.47"
+const mdiCdn: String =
+  "https://cdn.jsdelivr.net/npm/@mdi/font@\(mdiVersion)/css/materialdesignicons.min.css"
+
+/// Both banners: the stream's (a retry, then a Reload button) and Home
+/// Assistant's. Placed inside the shell's root element, which declares the
+/// signals `core/shell.pkl` reads; each starts hidden inline, or it flashes
+/// before Datastar loads.
+const local defaultOfflineBanners: String = #"""
+    <div class="fh-offline fh-offline-sse" style="display:none" role="status" aria-live="assertive" data-show="\#(shell.streamDown)">
+      <span style="display:none" data-show="\#(shell.streamRetrying)">Reconnecting to the dashboard… <span style="display:none" data-show="\#(shell.stored)">Showing <span data-text="\#(shell.storedAt)"></span>.</span></span>
+      <span style="display:none" data-show="\#(shell.streamLost)">Dashboard connection lost. <button class="fh-offline-action" data-on:click="window.location.reload()">Reload</button></span>
+    </div>
+    <div class="fh-offline fh-offline-ha" style="display:none" role="status" aria-live="polite" data-show="\#(shell.haDown) && !(\#(shell.streamDown))">Home Assistant unavailable — reconnecting…</div>
+  """#
+
+open class Theme {
+  /// HA-named tokens, emitted as `:root` properties; every `--fh-*` variable
+  /// falls back to them.
+  tokens: Mapping<tokenPalette.Token, String> = tokenPalette.light
+  /// The tokens that differ under `prefers-color-scheme: dark`.
+  tokensDark: Mapping<tokenPalette.Token, String> = tokenPalette.dark
+  stylesheets: Listing<String> = new {}
+  /// Loaded off the critical path, so only for a sheet whose absence leaves the
+  /// layout intact (an icon font). A text font stays in [[stylesheets]]:
+  /// swapping it mid-paint moves every line. Amend rather than assign, or the
+  /// cards' icons go with [[mdiCdn]].
+  deferredStylesheets: Listing<String> = new { mdiCdn }
+  /// ES module URLs, run after first paint.
+  scripts: Listing<String> = new {}
+  /// Function bodies, run before first paint after every card's
+  /// `cardDef.script`, once per page; each may `return` the function that
+  /// undoes it, called when a dashboard without it is shown.
+  inlineScripts: Listing<String> = new {}
+  styles: String = ""
+  /// The "connection lost" and "Home Assistant unavailable" banners, as markup:
+  /// restyle or translate them here. Keep each `data-show` and its inline
+  /// `display:none`; the conditions are `core/shell.pkl`'s (`streamRetrying`,
+  /// `streamLost`, `stored`, `haDown`, …).
+  offlineBanners: String = defaultOfflineBanners
+  /// How a slider paints what it is set to, under its label: `"tint"`, a pale
+  /// fill ending in a line of the colour, or `"solid"`, the colour itself with
+  /// the label rimmed so it reads on any.
+  hidden sliderFill: "tint"|"solid" = "tint"
+  /// `fh-` class -> the space-separated classes in its place. See "Your own
+  /// class names in card markup" above.
+  classes: Mapping<String(startsWith("fh-")), String(matches(Regex(#"[\w -]*"#)))>(keepsFhCellAndFhGroup) = new {
+    when (sliderFill == "solid") { ["fh-slider-body"] = "fh-slider-body fh-slider-solid" }
+  }
+}
+
+/// The page's script and the base layout select on these two.
+local const keepsFhCellAndFhGroup = (rules: Mapping<String, String>) ->
+  List("fh-cell", "fh-group")
+    .every((cls) -> rules.getOrNull(cls)?.split(" ")?.contains(cls) ?? true)

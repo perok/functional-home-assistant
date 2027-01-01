@@ -4,7 +4,7 @@ A `ValueExpr` is an s-expression written as a pipeline: `source |> f |> g` is `(
 Clojure's `->`. `state |> Compare(eq, 21)` is `(compare = (state x) 21)`, and `List[a, b] |>
 AllOf` is `(and a b)`. Every reading in a dashboard is one — a slot, a condition (a clause, a
 guard, a pick's `by`, `c.iff`), an order term, a CEL source's named input — and **one
-evaluator** runs them all (`fh.view.runtime.Evaluator`), so a reading means the same thing
+evaluator** runs them all (`fh.view.runtime.decide.Evaluator`), so a reading means the same thing
 wherever it stands.
 
 Because it is an s-expression, the literature on small expression languages applies as is and is
@@ -18,7 +18,7 @@ Text, raw text, whole, real, bool, list, entity, series, JSON, and `null`, the o
 
 **Conversion is a step, except at the slot.** Where a value meets its slot, text, a number, a
 bool and `dyn` become text (ADR 0034); nowhere else does anything convert, so each step names the
-types it takes. A fetch's series becomes JSON through `json` and text through `jsonText`, or raw
+types it takes, and answers a value of the type it says (`StepsSuite` runs every chain of three). A fetch's series becomes JSON through `json` and text through `jsonText`, or raw
 text (SVG) through `chart` (ADR 0031). Each conversion is a step of one fixed type rather than one
 step with a mode, so a type never depends on an option: JSON for a raw hole will be `jsonRaw`.
 
@@ -27,16 +27,19 @@ step with a mode, so a type never depends on an option: JSON for a raw hole will
 in a condition alike (`Steps.read`). A typed read of one attribute converts only that one
 until something has built the entity's whole attribute map (`EntityState.attribute`).
 
-**A list source declares its item type** (`itemType`: `bool` for the and/or of conditions, the
-literals' own type for a call's list value), and each item is held to it. The type is the list's own, never read off its items or
-the step after it, so an empty list is typed as any other. Its size is the runtime's: `AllOf`
-over none holds, `AnyOf` over none does not, `Count` is 0, `IndexOfTrue` is no value. `IndexOfTrue`
+**A list source declares its item type** (`itemType`, `bool` for the and/or of conditions), and each
+item is held to it. The type is the list's own, never read off its items or the step after it, so an
+empty list is typed as any other. Its size is the runtime's: `AllOf` over none holds, `AnyOf` over none does not, `Count` is 0, `IndexOfTrue` is no value. `IndexOfTrue`
 is the position of the first item that holds, stopping there: an item with no value does not hold
 and the chain goes on, so a clause reading an attribute its entity does not report falls to the next
 (ADR 0003, a set's member is picked by it).
 
 **A node variable's value is text** (`Value.Var`, ADR 0033): the viewer's, so a reading of one is
 decided per viewer, where every other source is decided once per state version.
+
+**A fixed list or object is JSON as the dashboard wrote it** (`Value.Json`): a colour's numbers, or
+the buttons of a notification. Only a call's data takes one, since no slot can show it. Nothing in it
+is read live; a field that must be is a value of its own, one level up.
 
 **A posted value is its declared type** (`Value.Posted(key, type)`, ADR 0023): what one press
 posted under `key`, decoded as `type` (`int`, `real`, `bool`, `text`, or a list of one) before
@@ -56,7 +59,8 @@ step before it is read (a `Run` takes no value in), so a check follows cheap rea
 
 **`null` comes from two places only.** An entity read: an entity the store lacks, an attribute the
 entity does not report, a JSON `null`. And a step with no result: `First` over an empty list,
-`Percent`, `Fill` and `Duration` over text that is not a number, a failed `Check`, CEL returning
+`Element` past the end of a list, `Number`, `Round`, `Percent` and `Duration` over text that is
+not a finite number (a sensor may report `nan`), a failed `Check`, CEL returning
 `null`. A `once`
 read is of *which entity this is* (a service picked by its domain), which it is whether or not
 the store holds it, so it reads the entity's identity and never gives `null`.
@@ -64,7 +68,8 @@ the store holds it, so it reads the entity's identity and never gives `null`.
 **HA's no-value states, `unavailable` and `unknown`, are text, not `null`.** HA keeps them as
 states and tests them with `has_value()`, and the library matches them as text (`activeOf`'s off
 arms, the tap's refusal). Steps get the read as it is. They are one named set,
-`EntityState.unavailableStates`, which two boundaries read: the bypass and an order key.
+`EntityState.unavailableStates`, which two boundaries read: the bypass and an order key. A sensor's
+`nan` or `inf` is in it: the sensor saying it has no reading, so a card shows that word, as HA does.
 
 ## Strictness: the implicit `Option`
 
@@ -86,9 +91,9 @@ operand showed in `RenderBench` on the slider path).
 
 `WithUnit`'s unit operand is optional by its spelling, the one operand that is not strict.
 
-A step does not guess a value for its card: `Percent` and `Fill` over what they cannot read give
-`null`, and the `percent`/`fill` builders (`core/simple.pkl`) set `0 %` and `100%` as the
-reading's `default`, so the card says what it looks like empty.
+A step does not guess a value for its card: `Percent` over what it cannot read gives `null`, and the
+`percent` builder (`core/simple.pkl`) sets `0 %` as the reading's `default`, so the card says what it
+looks like empty.
 
 **CEL is strict too.** A `null` value never reaches a CEL step, since CEL over a whole entity that
 is not there only errors. What is absent *inside* a value, an attribute, CEL's own machinery
@@ -98,6 +103,11 @@ bool-typed input is the condition decided. A CEL result that is an optional
 `optional.of(v)` to `v` — so the next step sees a value or `null`, never a wrapper.
 
 ## Comparison
+
+In Pkl a comparison of a state or an attribute is one class, `predicate.pkl`'s `Cmp`:
+`door.state.eq("open")`, and `c.state.eq("open")`, which is also what a set's member answers
+`q.stateProp.eq("open")` with. Equal conditions are equal values, so an `and` or an `or` drops a
+repeat however each was written.
 
 `Compare` takes its meaning from the operand's type; only an attribute (`dyn`) waits for its
 runtime value:
@@ -137,7 +147,7 @@ anywhere else (`ValueExpr.bypassError`) — an operand, a guard, a list item, a 
 order key, a CEL input, an attribute read, a bool slot. The library opts in on the builders that
 show a state as text (`valueSlot`, the secondary line, the slider's readout).
 
-An input type is not an output type: `q.entity(x).stateIs("off")` compares the state's text and
+An input type is not an output type: `x.state.eq("off")` compares the state's text and
 produces a bool, and over `unavailable` that comparison is meaningful (false), so it runs. The
 trap this closes: with the bypass on by default, a bool slot from that condition got the string
 `unavailable`, which a Mustache section and `attr:` take as true — `{{#off}}` rendered `OFF` on an
@@ -145,70 +155,36 @@ unavailable switch.
 
 ## The evaluator
 
-- **One compiler, run once, at the build.** `Evaluator.compile` turns a `ValueExpr` into a
-  closure `(subject, states, lookup) => Any` (SICP's `analyze`: the tree is walked once, at
-  compile, never per call). The `Lookup` holds what is in hand besides state, the fetches'
-  answers and the node's variables, and throws on a read of either that is not: a decision's
-  has no variables, since it has no viewer. `Dashboard.validated` walks the wire model into a second, compiled
-  one (`Ready`, `Ready.Compile`), every expression beside its run, from `validate`'s own typing;
-  the renderer, `MemberGraph`, `PickGraph`, the order keys and set calls read only that tree,
-  so nothing that runs can reach an expression with no run. An expression inside another (a CEL
-  input, a guard, a list's item) compiles into its parent's run. One scope per dashboard
-  (`Evaluator.Scope`) builds each CEL program the first time a `Cel.Key` asks; `Cel.asts`, the
-  process-wide cache of checked trees, serves the re-validation a dump refresh does.
-- **Two models, not one:** a class holding an expression or a node has a compiled twin, the rest
-  are shared. One model parametrised by its expression type needed a cast between the stages;
-  chimney's type-directed derivation has nowhere to pass a node's context; and compiling in the
-  decoder would make a decoder fail on what is not a decoding error, outside the errors
-  `validated` collects for the whole dashboard.
-- **Early stops are picked at compile time:** `Present |> Count |> Compare(op, n)` counts until
-  the answer is settled, `List |> AllOf/AnyOf/IndexOfTrue` stops at the item that decides it, `First` is one
-  pass with no sorted list.
-- **One implementation per step.** The match on `Step` is exhaustive, so a step the evaluator does
-  not run fails to compile. `Stage` steps are the renderer's, applied after the run.
-- **`First` takes any list of ids**, its input type being the whole rule. It reads each id's
-  entity as its order terms' subject.
-- **What wakes a reading is what its reads name** (`ValueExpr.entities`): the source's entities,
-  the operands', and those an order term names. No step adds any. A `Present` names its
-  candidates, so `Present |> First` follows every candidate; a list of literal ids is text and
-  names none. A `Present` of areas or floors (`of`) names only what its guards name: an area has
-  no state, so its guard runs with no subject and the typing refuses one that reads it.
-- **Closures, not an opcode VM, Truffle nodes or a class per reading:** a reading is a few steps
-  whose work lives in shared helpers, so a faster dispatch only shortens the gaps between them,
-  2–4% of a render as profiled. The measurement, and what would reopen it, is in
-  `docs/experiments.md` ("A faster dispatch for the value-language evaluator").
-- **CEL is allowed wherever a value is read:** a clause, a guard, a pick's `by`, an order term
-  and a list's item compile it as a slot does, and a bool is the one rule where a bool is
-  required (`ValueExpr.boolError`). The library's builders still write simple steps (ADR 0028);
-  CEL in a guard is the author's choice, at about three times the allocation
-  (`RenderBench.conditionCel` against `condition`). A CEL that fails reads as not holding.
+- **One compiler, run once, at the build**: a reading compiles to a closure (SICP's `analyze`: the
+  tree is walked once, never per call). Validation walks the wire model into a second, compiled
+  one, every expression beside its run, and everything that runs reads only that — so nothing can
+  reach an expression with no run. An expression inside another compiles into its parent's run.
+- **Two models, not one**: a class holding an expression has a compiled twin. One model
+  parametrised by its expression type needs a cast between stages, and compiling in the decoder
+  would make a decoder fail on what is not a decoding error.
+- **Early stops are picked at compile time**: a count stops once its comparison is settled, an
+  and/or at the item that decides it, `First` in one pass with no sorted list.
+- **One implementation per step**, matched exhaustively, so a step the evaluator does not run fails
+  to compile.
+- **What wakes a reading is what its reads name** — the source's entities, the operands', those an
+  order term names; no step adds any. A set's candidate list names its candidates; a set of areas
+  names only what its guards name.
+- **Closures, not a bytecode VM or a class per reading**: a reading is a few steps whose work lives
+  in shared helpers, so faster dispatch would shorten only the gaps (2–4% of a render;
+  `docs/experiments.md`).
+- **CEL is allowed wherever a value is read**, a bool where a bool is required; the library still
+  writes simple steps, and CEL in a guard costs about three times the allocation. A CEL that fails
+  reads as not holding.
 
 ## Open questions: what the type should tell `validate`
 
-Two follow-ups, to assess together, since both ask how much of a reading's type `validate` should
-hold an author to.
-
-**Strict `Dyn`.** An attribute read and a CEL result are `dyn`, and `dyn` fits a text and a bool
-slot alike; the boundaries above say what it does at runtime, so nothing renders wrongly, but a
-list or a map attribute on a text slot, or a reading that does not end in a bool on a bool slot,
-reaches the wall rather than failing the build. Strict, `dyn` would fit no slot: the text steps
-(`Prefix` … `Duration`) still take it, so the readouts and `attrUnit` stand, and a reading that
-ends in `dyn` (a bare `attr(…)`, CEL's `value.attr.x`) would need a conversion, CEL's
-`string(…)` or a simple-tier step. Each `SlotType` would name the `ValueType` it takes and
-`ValueType.fits` become conformance. Attribute types from the dump would spare most
-conversions. It deletes `validate`'s one special case, `bareAttr`, which refuses a bare
-attribute on a bool slot while the same value through CEL passes. The cost is the author's: CEL
-in a text slot gains a `string(…)`, and the library builders, `writing-dashboards.md` and the
-snapshots move.
-
-**An `Option` type.** Absence stays implicit for now. Adding a type would look like this: `ValueType.Opt(t)`; CEL's
-checker already types `value.attr[?'u']` as `optional_type(T)`, which `Cel.resultType` would
-map to `Opt(T)`; a strict step over `Opt(T)` types as `Opt` of its result, so the lift is checked
-rather than assumed; `default` (or an `OrElse` step) takes `Opt(T)` to `T`; and `ValueType.fits`
-could refuse an `Opt` slot with no default — the one thing it buys: `validate` saying "this can be
-empty and nothing says what to show". The cost: an entity can leave HA, so every entity read is
-`Opt` unless absence stays outside the type, and then the type covers only CEL's optionals. To
-be decided when a card needs it.
+- **Strict `dyn`.** An attribute read and a CEL result are `dyn`, which fits a text and a bool slot
+  alike, so a list attribute on a text slot reaches the wall rather than failing the build. Strict,
+  `dyn` would fit no slot without a conversion; attribute types from the dump would spare most.
+- **An `Option` type.** Absence stays implicit. CEL already types an optional read; a checked lift
+  would let `validate` say "this can be empty and nothing says what to show" — but since any entity
+  can leave HA, every entity read would be optional unless absence stays outside the type. To be
+  decided when a card needs it.
 
 ## Considered and rejected
 

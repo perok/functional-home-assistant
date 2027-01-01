@@ -1,0 +1,91 @@
+/// Climate composition: a heater or a thermostat as HA's thermostat card lays
+/// it out, the room's temperature, the target between a minus and a plus, and
+/// the mode, on a card tinted by how warm the room is.
+module components.climate
+
+import "../core/editor.pkl" as editorMod
+import "../core/slot.pkl" as slotMod
+import "../hass.pkl"
+import "../core/layout.pkl" as layout
+import "base/card.pkl" as cardMod
+import "base/gauge.pkl" as gaugeBase
+import "base/text.pkl" as textMod
+import "entity.pkl" as entityMod
+import "select.pkl" as selectMod
+import "stepper.pkl" as stepperMod
+
+/// The surface of a card about `h`'s room: the theme's own when it is
+/// comfortable, bluer when colder and more orange when warmer, a third of the
+/// way 5 °C off, and the plain surface while it is off. A hue ramp across the
+/// whole range made every ordinary room green.
+///
+///     c.entityCard(h).tint(c.climate.tint(h))
+function tint(h: hass.ClimateEntity): slotMod.Reading =
+  // Nothing an entity reports says which degrees it counts in, but its range
+  // does: no thermostat goes to 50 °C.
+  let (fahrenheit = h.target != null && h.target.max > 50)
+  let (comfortable = if (fahrenheit) "68.0" else "20.0")
+  let (perDegree = if (fahrenheit) "3.9" else "7.0")
+    slotMod.exprOf(h, #"""
+      value.state == 'off' ? 'var(--fh-surface)' : value.attr[?'current_temperature'].optMap(t,
+        cel.bind(off, double(t) - \#(comfortable),
+          'color-mix(in srgb,' + (off < 0.0 ? '#3b82f6 ' : '#f97316 ')
+            + str(math.least(35.0, math.round(math.abs(off) * \#(perDegree)))) + '%,var(--fh-surface))'))
+        .orValue('var(--fh-surface)')
+      """#)
+
+/// The room's temperature and what the heater is doing, on a card in the
+/// room's [[tint]], with the target and the mode under them. One that takes no
+/// single target (a range to keep within) has the mode alone.
+@editorMod.InEditor { title = "Heating card" }
+function controls(h: hass.ClimateEntity): entityMod.EntityCard =
+  (entityMod.entityCard(h)) {
+    value = slotMod.exprOf(h, "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue(value.state)")
+    secondary = doing(h)
+    bottom {
+      when (h.target != null || h.hvacModes != null) {
+        new layout.Row {
+          children {
+            when (h.target != null) { stepperMod.stepper(h.target!!).grow() }
+            when (h.hvacModes != null) { selectMod.select(h.hvacModes!!).style("dropdown").hug() }
+          }
+        }
+      }
+    }
+  }.tint(tint(h))
+
+// Not every integration says what it is doing.
+local function doing(h: hass.ClimateEntity): slotMod.Reading =
+  slotMod.exprOf(h, "value.attr[?'hvac_action'].orValue(value.state)")
+
+/// HA's thermostat: a ring filled to the target, orange while heating and blue
+/// while cooling, the room's temperature marked on it, the target large in the
+/// middle between a minus and a plus, and the mode below.
+@editorMod.InEditor { title = "Thermostat" }
+function thermostat(h: hass.ClimateEntity): cardMod.Card =
+  if (h.target == null)
+    throw("c.climate.thermostat: \(h.entity_id) takes no single temperature, so there is none to put on the ring; use c.climate.controls.")
+  else cardMod.card(new {
+    (textMod.title(h.friendly_name ?? h.entity_id)) { align = "center" }
+    ring(h, h.target!!)
+    when (h.hvacModes != null) {
+      new layout.Row { children { selectMod.select(h.hvacModes!!).style("dropdown").hug() } }.justify("center")
+    }
+  })
+
+local function ring(h: hass.ClimateEntity, t: hass.ClimateTarget): gaugeBase.Gauge = new {
+  subject = h.entity_id
+  position = slotMod.attr("temperature")
+  mark = slotMod.attr("current_temperature")
+  rangeMin = t.min
+  rangeMax = t.max
+  colour = slotMod.exprOf(h, #"""
+    {'heating': '#f97316', 'preheating': '#f97316', 'heat': '#f97316', 'cooling': '#3b82f6', 'cool': '#3b82f6'}
+      [?string(value.attr[?'hvac_action'].orValue(value.state))].orValue('var(--fh-text-dim)')
+    """#)
+  middle {
+    textMod.label(doing(h)).cellClass(gaugeBase.COLOURED)
+    stepperMod.stepper(t)
+    textMod.label(slotMod.exprOf(h, "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue('')"))
+  }
+}

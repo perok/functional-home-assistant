@@ -1,0 +1,80 @@
+/// The MDI name a card shows for an entity, so a third-party card can look like
+/// a shipped one without copying the tables (`hass/icons.pkl`).
+module core.icon
+
+import "../hass.pkl"
+import "simple.pkl" as simpleMod
+import "slot.pkl" as slotMod
+import "../hass/icons.pkl" as tables
+
+/// `mdi:thermometer` -> `mdi-thermometer`, the stylesheet's class; either
+/// spelling is accepted.
+const function mdiClass(name: String): String =
+  name.replaceFirst("mdi:", "mdi-")
+
+/// An MDI name as an `<i>`'s whole class.
+const function glyphClass(mdiName: String): String = "mdi " + mdiClass(mdiName)
+
+/// An author's icon, an MDI name in either spelling, given or read. One of
+/// another set (`hue:`), which Home Assistant may name, shows no glyph; one of no
+/// set is a mistake.
+typealias Icon = String(contains(":") || startsWith("mdi-"))|slotMod.Reading
+
+/// An [[Icon]] as an `<i>`'s whole class.
+const function glyph(i: Icon): String|slotMod.Reading =
+  if (i is String) glyphClass(i)
+  else if (i is GlyphReading) i
+  else
+    (i) {
+      steps {
+        // Either spelling is four characters before the name.
+        simpleMod.cel("value.startsWith('mdi:') || value.startsWith('mdi-') ? 'mdi mdi-' + value.substring(4) : ''")
+      }
+      default = super.default.ifNonNull((d) -> glyphClass(d)) ?? ""
+    }
+
+/// The icon of `e` itself, which a card about it starts from. The first that
+/// says one: the entity's own `icon`, ours (`hass/icons.pkl`), Home Assistant's
+/// for its kind ([[hass.Entity.haIcon]]). Null where none does: a wrong glyph is
+/// worse than none.
+const function iconOf(e: hass.Entity): Icon? =
+  let (kind = tables.ours.getOrNull(e.domain) ?? e.haIcon)
+  let (fallback = glyphClass(kind?.default ?? ""))
+    // `getPropertyOrNull`: an entity without one has no such property (ADR 0013).
+    if (e.getPropertyOrNull("icon") is hass.Live) whole(ownIcon(fallback))
+    else if (kind == null) null
+    else if (!kind.range.isEmpty) whole(ranged(kind, fallback))
+    // A state it does not name shows the default: Home Assistant adds states.
+    else if (!kind.state.isEmpty) whole(simpleMod.matchOf(glyphs(kind.state), fallback))
+    else kind.default.ifNonNull((d) -> mdiClass(d))
+
+const local function glyphs(byState: Mapping<String, String>): Mapping<String, String> =
+  byState.toMap().mapValues((_, name) -> glyphClass(name)).toMapping()
+
+/// A state it names, else the highest threshold the number reaches.
+const local function ranged(kind: tables.EntityIcon, fallback: String): slotMod.Reading =
+  simpleMod.valueWhen(new {
+    for (s, name in kind.state) { [simpleMod.state().eq(s)] = glyphClass(name) }
+    for (step in kind.range.toMap().entries.toList().sortBy((r) -> r.first).reverse()) {
+      [simpleMod.state().gte(step.first)] = glyphClass(step.second)
+    }
+  }, fallback)
+
+/// A reading of the `<i>`'s whole class, which [[glyph]] leaves as it is.
+class GlyphReading extends slotMod.Reading {}
+
+const local function whole(r: slotMod.Reading): GlyphReading = new {
+  source = r.source
+  steps = r.steps
+  default = r.default
+}
+
+/// A non-MDI icon (a HACS `hue:` one) shows `fallback`: the stylesheet has no
+/// glyph for it, and blank is worse than the domain default.
+const local function ownIcon(fallback: String): slotMod.Reading =
+  (simpleMod.attr("icon")) {
+    steps {
+      simpleMod.cel("value.startsWith('mdi:') ? 'mdi mdi-' + value.substring(4) : '\(fallback)'")
+    }
+    default = fallback
+  }

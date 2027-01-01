@@ -1,0 +1,45 @@
+/// A minus and a plus around what an entity is set to.
+module components.stepper
+
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../hass.pkl"
+import "axis.pkl" as axisMod
+import "base/stepper.pkl" as stepperBase
+
+/// [[stepperBase.Stepper]] over an axis: what a slider on it would set, by the
+/// axis' own press.
+class EntityStepper extends stepperBase.Stepper {
+  hidden on: axisMod.SlideAxis
+  hidden entity: hass.Entity = axisMod.entityOf(on)
+  hidden axis: hass.Axis = axisMod.axisOf(on, "c.stepper")
+  // The reading, range and call a slider on it has.
+  local control: axisMod.AxisControl = let (e = entity) let (a = axis) new { entity = e; axis = a }
+  subject = entity.entity_id
+  name = entity.friendly_name ?? entity.entity_id
+  rangeMin = axis.min
+  rangeMax = axis.max
+  pressStep = axis.pressStep
+  position = control.position
+  value = control.shown(pressShows!!)
+  pressShows = if (axis.shown == "level" || axis.unit != "") "level" else "percent"
+  unit = axis.unit
+  commit = control.commit
+  // Nothing to add to: a light that is off, a thermostat with no target.
+  local unset: slotMod.Reading = (control.level) {
+    steps {
+      new simpleMod.CompareStep { op = "gte"; to = -1000000000000 }
+      new simpleMod.NotStep {}
+    }
+    default = true
+  }
+  refuses = if (disabled == null) unset else unset.or(disabled!!)
+
+  /// What one press adds or takes: `c.stepper(guests).pressStep(5)`.
+  function pressStep(n: Number): this = (this) { pressStep = n }
+}
+
+function stepper(a: axisMod.SlideAxis): EntityStepper =
+  let (axis = axisMod.axisOf(a, "c.stepper"))
+    if (axis.sentWith != null) throw("c.stepper: \(axis.name) of \(axis.owner.entity_id) is a colour, which has no more and less; use c.entitySlider")
+    else new { on = a }

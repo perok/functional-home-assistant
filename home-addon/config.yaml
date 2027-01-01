@@ -1,5 +1,5 @@
 name: FH Dashboard
-version: "0.1.63"
+version: "0.1.75"
 slug: fh_dashboard
 description: Pkl-authored Datastar dashboards for Home Assistant
 url: https://github.com/perok/functional-home-assistant
@@ -23,8 +23,9 @@ ports:
   8080/tcp: null
 ports_description:
   8080/tcp: >-
-    Direct dashboard access, UNAUTHENTICATED — the server drives Home
-    Assistant with its own token, so only enable this on a trusted LAN.
+    Direct dashboard access, with a Home Assistant login. Public dashboards
+    and the names of your entities and users need none, and it is plain HTTP,
+    so only enable this on a trusted LAN.
 # Seed dashboards into the main HA config dir (/homeassistant) rather than the
 # add-on's private config (/addon_configs/<slug>, mounted as addon_config):
 # the File editor / Samba add-ons only expose the homeassistant/ share by
@@ -47,15 +48,10 @@ map:
 #
 # Relative-looking, but matched against the supervisor's own absolute path.
 # The names are the leaf of FH_PKL_CACHE_DIR / FH_ASSETS_DIR in run.sh; if one
-# moves, this moves. `graal-cache` is Truffle's own unpack of the GraalJS
-# native library, re-extracted whenever a GraalVM bump changes its hash.
-# A BARE name prunes the whole subtree (PurePath.match from the right, and
-# securetar filters a directory before descending); `graal-cache/**` would
-# silently match nothing, because `match` does not treat `**` as recursive.
+# moves, this moves.
 backup_exclude:
   - pkl-cache
   - assets-cache
-  - graal-cache
 options:
   watch_registry: true
 schema:
@@ -78,6 +74,10 @@ schema:
   # It costs a few percent and needs a restart to take effect, which is why
   # it is an option and not something the running server can switch on.
   memory_tracking: bool?
+  # What the editor asks about Pkl. pkls unless this says otherwise; pkl-lsp is
+  # Apple's, slower to start and ten times the memory, to go back to if pkls
+  # gets something wrong.
+  language_server: list(pkls|pkl-lsp)?
   # OTLP collector to send traces to, e.g. "http://192.168.1.50:4318". Empty
   # (the default) means the OpenTelemetry SDK is never started at all, not
   # merely that nothing is exported — which is the point on this hardware.

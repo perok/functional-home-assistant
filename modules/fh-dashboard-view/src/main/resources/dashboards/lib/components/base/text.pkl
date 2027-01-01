@@ -1,0 +1,85 @@
+/// Text cards: a title and a label, each a literal or a reading.
+module components.base.text
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/text.pkl" as textMod
+import "button.pkl" as buttonMod
+
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+const local toneSlot: slotMod.Slot = slotMod.slot("tone")
+
+const local startSlot: slotMod.NodesSlot = slotMod.nodes("start")
+const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
+
+// The heading between its button groups, laid out as every head is
+// (`fh-head`, `core/css.pkl`): the title the bare form's `h2` is, left out where
+// there is no text.
+const local headDef: nodeMod.CardDef = new {
+  classes = "fh-head"
+  template = #"<div class="fh-head-start">\#(startSlot)</div>\#(labelSlot.ifSet(#"<h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.liveRun(labelSlot))</h2>"#))<div class="fh-head-end">\#(endSlot)</div>"#
+}
+
+/// A title, with places before it ([[start]]) and after it ([[end]]):
+/// `c.title(a.area_name).end(c.tap.lights.toggle(a))`.
+class SectionTitle extends nodeMod.Node {
+  variants = new Mapping {
+    ["sectionTitle"] = new nodeMod.CardDef {
+      tag = "h2"
+      classes = "fh-section \(textMod.BOX)"
+      template = textMod.liveRun(labelSlot)
+    }
+    ["sectionHead"] = headDef
+  }
+  card = if (start.isEmpty && end.isEmpty && !divider) "sectionTitle" else "sectionHead"
+  cardDef = variants!![card]
+  /// A reading names its entity: `c.title(c.exprOf(e, "'Now ' + value.state"))`.
+  hidden text: String|slotMod.Reading
+  /// Before the text.
+  hidden start: Listing<buttonMod.Placed?> = new {}
+  /// After the text.
+  hidden end: Listing<buttonMod.Placed?> = new {}
+  /// Where the text sits: `(c.title("Stue")) { align = "center" }`. Centred, it
+  /// stays so whatever buttons sit beside it.
+  hidden align: "left"|"center"|"right" = "left"
+  /// A line through the middle of the free space beside the text, up to the
+  /// buttons or the edge: on both sides of a centred one.
+  hidden divider: Boolean = false
+  stateClasses {
+    when (align != "left") { "fh-head-\(align)" }
+    when (divider) { "fh-head-ruled" }
+  }
+  slots {
+    slotMod.secondary(labelSlot, if (text == "") null else text)
+    when (card == "sectionHead") {
+      startSlot.of(buttonMod.placed(start.toList()))
+      endSlot.of(buttonMod.placed(end.toList()))
+    }
+  }
+  /// Adds to [[start]], as `.end(…)`.
+  function start(xs: buttonMod.Placing): this = (this) { start { ...buttonMod.several(xs) } }
+  /// Adds to [[end]]: `.end(c.tap.toggle(l))`, or several, `.end(new { a; b })`.
+  function end(xs: buttonMod.Placing): this = (this) { end { ...buttonMod.several(xs) } }
+}
+
+/// A title as a call: `c.title("Active now")`.
+function title(t: String|slotMod.Reading): SectionTitle = new SectionTitle { text = t }
+
+/// A short line of text in a tone — the same label a card places for a
+/// status of its own (`core/text.pkl`'s `label`).
+class Label extends nodeMod.Node {
+  card = "label"
+  cardDef = new nodeMod.CardDef {
+    template = textMod.labelOf("\(toneSlot)", textMod.liveRun(labelSlot))
+  }
+  hidden text: String|slotMod.Reading
+  hidden tone: textMod.Tone = "normal"
+  slots {
+    slotMod.secondary(labelSlot, text)
+    toneSlot.of(tone)
+  }
+}
+
+/// A label as a call: `c.label("Away until Monday")`, or
+/// `(c.label("Leak under the sink")) { tone = "error" }`.
+function label(t: String|slotMod.Reading): Label = new Label { text = t }

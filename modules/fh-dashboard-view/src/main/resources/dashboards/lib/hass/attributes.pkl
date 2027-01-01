@@ -1,0 +1,410 @@
+/// The attributes Home Assistant documents, a class per kind of entity, and where
+/// each has its unit. An entity's are its `attrs`:
+/// `heater.attrs.current_temperature`.
+///
+/// Vendored, from HA 2027.1: the names are `HassAttributes.scala`'s, which
+/// `HassVocabularySuite` holds these to, and the units the frontend's own
+/// (`data/entity/entity_attributes.ts`).
+module hass.attributes
+
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../hass.pkl"
+
+/// Where an attribute's unit is said by another attribute of its entity. One in
+/// none of these lists has the entity's own, `unit_of_measurement`.
+const local unitAt: Mapping<String, String> = new {
+  for (n in List(
+    "temperature", "current_temperature", "target_temp_high", "target_temp_low", "target_temp_step",
+    "min_temp", "max_temp", "apparent_temperature", "dew_point")) {
+    [n] = "temperature_unit"
+  }
+  ["pressure"] = "pressure_unit"
+  ["visibility"] = "visibility_unit"
+  ["wind_speed"] = "wind_speed_unit"
+  ["wind_gust_speed"] = "wind_speed_unit"
+}
+
+const local percents: List<String> = List(
+  "humidity", "current_humidity", "min_humidity", "max_humidity", "target_humidity_step", "cloud_coverage",
+  "current_position", "current_tilt_position", "percentage", "update_percentage", "battery_level")
+
+const local kelvins: List<String> = List("color_temp_kelvin", "min_color_temp_kelvin", "max_color_temp_kelvin")
+
+const local degrees: List<String> = List("azimuth", "elevation", "wind_bearing")
+
+/// The attributes read as a share of the most they can be.
+const local shareOf: Mapping<String, Number> = new {
+  ["brightness"] = 255
+  ["volume_level"] = 1
+}
+
+/// The step putting an attribute's unit after it, null for the state's.
+const function unitStep(attrName: String?): simpleMod.Step =
+  if (attrName == null) unitFrom("unit_of_measurement")
+  else if (percents.contains(attrName)) new simpleMod.WithUnit { unit = "%" }
+  else if (kelvins.contains(attrName)) new simpleMod.WithUnit { unit = "K" }
+  else if (degrees.contains(attrName)) new simpleMod.Suffix { text = "°" }
+  else if (shareOf.containsKey(attrName)) new simpleMod.Percent { min = 0; max = shareOf[attrName] }
+  else unitFrom(unitAt.getOrNull(attrName) ?? "unit_of_measurement")
+
+const local function unitFrom(attrName: String): simpleMod.Step =
+  new simpleMod.WithUnit { unit = simpleMod.attrOf(attrName) }
+
+/// Those of an entity of any kind.
+open class Attributes {
+  hidden owner: hass.Entity
+  assumed_state: hass.Live = owner.live("assumed_state")
+  attribution: hass.Live = owner.live("attribution")
+  device_class: hass.Live = owner.live("device_class")
+  entity_picture: hass.Live = owner.live("entity_picture")
+  friendly_name: hass.Live = owner.live("friendly_name")
+  group_entities: hass.Live = owner.live("group_entities")
+  icon: hass.Live = owner.live("icon")
+  latitude: hass.Live = owner.live("latitude")
+  longitude: hass.Live = owner.live("longitude")
+  restored: hass.Live = owner.live("restored")
+  supported_features: hass.Live = owner.live("supported_features")
+  unit_of_measurement: hass.Live = owner.live("unit_of_measurement")
+}
+
+class AirQuality extends Attributes {
+  air_quality_index: hass.Live = owner.live("air_quality_index")
+  carbon_dioxide: hass.Live = owner.live("carbon_dioxide")
+  carbon_monoxide: hass.Live = owner.live("carbon_monoxide")
+  nitrogen_dioxide: hass.Live = owner.live("nitrogen_dioxide")
+  nitrogen_monoxide: hass.Live = owner.live("nitrogen_monoxide")
+  nitrogen_oxide: hass.Live = owner.live("nitrogen_oxide")
+  ozone: hass.Live = owner.live("ozone")
+  particulate_matter_0_1: hass.Live = owner.live("particulate_matter_0_1")
+  particulate_matter_10: hass.Live = owner.live("particulate_matter_10")
+  particulate_matter_2_5: hass.Live = owner.live("particulate_matter_2_5")
+  sulphur_dioxide: hass.Live = owner.live("sulphur_dioxide")
+}
+
+class AlarmControlPanel extends Attributes {
+  changed_by: hass.Live = owner.live("changed_by")
+  code_arm_required: hass.Live = owner.live("code_arm_required")
+  code_format: hass.Live = owner.live("code_format")
+}
+
+class Automation extends Attributes {
+  current: hass.Live = owner.live("current")
+  id: hass.Live = owner.live("id")
+  last_triggered: hass.Live = owner.live("last_triggered")
+}
+
+class Calendar extends Attributes {
+  all_day: hass.Live = owner.live("all_day")
+  description: hass.Live = owner.live("description")
+  end_time: hass.Live = owner.live("end_time")
+  location: hass.Live = owner.live("location")
+  message: hass.Live = owner.live("message")
+  start_time: hass.Live = owner.live("start_time")
+}
+
+class Camera extends Attributes {
+  access_token: hass.Live = owner.live("access_token")
+  brand: hass.Live = owner.live("brand")
+  model_name: hass.Live = owner.live("model_name")
+  motion_detection: hass.Live = owner.live("motion_detection")
+}
+
+class Climate extends Attributes {
+  current_humidity: hass.Live = owner.live("current_humidity")
+  current_temperature: hass.Live = owner.live("current_temperature")
+  fan_mode: hass.Live = owner.live("fan_mode")
+  humidity: hass.Live = owner.live("humidity")
+  hvac_action: hass.Live = owner.live("hvac_action")
+  max_humidity: hass.Live = owner.live("max_humidity")
+  min_humidity: hass.Live = owner.live("min_humidity")
+  preset_mode: hass.Live = owner.live("preset_mode")
+  swing_horizontal_mode: hass.Live = owner.live("swing_horizontal_mode")
+  swing_horizontal_modes: hass.Live = owner.live("swing_horizontal_modes")
+  swing_mode: hass.Live = owner.live("swing_mode")
+  target_humidity_step: hass.Live = owner.live("target_humidity_step")
+  target_temp_high: hass.Live = owner.live("target_temp_high")
+  target_temp_low: hass.Live = owner.live("target_temp_low")
+  temperature: hass.Live = owner.live("temperature")
+  temperature_unit: hass.Live = owner.live("temperature_unit")
+}
+
+class Counter extends Attributes {
+  editable: hass.Live = owner.live("editable")
+  initial: hass.Live = owner.live("initial")
+  maximum: hass.Live = owner.live("maximum")
+  minimum: hass.Live = owner.live("minimum")
+}
+
+class Cover extends Attributes {
+  closed_tilt_positions: hass.Live = owner.live("closed_tilt_positions")
+  current_position: hass.Live = owner.live("current_position")
+  current_tilt_position: hass.Live = owner.live("current_tilt_position")
+  is_closed: hass.Live = owner.live("is_closed")
+  open_tilt_position: hass.Live = owner.live("open_tilt_position")
+  supported_speeds: hass.Live = owner.live("supported_speeds")
+  tilt_end_angle: hass.Live = owner.live("tilt_end_angle")
+  tilt_start_angle: hass.Live = owner.live("tilt_start_angle")
+}
+
+class DeviceTracker extends Attributes {
+  gps_accuracy: hass.Live = owner.live("gps_accuracy")
+  host_name: hass.Live = owner.live("host_name")
+  in_zones: hass.Live = owner.live("in_zones")
+  ip: hass.Live = owner.live("ip")
+  mac: hass.Live = owner.live("mac")
+  source_type: hass.Live = owner.live("source_type")
+  tracking_type: hass.Live = owner.live("tracking_type")
+}
+
+class Event extends Attributes {
+  event_type: hass.Live = owner.live("event_type")
+  event_types: hass.Live = owner.live("event_types")
+  press_count: hass.Live = owner.live("press_count")
+}
+
+class Fan extends Attributes {
+  direction: hass.Live = owner.live("direction")
+  oscillating: hass.Live = owner.live("oscillating")
+  percentage: hass.Live = owner.live("percentage")
+  percentage_step: hass.Live = owner.live("percentage_step")
+  preset_mode: hass.Live = owner.live("preset_mode")
+}
+
+class GeoLocation extends Attributes {
+  source: hass.Live = owner.live("source")
+}
+
+class Group extends Attributes {
+  auto: hass.Live = owner.live("auto")
+  entity_id: hass.Live = owner.live("entity_id")
+  order: hass.Live = owner.live("order")
+}
+
+class Humidifier extends Attributes {
+  action: hass.Live = owner.live("action")
+  available_modes: hass.Live = owner.live("available_modes")
+  current_humidity: hass.Live = owner.live("current_humidity")
+  humidity: hass.Live = owner.live("humidity")
+  max_humidity: hass.Live = owner.live("max_humidity")
+  min_humidity: hass.Live = owner.live("min_humidity")
+  target_humidity_step: hass.Live = owner.live("target_humidity_step")
+}
+
+class Image extends Attributes {
+  access_token: hass.Live = owner.live("access_token")
+}
+
+class InputBoolean extends Attributes {
+  editable: hass.Live = owner.live("editable")
+}
+
+class InputButton extends Attributes {
+  editable: hass.Live = owner.live("editable")
+}
+
+class InputDatetime extends Attributes {
+  day: hass.Live = owner.live("day")
+  editable: hass.Live = owner.live("editable")
+  has_date: hass.Live = owner.live("has_date")
+  has_time: hass.Live = owner.live("has_time")
+  hour: hass.Live = owner.live("hour")
+  minute: hass.Live = owner.live("minute")
+  month: hass.Live = owner.live("month")
+  second: hass.Live = owner.live("second")
+  timestamp: hass.Live = owner.live("timestamp")
+  year: hass.Live = owner.live("year")
+}
+
+class InputNumber extends Attributes {
+  editable: hass.Live = owner.live("editable")
+  initial: hass.Live = owner.live("initial")
+}
+
+class InputSelect extends Attributes {
+  editable: hass.Live = owner.live("editable")
+}
+
+class InputText extends Attributes {
+  editable: hass.Live = owner.live("editable")
+}
+
+/// All a light can have. Reading one this light cannot, by its colour modes, is
+/// a build error.
+class Light extends Attributes {
+  brightness: hass.Live = had("brightness")
+  color_mode: hass.Live = had("color_mode")
+  color_temp_kelvin: hass.Live = had("color_temp_kelvin")
+  effect: hass.Live = had("effect")
+  hs_color: hass.Live = had("hs_color")
+  rgb_color: hass.Live = had("rgb_color")
+  rgbw_color: hass.Live = had("rgbw_color")
+  rgbww_color: hass.Live = had("rgbww_color")
+  xy_color: hass.Live = had("xy_color")
+
+  local function had(attrName: String): hass.Live =
+    if (owner.volatileAttrs.containsKey(attrName)) owner.live(attrName)
+    else
+      throw(#"""
+        \#(owner.entity_id) has no attribute '\#(attrName)'. It can have: \#(owner.volatileAttrs.keys.join(", ")).
+        If its integration adds this one, write `c.attr("\#(attrName)")`.
+        """#)
+}
+
+class Lock extends Attributes {
+  changed_by: hass.Live = owner.live("changed_by")
+  code_format: hass.Live = owner.live("code_format")
+}
+
+class MediaPlayer extends Attributes {
+  app_id: hass.Live = owner.live("app_id")
+  app_name: hass.Live = owner.live("app_name")
+  entity_picture_local: hass.Live = owner.live("entity_picture_local")
+  group_members: hass.Live = owner.live("group_members")
+  is_volume_muted: hass.Live = owner.live("is_volume_muted")
+  media_album_artist: hass.Live = owner.live("media_album_artist")
+  media_album_name: hass.Live = owner.live("media_album_name")
+  media_artist: hass.Live = owner.live("media_artist")
+  media_channel: hass.Live = owner.live("media_channel")
+  media_content_id: hass.Live = owner.live("media_content_id")
+  media_content_type: hass.Live = owner.live("media_content_type")
+  media_duration: hass.Live = owner.live("media_duration")
+  media_episode: hass.Live = owner.live("media_episode")
+  media_playlist: hass.Live = owner.live("media_playlist")
+  media_position: hass.Live = owner.live("media_position")
+  media_position_updated_at: hass.Live = owner.live("media_position_updated_at")
+  media_season: hass.Live = owner.live("media_season")
+  media_series_title: hass.Live = owner.live("media_series_title")
+  media_title: hass.Live = owner.live("media_title")
+  media_track: hass.Live = owner.live("media_track")
+  repeat: hass.Live = owner.live("repeat")
+  shuffle: hass.Live = owner.live("shuffle")
+  sound_mode: hass.Live = owner.live("sound_mode")
+  source: hass.Live = owner.live("source")
+  volume_level: hass.Live = owner.live("volume_level")
+}
+
+class Person extends Attributes {
+  device_trackers: hass.Live = owner.live("device_trackers")
+  editable: hass.Live = owner.live("editable")
+  gps_accuracy: hass.Live = owner.live("gps_accuracy")
+  id: hass.Live = owner.live("id")
+  in_zones: hass.Live = owner.live("in_zones")
+  source: hass.Live = owner.live("source")
+  user_id: hass.Live = owner.live("user_id")
+}
+
+class Remote extends Attributes {
+  activity_list: hass.Live = owner.live("activity_list")
+  current_activity: hass.Live = owner.live("current_activity")
+}
+
+class Scene extends Attributes {
+  entity_id: hass.Live = owner.live("entity_id")
+  id: hass.Live = owner.live("id")
+}
+
+class Schedule extends Attributes {
+  editable: hass.Live = owner.live("editable")
+  next_event: hass.Live = owner.live("next_event")
+}
+
+class Script extends Attributes {
+  current: hass.Live = owner.live("current")
+  last_action: hass.Live = owner.live("last_action")
+  last_triggered: hass.Live = owner.live("last_triggered")
+}
+
+class Sensor extends Attributes {
+  last_reset: hass.Live = owner.live("last_reset")
+}
+
+class Siren extends Attributes {
+  available_tones: hass.Live = owner.live("available_tones")
+}
+
+class Sun extends Attributes {
+  azimuth: hass.Live = owner.live("azimuth")
+  elevation: hass.Live = owner.live("elevation")
+  next_dawn: hass.Live = owner.live("next_dawn")
+  next_dusk: hass.Live = owner.live("next_dusk")
+  next_midnight: hass.Live = owner.live("next_midnight")
+  next_noon: hass.Live = owner.live("next_noon")
+  next_rising: hass.Live = owner.live("next_rising")
+  next_setting: hass.Live = owner.live("next_setting")
+  rising: hass.Live = owner.live("rising")
+}
+
+class Text extends Attributes {
+  pattern: hass.Live = owner.live("pattern")
+}
+
+class Timer extends Attributes {
+  duration: hass.Live = owner.live("duration")
+  editable: hass.Live = owner.live("editable")
+  finishes_at: hass.Live = owner.live("finishes_at")
+  last_transition: hass.Live = owner.live("last_transition")
+  remaining: hass.Live = owner.live("remaining")
+  restore: hass.Live = owner.live("restore")
+}
+
+class Update extends Attributes {
+  auto_update: hass.Live = owner.live("auto_update")
+  display_precision: hass.Live = owner.live("display_precision")
+  in_progress: hass.Live = owner.live("in_progress")
+  installed_version: hass.Live = owner.live("installed_version")
+  latest_version: hass.Live = owner.live("latest_version")
+  release_summary: hass.Live = owner.live("release_summary")
+  release_url: hass.Live = owner.live("release_url")
+  skipped_version: hass.Live = owner.live("skipped_version")
+  title: hass.Live = owner.live("title")
+  update_percentage: hass.Live = owner.live("update_percentage")
+}
+
+class Vacuum extends Attributes {
+  fan_speed: hass.Live = owner.live("fan_speed")
+}
+
+class Valve extends Attributes {
+  current_position: hass.Live = owner.live("current_position")
+  is_closed: hass.Live = owner.live("is_closed")
+}
+
+class WaterHeater extends Attributes {
+  away_mode: hass.Live = owner.live("away_mode")
+  current_temperature: hass.Live = owner.live("current_temperature")
+  operation_list: hass.Live = owner.live("operation_list")
+  operation_mode: hass.Live = owner.live("operation_mode")
+  target_temp_high: hass.Live = owner.live("target_temp_high")
+  target_temp_low: hass.Live = owner.live("target_temp_low")
+  temperature: hass.Live = owner.live("temperature")
+  temperature_unit: hass.Live = owner.live("temperature_unit")
+}
+
+class Weather extends Attributes {
+  apparent_temperature: hass.Live = owner.live("apparent_temperature")
+  cloud_coverage: hass.Live = owner.live("cloud_coverage")
+  dew_point: hass.Live = owner.live("dew_point")
+  humidity: hass.Live = owner.live("humidity")
+  ozone: hass.Live = owner.live("ozone")
+  precipitation_unit: hass.Live = owner.live("precipitation_unit")
+  pressure: hass.Live = owner.live("pressure")
+  pressure_unit: hass.Live = owner.live("pressure_unit")
+  temperature: hass.Live = owner.live("temperature")
+  temperature_unit: hass.Live = owner.live("temperature_unit")
+  uv_index: hass.Live = owner.live("uv_index")
+  visibility: hass.Live = owner.live("visibility")
+  visibility_unit: hass.Live = owner.live("visibility_unit")
+  wind_bearing: hass.Live = owner.live("wind_bearing")
+  wind_gust_speed: hass.Live = owner.live("wind_gust_speed")
+  wind_speed: hass.Live = owner.live("wind_speed")
+  wind_speed_unit: hass.Live = owner.live("wind_speed_unit")
+}
+
+class Zone extends Attributes {
+  device_trackers: hass.Live = owner.live("device_trackers")
+  editable: hass.Live = owner.live("editable")
+  passive: hass.Live = owner.live("passive")
+  persons: hass.Live = owner.live("persons")
+  radius: hass.Live = owner.live("radius")
+}

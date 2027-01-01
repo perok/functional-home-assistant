@@ -1,0 +1,33 @@
+/// The page: the card every island's tree hangs from, the site's own too
+/// (ADR 0002). `components/popup.pkl` builds it; an author never writes one.
+module core.page
+
+import "group.pkl" as groupMod
+import "node.pkl" as nodeMod
+import "slot.pkl" as slotMod
+
+const local bodySlot: slotMod.NodesSlot = slotMod.nodes("body")
+const local popupsSlot: slotMod.NodesSlot = slotMod.nodes("popups")
+
+/// The node `root`: the island's tree and the element `popups` an open
+/// popup is shown in, nothing else.
+class Page extends nodeMod.Node {
+  id = "root"
+  card = "page"
+  hidden body: nodeMod.Node
+  /// What the `popups` element holds: `components/popup.pkl`'s choice.
+  hidden popupsFill: groupMod.Content = new Listing {}
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-page"
+    layoutCell = false
+    // An open popup makes the body `inert` (`src/js/modal.ts`), which a repaint
+    // must keep. Neither has a box: the card in it is laid out by what holds
+    // the page.
+    template = #"<div class="fh-page" data-preserve-attr="inert">\#(bodySlot)</div>\#(popupsSlot)"#
+    css = ".fh-page{display:contents}"
+  }
+  slots {
+    bodySlot.of(new Listing { body })
+    popupsSlot.of(new Listing { (groupMod.inner("div", "", popupsFill)) { id = "popups" } })
+  }
+}

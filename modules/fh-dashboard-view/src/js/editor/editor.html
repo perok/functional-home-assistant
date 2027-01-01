@@ -1,0 +1,66 @@
+<div id="fh-editor" data-shows="text">
+  <aside id="fh-files">
+    <div class="fh-hd">Dashboards</div>
+    <ul id="fh-file-list"></ul>
+    <button id="fh-dump-refresh" title="Re-fetch the entity dump from Home Assistant; swaps in only if every dashboard still builds (old dump kept as a dated backup)">↻ refresh dump</button>
+  </aside>
+  <main id="fh-main" data-view="text">
+    <div id="fh-mode">
+      <button id="fh-card-line" title="The file, at the line of the card picked" aria-pressed="true">Text</button>
+      <button id="fh-card-form" title="What the card picked is given" aria-pressed="false">Form</button>
+      <code id="fh-card-text"></code>
+    </div>
+    <div id="fh-card" hidden>
+      <button id="fh-card-around" title="Pick the card around this one">Around it</button>
+      <button id="fh-card-up" title="Move it before the one above it in the text" aria-label="Move up">↑</button>
+      <button id="fh-card-down" title="Move it after the one below it in the text" aria-label="Move down">↓</button>
+      <button id="fh-card-move" title="Put it by another card, which you pick next">Move to…</button>
+      <button id="fh-card-add" title="Write another card by it">Add…</button>
+      <button id="fh-card-debug" title="What Home Assistant says of its entities">Debug</button>
+      <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
+      <span id="fh-card-why"></span>
+    </div>
+    <div id="fh-views">
+      <div id="fh-editor-host"></div>
+      <div id="fh-form">
+        <form id="fh-add" hidden>
+          <div id="fh-add-list">
+            <input id="fh-add-find" type="search" placeholder="Find a card" aria-label="Find a card" />
+            <ul id="fh-add-cards"></ul>
+          </div>
+          <div id="fh-add-one" hidden>
+            <button type="button" id="fh-add-back">← All cards</button>
+            <b id="fh-add-name"></b>
+            <p id="fh-add-doc"></p>
+            <div id="fh-add-takes"></div>
+            <button type="button" id="fh-add-after" class="does" title="Write it after the card picked">Add after it</button>
+            <button type="button" id="fh-add-inside" class="does" title="Write it last inside the card picked">Add inside it</button>
+          </div>
+          <button type="button" id="fh-add-close" title="Close" aria-label="Close">✕</button>
+        </form>
+        <form id="fh-set" hidden></form>
+        <p id="fh-form-none">Press <i>Pick a card</i>, then tap one in the preview.</p>
+      </div>
+    </div>
+  </main>
+  <section id="fh-preview">
+    <div class="fh-hd">Preview: <select id="fh-preview-slug"></select><a id="fh-preview-link" target="_blank" title="The preview in a tab of its own, or for another admin, while this editor is open">Open</a><button id="fh-pick" aria-pressed="false" title="A tap on a card picks it instead of pressing it">Pick a card</button><button id="fh-undo" title="Take back the last change of the text" disabled>Undo</button></div>
+    <iframe id="fh-preview-frame" title="dashboard preview"></iframe>
+    <div id="fh-peek" hidden>
+      <code id="fh-peek-text"></code>
+      <button id="fh-peek-around" title="Pick the card around this one">Around it</button>
+      <button id="fh-peek-edit" title="Change it, or move it">Edit</button>
+      <button id="fh-card-after" title="Put it in this one's list, after it">After it</button>
+      <button id="fh-card-inside" title="Put it last inside this one">Inside it</button>
+      <button id="fh-card-stay">Cancel</button>
+      <span id="fh-peek-why"></span>
+    </div>
+  </section>
+  <div id="fh-status"><span id="fh-status-file"></span><button id="fh-status-build" hidden></button><span id="fh-status-msg"></span><span id="fh-status-cards"></span><span id="fh-status-lsp"></span></div>
+  <nav id="fh-bar">
+    <button data-pane="files" aria-pressed="false">Files</button>
+    <button data-pane="text" aria-pressed="true">Editor</button>
+    <button data-pane="preview" aria-pressed="false">Preview</button>
+    <button id="fh-save" title="Ctrl+S" disabled>Save</button>
+  </nav>
+</div>

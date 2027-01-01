@@ -1,0 +1,91 @@
+/// Calls every method of `pkl:base` that takes a function. Each of those call
+/// sites remembers the last three functions it was given, for the life of the
+/// process, and a function holds the whole site it was written in; past three
+/// it stops remembering (`PklBuild.unpinned`, ADR 0036).
+///
+/// A method called on a `List`, a `Set`, a `Listing` … is a call site each.
+module fh.unpin
+
+local xs = List(1, 2, 3)
+local s = Set(1, 2, 3)
+local m = Map("a", 1, "b", 2)
+local listing = new Listing { 1; 2 }
+local mapping = new Mapping { ["a"] = 1 }
+
+local function collection(c: Collection): List = List(
+  c.map((x) -> x),
+  c.mapIndexed((i, x) -> x),
+  c.mapNonNull((x) -> x),
+  c.mapNonNullIndexed((i, x) -> x),
+  c.flatMap((x) -> List(x)),
+  c.flatMapIndexed((i, x) -> List(x)),
+  c.filter((x) -> true),
+  c.filterIndexed((i, x) -> true),
+  c.every((x) -> true),
+  c.any((x) -> false),
+  c.find((x) -> true),
+  c.findOrNull((x) -> true),
+  c.findLast((x) -> true),
+  c.findLastOrNull((x) -> true),
+  c.count((x) -> true),
+  c.partition((x) -> true),
+  c.takeWhile((x) -> true),
+  c.takeLastWhile((x) -> true),
+  c.dropWhile((x) -> true),
+  c.dropLastWhile((x) -> true),
+  c.fold(0, (r, x) -> r),
+  c.foldBack(0, (x, r) -> r),
+  c.foldIndexed(0, (i, r, x) -> r),
+  c.reduce((r, x) -> r),
+  c.reduceOrNull((r, x) -> r),
+  c.groupBy((x) -> x),
+  c.minBy((x) -> x),
+  c.minByOrNull((x) -> x),
+  c.maxBy((x) -> x),
+  c.maxByOrNull((x) -> x),
+  c.minWith((x, y) -> x < y),
+  c.minWithOrNull((x, y) -> x < y),
+  c.maxWith((x, y) -> x < y),
+  c.maxWithOrNull((x, y) -> x < y),
+  c.sortBy((x) -> x),
+  c.sortWith((x, y) -> x < y),
+  c.toMap((x) -> x, (x) -> x)
+)
+
+result = List(
+  collection(xs),
+  collection(s),
+  xs.distinctBy((x) -> x),
+  xs.isDistinctBy((x) -> x),
+  xs.findIndex((x) -> true),
+  xs.findIndexOrNull((x) -> true),
+  xs.findLastIndex((x) -> true),
+  xs.findLastIndexOrNull((x) -> true),
+  m.map((k, v) -> Pair(k, v)),
+  m.mapKeys((k, v) -> k),
+  m.mapValues((k, v) -> v),
+  m.flatMap((k, v) -> Map(k, v)),
+  m.filter((k, v) -> true),
+  m.every((k, v) -> true),
+  m.any((k, v) -> false),
+  m.fold(0, (r, k, v) -> r),
+  listing.fold(0, (r, x) -> r),
+  listing.foldIndexed(0, (i, r, x) -> r),
+  listing.every((x) -> true),
+  listing.any((x) -> false),
+  listing.isDistinctBy((x) -> x),
+  listing.distinctBy((x) -> x),
+  mapping.fold(0, (r, k, v) -> r),
+  mapping.every((k, v) -> true),
+  mapping.any((k, v) -> false),
+  IntSeq(0, 1).map((x) -> x),
+  IntSeq(0, 1).fold(0, (r, x) -> r),
+  "a".ifNonNull((x) -> x),
+  "a".replaceAllMapped(Regex("a"), (x) -> x.value),
+  "a".replaceFirstMapped(Regex("a"), (x) -> x.value),
+  "a".replaceLastMapped(Regex("a"), (x) -> x.value),
+  "a".takeWhile((x) -> true),
+  "a".takeLastWhile((x) -> true),
+  "a".dropWhile((x) -> true),
+  "a".dropLastWhile((x) -> true)
+).toString()

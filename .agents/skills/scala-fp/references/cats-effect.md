@@ -238,7 +238,7 @@ Supervisor[IO](await = false).use { supervisor =>
 Cats Effect 3 uses a **work-stealing scheduler** on the JVM:
 - **Compute pool**: CPU-bound fibers (default: N threads where N = CPU cores)
 - **Blocking pool**: for `IO.blocking { }` — unbounded, elastic
-- **Scheduler thread**: for sleep/timeout
+- **Timers** (sleep/timeout): each compute worker owns its own, so a long uncooperative step delays them
 
 ```scala
 // Check which thread a fiber is on:
@@ -247,3 +247,16 @@ IO(Thread.currentThread().getName).flatMap(IO.println)
 // Shift to a specific ExecutionContext:
 IO.evalOn(IO(compute()), myExecutionContext)
 ```
+
+### Starvation warnings: match them to the GC log before moving work
+
+"Your CPU is probably starving" says a timer ran late, not why. Before looking for a missing
+`IO.blocking`, boot with `-Xlog:gc:file=gc.log:uptime` and compare times: at boot here the warning
+came at the end of a 160-210 ms `Pause Full (Metadata GC Threshold)`, which no thread pool avoids.
+To see smaller delays, lower `-Dcats.effect.cpu.starvation.check.interval` and `.threshold`.
+
+What does belong on `IO.blocking`, though it is only CPU: a single step of a second or more that
+cannot yield (decoding a site, `compiledIn`, `PklDump.render`). Each compute worker owns its timers,
+so on a one or two core box they wait for the step to end. Steps of microseconds (a frame, a render of a
+node) stay on compute: the shift costs more than it saves. Numbers: `docs/experiments.md`, "The
+starvation warning at boot".

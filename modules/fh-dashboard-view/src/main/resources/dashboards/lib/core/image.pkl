@@ -1,0 +1,22 @@
+/// Where a picture comes from, and one behind a card
+/// ([[node.LayoutNode.background]]).
+module core.image
+
+/// A picture's address: a link, or the picture itself as `data:image/…`. Any
+/// kind a browser shows, SVG among them. No quotes, spaces or angle brackets,
+/// so it goes into markup and CSS as it is: a `data:` one is base64 or
+/// percent-encoded.
+typealias Address = String(matches(Regex(#"(https?://|data:image/)[^\s"'<>`\\]+"#)))
+
+/// `address` as a CSS value.
+const function url(address: Address): String = "url('\(address)')"
+
+/// The picture fills the card, cropped, under a coat of the card's own surface
+/// (its tint, if it has one), which is what the text on it is read against:
+/// light in a light theme, dark in a dark one. At 80 % the theme's dim text
+/// keeps a contrast of 4.5 over any picture, a black or a white one too
+/// (`ImageSmokeSuite`).
+const css: String = """
+  .fh-cell.fh-pictured{--_fh-coat:color-mix(in srgb,var(--fh-tint,var(--fh-surface)) var(--fh-coat,80%),transparent);
+  background:linear-gradient(var(--_fh-coat),var(--_fh-coat)),var(--fh-picture) center/cover no-repeat}
+  """

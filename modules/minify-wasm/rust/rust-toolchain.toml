@@ -1,0 +1,5 @@
+# Exact, because CI rebuilds minify.wasm and compares the bytes.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-wasip1"]
+profile = "minimal"

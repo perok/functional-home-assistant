@@ -30,40 +30,40 @@ Indexed by [Repowise](https://repowise.dev). Last indexed: 2026-08-12 (commit a1
 
 ### Architecture
 **Files:** 209 | **Lines:** 56614
-functional-home-assistant is a scala codebase of 209 files. Execution starts at home-addon/run.sh, modules/fh-datastar-view/src/js/editor/app.js, modules/fh-datastar-view/src/main/resources/editor/index.html and 2 other entry points. Start here when reading the codebase. Ranked by PageRank over the import graph: the files most of the codebase ultimately depends on.
+functional-home-assistant is a scala codebase of 209 files. Execution starts at home-addon/run.sh, modules/fh-dashboard-view/src/js/editor/app.js, modules/fh-dashboard-view/src/main/resources/editor/index.html and 2 other entry points. Start here when reading the codebase. Ranked by PageRank over the import graph: the files most of the codebase ultimately depends on.
 
 ### Key modules
 - `modules/fh-domain/src/main/scala/fh/codegen/utils` — modules/fh-domain/src/main/scala/fh/codegen/utils · modules/fh-domain/src/main/scala/fh/domain/utils ·…
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime` — modules/fh-datastar-view/src/main/scala/fh/view/runtime
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime` — modules/fh-dashboard-view/src/main/scala/fh/view/runtime
 **Language:** scala | **Files:** 16 | **Public symbols:** 427 / 427
 Covers the 16…
-- `modules/fh-datastar-view` — modules/fh-datastar-view · modules/fh-datastar-view/src/js · modules/fh-datastar-view/src/js/editor ·…
+- `modules/fh-dashboard-view` — modules/fh-dashboard-view · modules/fh-dashboard-view/src/js · modules/fh-dashboard-view/src/js/editor ·…
 - `modules/ha-api/src/main/scala/api` — modules/ha-api/src/main/scala/api · modules/ha-api/src/main/scala/api/homeassistant · modules/ha-api/src/main/scala/api/homeassistant/rest…
 - `modules/fh-codegen-plugin/src/main/scala/fh` — modules/fh-codegen-plugin/src/main/scala/fh · modules/fh-codegen-plugin/src/main/scala/fh/codegen
 **Language:** scala | **Files:** 9 |…
 - `modules/home/src/main/scala` — modules/home/src/main/scala · project · scripts/.scala-build/scripts_225cd454fd-473eb08237/src_generated/main ·…
 
 ### Entry points
-- `modules/fh-datastar-view/src/js/editor/app.js`
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/Server.scala`
+- `modules/fh-dashboard-view/src/js/editor/app.js`
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/Server.scala`
 - `modules/ha-api/src/main/scala/api/homeassistant/ws/protocol/server.scala`
 
 ### Files that need care (bug-fix history first, then churn — check `get_risk` before editing)
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/Renderer.scala` — 5 bug fixes, last fix yesterday (bug magnet); 70 commits/90d
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/Server.scala` — 3 bug fixes, last fix 6 days ago; 40 commits/90d
-- `modules/fh-datastar-view/src/test/scala/fh/view/runtime/RendererSuite.scala` — 3 bug fixes, last fix 4 weeks ago; 49 commits/90d
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/ServerApp.scala` — 3 bug fixes, last fix 4 weeks ago; 26 commits/90d
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/Sessions.scala` — 2 bug fixes, last fix 6 days ago; 6 commits/90d
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/Renderer.scala` — 5 bug fixes, last fix yesterday (bug magnet); 70 commits/90d
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/Server.scala` — 3 bug fixes, last fix 6 days ago; 40 commits/90d
+- `modules/fh-dashboard-view/src/test/scala/fh/view/runtime/RendererSuite.scala` — 3 bug fixes, last fix 4 weeks ago; 49 commits/90d
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/ServerApp.scala` — 3 bug fixes, last fix 4 weeks ago; 26 commits/90d
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/Sessions.scala` — 2 bug fixes, last fix 6 days ago; 6 commits/90d
 
 ### Code health
-Three co-equal signals: defect risk 8.67/10 avg, hotspot health 5.68/10 (stable), worst `modules/fh-datastar-view/src/main/scala/fh/view/model/Dashboard.scala` at 2.4/10 · maintainability 9.39/10 · performance risk 19 open static I/O-in-loop / N+1 findings. Detail: `get_health()`.
+Three co-equal signals: defect risk 8.67/10 avg, hotspot health 5.68/10 (stable), worst `modules/fh-dashboard-view/src/main/scala/fh/view/model/Dashboard.scala` at 2.4/10 · maintainability 9.39/10 · performance risk 19 open static I/O-in-loop / N+1 findings. Detail: `get_health()`.
 
 Critical files:
 - `modules/ha-api/src/main/scala/api/homeassistant/ws/protocol/client.scala` — untested hotspot — impact −2.0
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/StateStore.scala` — untested hotspot — impact −2.0
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/ServerApp.scala` — untested hotspot — impact −2.0
-- `modules/fh-datastar-view/src/main/scala/fh/view/runtime/Renderer.scala` — untested hotspot — impact −2.0
-- `modules/fh-datastar-view/src/main/scala/fh/view/model/Dashboard.scala` — untested hotspot — impact −2.0
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/StateStore.scala` — untested hotspot — impact −2.0
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/ServerApp.scala` — untested hotspot — impact −2.0
+- `modules/fh-dashboard-view/src/main/scala/fh/view/runtime/Renderer.scala` — untested hotspot — impact −2.0
+- `modules/fh-dashboard-view/src/main/scala/fh/view/model/Dashboard.scala` — untested hotspot — impact −2.0
 
 ### Standing decisions (ask `get_why` before diverging)
 - 0006 — Pkl as the dashboard authoring language (typed dashboards)

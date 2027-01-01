@@ -1,0 +1,592 @@
+/// Taps — what a click does, as the Datastar expression a card splices into
+/// `data-on:click`. The author's verbs are `c.tap` (`components/tap.pkl`); this
+/// is the kit a component builds on.
+module core.tap
+
+import "node.pkl" as nodeMod
+import "predicate.pkl" as pred
+import "slot.pkl" as slotMod
+import "simple.pkl" as simpleMod
+import "../hass.pkl"
+import "../hass/actions.pkl" as hassActions
+
+/// The path of a page of the site: `"kitchen"`, or `"upstairs/bedroom"`. An
+/// argument of this type is given by a list of the pages in the editor's form.
+typealias PagePath = String
+
+/// HA expands an area or a floor when the call runs, so a light added to the
+/// room later is included. A tally (`q.from(…).where(…).count()`) the server
+/// expands at the press, to the candidates present then.
+typealias Target = hass.Entity|hass.Area|hass.Floor|pred.Tally
+
+typealias CallValue = hass.DataValue
+
+// The slots a tap fills ([[tapSlots]]), for the template pieces below and the
+// cards that place them.
+/// The call a tap declares, as its template pieces place it ([[post]]).
+const tapCall: slotMod.CallSlot = new { name = "tap" }
+const onclick: slotMod.Slot = slotMod.textRaw("onclick")
+/// The tap's own refusal ([[refusedStates]]) and the card's (`nodeMod.disabledSlot`).
+const tapDisabled: slotMod.Slot = slotMod.bool("tapDisabled")
+const disabled: slotMod.Slot = slotMod.bool("disabled")
+const tappable: slotMod.Slot = slotMod.bool("tappable")
+const busy: slotMod.Slot = slotMod.bool("busy")
+const busyVisual: slotMod.Slot = slotMod.bool("busyVisual")
+const current: slotMod.Slot = slotMod.bool("current")
+/// Set on an anchor to somewhere else ([[link]]).
+const newTab: slotMod.Slot = slotMod.bool("newTab")
+/// The path a navigate goes to, which the build holds to a page there is, and
+/// which [[navSpinner]] reads as `jsValue`.
+const navPath: slotMod.Slot = slotMod.slot("navPath")
+
+/// A [[Press]] or a [[Click]], rendered in one place ([[tapRoute]]).
+///
+/// A card that can be an anchor must prefer `href` when set: that is what gives
+/// a navigate real link behaviour (middle-click, open-in-new-tab, no JS).
+abstract class TapAction {
+  href: String? = null
+  /// The page a navigate goes to, so a card can mark the one already open
+  /// ([[currentSlots]]).
+  hidden page: String? = null
+  /// Nodes this tap brings onto the page from elsewhere: the popup it opens.
+  /// [[tapRoute]] puts them on the call it declares ([[slotMod.CallSlot.carries]]).
+  hidden carries: List<nodeMod.Node> = List()
+  /// While this tap's POST is in flight a second click is a no-op (ADR 0019).
+  /// Set by the KIND of tap, never by a card: a navigate answers by repainting
+  /// the page or loading another, and a popup's close sends no request.
+  busy: Boolean = false
+  /// Whether the in-flight window also dims and spins. `false` keeps the
+  /// re-click guard, for a control whose action answers too fast for a flicker
+  /// to mean anything.
+  busyVisual: Boolean = true
+  /// How a pill shows this tap unless told otherwise, set by the verb: an MDI
+  /// name, and a label that names an icon-only pill to a screen reader.
+  hidden icon: String? = null
+  hidden label: String? = null
+  /// What lights a pill sending this: a toggle's entity being on. None for an
+  /// effect or a popup, whose pill is not lit by state.
+  hidden lit: slotMod.Reading? = null
+}
+
+/// A declared call ([[post]]): what HA is asked ([[Call]]), or this viewer's
+/// choice of a node variable ([[SetVar]]). Its answer is a wait worth showing.
+abstract class Press extends TapAction {
+  busy = true
+  /// What the server runs at the press (`Dashboard.calls`, ADR 0023).
+  hidden decl: slotMod.CallDecl
+  /// This, and `next` once it is done: `c.tap.activate(film).then(v.choose("film"))`.
+  /// `next` is left out if Home Assistant refuses this one. The button looks as
+  /// for this one, and is busy until both are done.
+  function then(next: Press): Sequence =
+    let (all = stepsOf(this) + stepsOf(next)) new Sequence { presses = all }
+}
+
+/// Presses made one after the other by one tap ([[Press.then]]).
+class Sequence extends Press {
+  hidden presses: List<Press>(length > 1)
+  icon = presses.first.icon
+  label = presses.first.label
+  lit = presses.first.lit
+  carries = presses.flatMap((p) -> p.carries)
+  decl = let (ps = presses) new slotMod.SequenceCall { steps = ps.map((p) -> p.decl) }
+}
+
+const local function stepsOf(p: Press): List<Press> =
+  if (p is Sequence) p.presses else List(p)
+
+class Call extends Press {
+  /// `"<domain>/<service>"`: a literal, or a reading of the target's live
+  /// state ([[stateService]]), which the server runs again at the press.
+  service: slotMod.Reading|String
+  /// Named by the tap, never borrowed from the card, so a card may show one
+  /// entity and act on another, or on a room. Null for a service that takes
+  /// none ([[run]]).
+  target: Target?
+  /// What HA gets as the call's data, by HA's field name.
+  data: Mapping<String, CallValue|slotMod.Expr> = new {}
+  /// What the target leaves out, HA resolving it at every call ([[exclude]]).
+  excluding: Listing<Target> = new {}
+  /// The target without `x`: an entity, a room, a floor, or a set, whose
+  /// members present at the press are left out. HA 2026.11 or later.
+  function exclude(x: Target|pred.TallyOf): this =
+    if (target == null) throw("exclude: the call names no target to leave anything out of.")
+    else let (self = this) (self) { excluding { if (x is pred.TallyOf) x.count() else x as Target } }
+  /// `call("light/turn_on", l).with("effect", "colorloop")`, or
+  /// `.with("hs_color", List(120, 100))`. HA gets the value as typed here. For
+  /// a field the dump lists, the service's own `data` checks the name too.
+  function with(key: String, value: CallValue): this =
+    let (self = this) (self) { data { [key] = value } }
+  /// `key` set to what the press posts as `p`: a drag's position.
+  function posting(key: String, p: slotMod.PostedRead): this = postingChecked(key, p, List())
+  /// [[posting]] kept to what `checks` ([[simpleMod.within]], [[simpleMod.checkCel]])
+  /// let through: a posted value outside them gives the field no value, and the
+  /// press is refused before HA hears of it.
+  function postingChecked(key: String, p: slotMod.PostedRead, checks: List<simpleMod.Step>): this =
+    let (self = this) (self) {
+      data { [key] = new slotMod.Expr { source = p; steps { ...checks } } }
+    }
+  /// States of the target in which this call is meaningless, so every card that
+  /// sends it refuses the press. On the call rather than the card, so a second
+  /// card sending the same call cannot go unguarded. Not the busy guard: this
+  /// follows the ENTITY, including a lock someone moved from its keypad.
+  disabledWhile: Listing<String> = new {}
+  decl = serviceOf(this)
+}
+
+/// A tap that is its own click: `onclick`, one JS expression. It vibrates the
+/// phone wherever it is placed ([[felt]]).
+open class Click extends TapAction {
+  onclick: String
+}
+
+/// `js`, one expression, vibrating the phone first. For what the browser does
+/// alone: the page's script feels every press that posts or navigates
+/// (`shell.ts`).
+const function felt(js: String): String = "(fhPressed(), \(js))"
+
+/// A choice of a node variable (`varMod.Variable.choose`), declared at the
+/// nearest node above that declares it. It answers once its readers have
+/// re-rendered.
+open class SetVar extends Press {
+  variable: String
+  /// Null clears the choice, back to the declared value.
+  value: String?
+  decl = let (t = this) new slotMod.SetVarCall { variable = t.variable; value = t.value }
+}
+
+// URLs are relative to the page's <base href>, which is the ingress prefix
+// behind the HA proxy. Every route names the dashboard slug so the server can
+// admit only calls that dashboard declares (ADR 0023): `{{dashboardSlug}}`.
+
+/// The press of the call `s` names: its pending ask, its id, and as the body (a
+/// `payload`, which the bundle sends instead of the signals) the page's `conn`,
+/// whose session a choice is made in, then each of `posts` beside its key
+/// and what the node shows of the call. `posts` are the card's, since one
+/// template serves every node of it; each node's call says how its value is
+/// typed.
+///
+/// Sent once (`retryMaxCount: 0`): the bundle retries an unreachable server for
+/// minutes by default, holding the control busy, and a retry that lands posts a
+/// value the control has since let go of. One that cannot be sent fails at
+/// once ([[followed]]).
+const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead|slotMod.PostedJson>): String =
+  "\(s.pending)@post('sse/call/{{dashboardSlug}}/\(s.callId)?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {"
+    + posts.map((p) -> "'\(p.key)': \(p.js)").join(", ")
+    + "}, seen: \(s.seen) } })"
+
+/// The signal with what the card's last command gave back, as JSON text; `''`
+/// until it has. A template sets it to `''` as it presses, or an answer that is
+/// refused would leave the one before.
+const outputSig: String = "_{{id}}__output"
+
+// What a card writes for a guarded tap:
+//
+//   \(tapMod.pressAttrs)\(tapMod.busyVisual.ifSet(glyph.ifTrue(" " + tapMod.busyShapeClass)))
+//
+// [[pressAttrs]] carries its own [[busy]] sections, so a card places it
+// unconditionally. Their signal names must match what the server
+// patches on a refusal (ADR 0024), which a third-party card should not need to
+// know. The spinner is the card's to place: only its template knows which
+// element hosts the glyph.
+
+// ---- refusal ---------------------------------------------------------------
+//
+// A node refuses while its tap does (`tapDisabled`) or its card says so
+// (`disabled`). Everything below reads the two through [[refused]].
+
+/// The refusal as one JS expression. `||` binds tighter than `?:`, so a guard
+/// needs no parentheses round it.
+const refused: String =
+  tapDisabled.ifSet(tapDisabled.jsValue)
+    + tapDisabled.ifSet(disabled.ifSet(" || "))
+    + disabled.ifSet(disabled.jsValue)
+
+/// `s`, when the node carries either refusal slot.
+const function whenRefusable(s: String): String =
+  tapDisabled.ifSetElse(s, disabled.ifSet(s))
+
+/// `s` while the node refuses now. Document form only: the patch form withholds
+/// the values, and the binding beside it keeps the state live.
+const function refusedNow(s: String): String =
+  tapDisabled.ifTrueElse(s, disabled.ifTrue(s))
+
+/// `fh-disabled` + `fh-loading` while `sig` is truthy, and `fh-disabled` also
+/// while the node refuses — in ONE binding, because a second binding of the
+/// same class on an element is dropped.
+const function inFlightOrRefused(sig: String): String =
+  #"data-class:fh-disabled="$\#(sig)"# + whenRefusable(" || " + refused)
+    + #"" data-class:fh-loading="$\#(sig)""#
+
+/// The disabled look alone, for `busyVisual = false`.
+const refusedClass: String =
+  whenRefusable(#" data-class:fh-disabled=""# + refused + "\"")
+
+/// The refusal as a real `disabled`, for a form control, so the browser also
+/// drops it from the tab order.
+const refusedAttr: String =
+  refusedNow(" disabled") + whenRefusable(#" data-attr:disabled=""# + refused + "\"")
+
+/// The prefix that makes a handler a no-op while the node refuses. This is what
+/// stops the post on a host that cannot be `disabled` (a tile's `<article>`);
+/// it stays on hosts that can, so no card can be the one that forgot it.
+const refusalGuard: String = whenRefusable(refused + " ? '' : ")
+
+const local function guardOn(sig: String): String = "$" + sig + " ? '' : "
+
+/// A tap's own busy signal, and the slider's separate commit one
+/// ([[busyGuardChange]]).
+const busySig: String = "_{{id}}__busy"
+const busyChangeSig: String = "_{{id}}__busy_change"
+
+/// Why the last press on this control failed, as text; `''` when it did not.
+/// Busy ends on either outcome, so without it a refusal looks like a success once
+/// the global toast is gone. The server sets it on a refused call (keyed on
+/// `?node={{id}}`), the page on an answer it cannot read ([[followed]]).
+const errorSig: String = "_{{id}}__error"
+
+/// The page's half, on the element that ISSUES the action: `data-fh-tap`
+/// (`src/js/tap.ts`) keeps [[busySig]] and [[errorSig]] from that element's own
+/// posts, and the shell finds a pressed control by it. `which` names a node's
+/// second one ([[busyChangeSig]]).
+const local function followed(which: String): String = #"data-fh-tap="{{id}}\#(which)""#
+
+/// `fh-error` is the base stylesheet's to paint (`core/css.pkl`).
+const function failedClass(sig: String): String =
+  #"data-class:fh-error="$\#(sig)""#
+
+/// The whole in-flight and error contract for one control, as one splice. The
+/// leading spaces sit inside the sections, so an unguarded tap emits nothing.
+const guard: String = guardMechanism + guardLook
+
+/// Must sit on the element that ISSUES the action ([[followed]]).
+const guardMechanism: String = busy.ifSet(" " + followed(""))
+
+/// Separate from [[guardMechanism]] for a card whose acting element is not its
+/// visible one: a theme's switch may hide its `<input>`, so an outline there is
+/// one nobody sees.
+const guardLook: String =
+  busyVisual.ifSetElse(" " + inFlightOrRefused(busySig) + " " + failedClass(errorSig), refusedClass)
+
+/// Puts an optimistic control back where the server last said it was, when an
+/// action on this node is refused: a refusal sends no state frame to correct
+/// it. `restore` is the assignment that reads the server-owned signal back.
+const function restoreOnRefusal(restore: String): String =
+  #"data-on-signal-patch-filter="{include:/^\#(errorSig)$/}" data-on-signal-patch="$\#(errorSig) && (\#(restore))""#
+
+/// [[guard]]'s half for INSIDE the click expression. Spliced into the template,
+/// not the expression: a tap's expression is a transform's output, inserted
+/// raw, so a `{{id}}` in it would never be filled.
+const guardClick: String = busy.ifSet(guardOn(busySig))
+
+// A theme swaps the class through `Theme.classes`, so a card's CSS tells a
+// spinning glyph by `aria-busy`, which no theme rule reaches. `cond` reads
+// `$<sig>` and its slow copy, `$<sig>_slow`. The word, since `data-attr` writes a
+// bare `true` as `aria-busy=""`, which says not busy.
+const local function busySpinnerWhen(sig: String, cond: String): String =
+  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond) && 'true'""#
+
+/// `<sig>_slow`, a copy a moment late, so a fast action never shows a spinner
+/// (`src/js/tap.ts`). Before the attributes that read it.
+const local function slowCopy(sig: String): String = #"data-fh-slow="\#(sig)""#
+
+const local function busySpinner(sig: String): String = busySpinnerWhen(sig, "$\(sig)_slow")
+
+/// The spinner splice, for an element hosting an `i.mdi` glyph.
+const busyShapeClass: String = busySpinner("_{{id}}__busy")
+
+/// [[busyShapeClass]] for a host that holds text (a tab): a theme's spinner
+/// may be a mask around an icon, so this draws `fh-busy-after` instead.
+const busyTextClass: String =
+  slowCopy("_{{id}}__busy") + #" data-class:fh-busy-after="$_{{id}}__busy_slow""#
+
+/// The slider's value-commit guard, on its own signal: a slider may also have a
+/// guarded power button, and one element's `finished` must not clear the
+/// other's busy (ADR 0019).
+///
+///   <input … \(tapMod.busyAttrsChange)
+///     data-on:change="\(tapMod.busyGuardChange)@post(…)" />
+///   <div class="fh-slider" … \(tapMod.busyClassChange)>
+///
+/// Disabling the input while busy is safe because busy starts on RELEASE, never
+/// mid-drag.
+const busyGuardChange: String = guardOn(busyChangeSig)
+// The error stays on [[errorSig]]: a refusal is a fact about the node.
+const busyAttrsChange: String =
+  followed(" change") + refusedNow(" disabled")
+    + #" data-attr:disabled="$\#(busyChangeSig)"# + whenRefusable(" || " + refused) + "\""
+const busyClassChange: String =
+  inFlightOrRefused(busyChangeSig) + " " + failedClass(errorSig)
+/// For the slider's head badge, which spins for the whole commit.
+const busyShapeClassChange: String = busySpinner("_{{id}}__busy_change")
+
+/// What a press runs. The arm is picked by whether [[tapSlots]] placed [[tapCall]]. A lock
+/// tile's bytes stay constant across lock/unlock: the service it saw rides
+/// `seen`, a signal (ADR 0017).
+const click: String =
+  refusalGuard + tapCall.ifSetElse(post(tapCall, List()), onclick.raw)
+
+/// The click alone, for a card that places the rest of [[pressAttrs]] itself:
+/// its pressed element is not the one that looks pressed, or cannot be
+/// `disabled`.
+const clickAttr: String = #"data-on:click="\#(guardClick)\#(click)""#
+
+/// Everything a pressable element carries: the click, the refusal and the
+/// in-flight look.
+const pressAttrs: String = clickAttr + refusedAttr + guard
+
+/// Every state in which this tap must refuse the press: the call's own
+/// [[Call.disabledWhile]], plus `unavailable`, which HA rejects in every
+/// domain. Only for an entity target — an area has no state — and never for a
+/// click: more-info on a dead entity is where its reason is. Of a [[Sequence]],
+/// what its first call acts on.
+const local function refusedStates(c: Call?): List<String> =
+  if (c?.target is hass.Entity)
+    (c!!.disabledWhile.toList() + List("unavailable")).distinct
+  else List()
+
+const local function firstCall(t: TapAction): Call? =
+  if (t is Press) stepsOf(t).findOrNull((p) -> p is Call) as Call? else null
+
+/// A boolean, because only a real `false` removes a boolean attribute (ADR
+/// 0017). Read by expression rather than bound, since how it shows is the
+/// host's.
+const function tapDisabledSlot(states: List<String>): slotMod.Reading =
+  simpleMod.stateIn(states.toListing())
+
+/// What the call `c` asks HA. Every read names its entity: a declaration has
+/// no subject. A set is its tally, which the press narrows to the candidates
+/// present then.
+const local function serviceOf(c: Call): slotMod.ServiceCall = new {
+  service =
+    if (c.service is slotMod.Reading && c.service.source is slotMod.EntityRead && c.target is hass.Entity)
+      (c.service as slotMod.Reading).of((c.target as hass.Entity).entity_id)
+    else c.service
+  target = new Mapping {
+    when (c.target != null) { [targetKey(c.target!!)] = new Listing { targetId(c.target!!) } }
+  }
+  exclude =
+    let (xs = c.excluding.toList())
+      new Mapping {
+        for (k in List("entity_id", "area_id", "floor_id")) {
+          when (xs.any((x) -> targetKey(x) == k)) {
+            [k] = new Listing { for (x in xs) { when (targetKey(x) == k) { targetId(x) } } }
+          }
+        }
+      }
+  data = c.data
+}
+
+/// The key of HA's target a [[Target]] fills: a set's is its candidates' kind.
+const local function targetKey(t: Target): "entity_id"|"area_id"|"floor_id" =
+  let (kind = if (t is pred.Tally) t.of else pred.kindOf(t as pred.Addressed))
+    if (kind == "area") "area_id" else if (kind == "floor") "floor_id" else "entity_id"
+
+const local function targetId(t: Target): slotMod.Expr|String =
+  if (t is pred.Tally) new slotMod.Expr { source = t }
+  else pred.idOf(t as pred.Addressed)
+
+/// The call [[click]] posts, and the refusal with it, so no card can place a
+/// call without it. Separate from [[tapSlots]] for a card with no
+/// [[tappable]] section (a [[Button]]'s anchor arm).
+const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
+  let (call = firstCall(t))
+  let (states = refusedStates(call))
+    new {
+      when (t is Press) {
+        (tapCall) { declares = (t as Press).decl; carries = t.carries }
+      } else {
+        onclick.of(if (t is Navigate) t.onclick else felt((t as Click).onclick))
+        ...linkSlots(t)
+      }
+      when (!states.isEmpty) {
+        (tapDisabled) {
+          value = tapDisabledSlot(states).of((call!!.target as hass.Entity).entity_id)
+          signal = slotMod.asHandler
+        }
+      }
+    }
+
+/// The path `t` goes to, for the build to check. Its card need not place it.
+const local function linkSlots(t: TapAction): Listing<slotMod.Slot> = new {
+  when (t.page != null) {
+    navPath.of(t.page!!)
+  }
+}
+
+/// What a card folds in: `slots { ...tapMod.tapSlots(tapAction) }`.
+const function tapSlots(t: TapAction?): Listing<slotMod.Slot> =
+  new {
+    tappable.setIf(t != null)
+    when (t != null) {
+      ...tapRoute(t!!)
+      ...guardSlots(t!!)
+    }
+  }
+
+/// The slots [[guard]] and [[guardClick]] open, for a card that takes
+/// [[tapRoute]] rather than [[tapSlots]].
+const function guardSlots(t: TapAction): Listing<slotMod.Slot> =
+  new {
+    busy.setIf(t.busy)
+    busyVisual.setIf(t.busy && t.busyVisual)
+  }
+
+/// `call("scene/turn_on", dump.entities.scene_kveld)`. An area or floor target
+/// reaches entities the dashboard never names, so the server allows only the
+/// exact (service, target) pairs the dashboard declares (ADR 0023).
+///
+/// Entities must be of a kind the service acts on, which HA would otherwise
+/// ignore or reject at the press. What a [[hass.Service]] from the dump says
+/// decides; a name alone says nothing, but a set's candidates are then held to
+/// the service's own domain, `homeassistant/*` dispatching on each entity's.
+const function call(action: String|hass.Service, on: Target): Call =
+  let (asked = if (action is hass.Service) action else new hass.Service { name = action })
+  let (own = asked.name.split("/").first)
+  // An area or a floor is no entity of a domain: HA picks the domain's own.
+  let (ids =
+    if (on is hass.Entity) List(on.entity_id)
+    else if (on is pred.Tally && on.of == null) on.candidates.toList()
+    else List())
+  let (kinds =
+    asked.domains ?? (if (on is pred.Tally && own != "homeassistant") List(own) else List()))
+  // HA acts on a group's members.
+  let (stray =
+    if (kinds.isEmpty) List()
+    else ids.filter((id) -> !(if (asked.domains == null) kinds else kinds.add("group")).contains(id.split(".").first)))
+    if (asked.target == "none")
+      throw("call(\"\(asked.name)\", …): the service does not act on anything named, so HA would refuse the call: `c.tap.run(service)`.")
+    else if (on is pred.Tally && on.candidates.isEmpty)
+      throw("call(\"\(asked.name)\", …): the set has no candidates, so the call would act on nothing.")
+    else if (!stray.isEmpty)
+      throw("call(\"\(asked.name)\", …): \(stray.join(", ")) \(if (stray.length == 1) "is" else "are") not \(kinds.join(" or ")).\(if (asked.domains == null) " Only a homeassistant/* service takes any domain." else "")")
+    else new Call { service = asked.name; target = on; data = dataOf(asked) }
+
+/// A service that acts on nothing named, as `homeassistant/restart`.
+const function run(asked: hass.Service): Call =
+  if (asked.target == "needed")
+    throw("run(\"\(asked.name)\"): the service must be told what to act on: `c.tap.call(service, target)`.")
+  else new { service = asked.name; target = null; data = dataOf(asked) }
+
+const local function dataOf(s: hass.Service): Mapping<String, CallValue> =
+  s.data.toMap().filter((_, v) -> v != null).toMapping()
+
+/// `e`'s domain's service in `hass/actions.pkl`. One that has none (a sensor)
+/// is refused, as HA would ignore the press.
+const function toggle(e: hass.Entity): Call =
+  byDomain(e)
+    ?? throw("toggle(\(e.entity_id)): Home Assistant cannot switch a \(e.domain) on and off. For what it shows: `c.view.moreInfo(e)`.")
+
+/// A call whose service the target's CURRENT state picks (a lock: unlock while
+/// locked, else lock). The server picks it again at the press, and refuses one
+/// the card showed otherwise: you act on what you saw, or not at all (ADR
+/// 0016).
+const local function stateService(e: hass.Entity, byState: hassActions.CallByState): Call =
+  new {
+    service = simpleMod.enumOf(byState.whenState, byState.then, byState.otherwise)
+    target = e
+    disabledWhile = byState.disabledWhile
+  }
+
+/// What a tap on `e` calls, from its domain at build time — or null when the
+/// domain has no sensible call, which a card turns into a more-info tap.
+const function byDomain(e: hass.Entity): Call? =
+  let (action = hassActions.forDomain(e.domain))
+    if (action == null) null
+    else if (action is hassActions.Call) call(action.action, e)
+    else stateService(e, action as hassActions.CallByState)
+
+/// Go to the page at `path`, the keys of its islands. On a page with JS it
+/// repaints what differs over the stream it has, when the target loads the same
+/// theme scripts; else, and for a new tab, a modifier click or no JS, it loads
+/// `d/<path>` (ADR 0002).
+function navigate(path: PagePath): Navigate = new {
+  href = "d/\(path)"
+  page = path
+}
+
+/// A [[navigate]]: its `onclick` is what a card whose root cannot be an `<a>`
+/// places, and an anchor places it beside its `href` ([[anchorSlots]]).
+class Navigate extends Click {
+  /// Always a page load of the target, never a repaint in place.
+  hidden byPageLoad: Boolean = false
+  /// This navigate, always loading the target as a new document.
+  function pageLoad(): this = (this) { byPageLoad = true }
+  // `location.assign` ignores <base href>, so the URL is built here. The ask
+  // ([[navAskSig]]) is set only when `fhNavigate` takes the click: a modifier
+  // click opens a tab and this page stays where it is.
+  onclick =
+    let (path = jsString("d/" + page!!))
+    let (ask = "$\(navAskSig) = " + jsString(page!!))
+      if (byPageLoad) "\(ask); window.location.assign(new URL(\(path),document.baseURI))"
+      else "fhNavigate(\(path), evt, $conn, $_nav) && (\(ask))"
+}
+
+/// An address outside the dashboard: a web page, another app. No quotes or
+/// spaces, so it goes into markup and script as it is.
+typealias Address = String(matches(Regex(#"((https?|homeassistant)://|mailto:|tel:)[^\s"'<>`\\]+"#)))
+
+/// Open `address` in a new tab, so the dashboard stays where it is.
+const function link(address: Address): Link = new {
+  href = address
+  icon = "mdi:open-in-new"
+  label = "Open"
+}
+
+/// A [[link]]: an anchor writes its `href`, a card whose root cannot be one
+/// places its `onclick`.
+class Link extends Click {
+  onclick = "window.open('\(href)','_blank','noopener')"
+}
+
+/// A navigate's pending ask: the path a press asked for, until the page it
+/// opens lands. `page_path`'s own (`Dashboard.PathKey`), so page-wide: one
+/// navigation is out at a time.
+const local navAskSig: String = "_var_page__page_path__pending"
+
+const local function jsString(s: String): String =
+  "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
+
+/// What a card's anchor arm places beside its `href`: [[currentSlots]], and a
+/// navigate's repaint click unless it is a page load.
+const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
+  ...currentSlots(t)
+  newTab.setIf(t is Link)
+  when (t is Navigate && !t.byPageLoad) {
+    onclick.of(t.onclick)
+  }
+}
+
+/// What an anchor writes for [[anchorSlots]]'s click.
+const anchorClick: String =
+  onclick.ifSet(#" data-on:click="\#(onclick.raw)""#) + newTab.ifSet(#" target="_blank" rel="noopener""#)
+
+/// `current`, true while the page is at the path a navigate goes to or inside it.
+/// The browser follows it off the path's own signals, the ask first, as a tab
+/// follows its variable (ADR 0025), so a navigation sends nothing for a link.
+const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
+  ...linkSlots(t)
+  when (t.page != null) {
+    (current) {
+      value = new slotMod.Reading {
+        source = new slotMod.VarRead { name = "page_path" }
+        steps { new simpleMod.InsideStep { path = t.page!! } }
+      }
+      signal = slotMod.asClass("fh-current-dashboard")
+    }
+  }
+}
+
+/// What an anchor places for [[currentSlots]]: the class, in the `class` value
+/// after a space, then the attribute.
+const currentClass: String = current.ifTrue("fh-current-dashboard")
+const currentAttr: String = current.ifTrue(#" aria-current="page""#)
+
+/// Both kept live, on the anchor beside them.
+const currentLive: String =
+  current.ifSet(current.bind + #" data-attr:aria-current="\#(current.jsValue) ? 'page' : null""#)
+
+/// The spinner on the glyph of the dashboard asked for, once the ask has been
+/// out a moment ([[slowCopy]]): a tap's, on the page-wide ask. Both halves, so it stops
+/// the moment the ask ends.
+const navSpinner: String =
+  navPath.ifSet(" " + busySpinnerWhen(navAskSig, "$\(navAskSig) === \(navPath.jsValue) && $\(navAskSig)_slow === \(navPath.jsValue)"))

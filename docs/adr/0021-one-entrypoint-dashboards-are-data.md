@@ -1,161 +1,127 @@
-# 0021 — One entrypoint: dashboards are data
+# 0021 — One entrypoint: islands are data
 
 ## Context
 
-A dashboard used to be a FILE: the server listed every top-level `*.pkl` in the
-workspace, took the filename as the slug, and evaluated each one. The set of
-dashboards was therefore implicit in a directory listing, and three things
-followed from that.
-
-**There was nowhere to put anything that spans dashboards.** Which slug `/`
-serves had to be an add-on option (`default_dashboard`), read from the
-environment — a setting about the dashboards, kept somewhere the dashboards
-could not see. Guest/ACL rules (issue #89) would have needed the same treatment,
-and so would the next such setting. (They landed here instead — ADR 0023.)
-
-**Membership was frozen at boot.** A new file was not discovered until a restart,
-and a deleted one kept serving from memory forever. The reload path indexed a
-fixed map by slug, so it could not have done otherwise (issue #141).
-
-**A `*.pkl` beside your dashboards could not be an ordinary module.** Any helper
-file you dropped in the directory became a dashboard — usually a broken one.
+A dashboard was a FILE: the server evaluated every top-level `*.pkl` and took its name as the slug,
+so the set of dashboards was implicit in a directory listing. Three costs followed: **nowhere to put
+anything that spans dashboards** (the default slug lived in an add-on option, invisible to the
+dashboards; access rules would have needed the same); **membership frozen at boot**; and **no
+ordinary modules** — a helper file beside the dashboards became a (broken) dashboard.
 
 ## The decision
 
-**One entrypoint, `site.pkl`, whose value is a map of slug → dashboard.**
-It amends the new `@fh-dashboard/site.pkl`:
+**One entrypoint, `site.pkl`, which is itself an island, the root, and holds every other**, amending
+the library's `site.pkl`:
 
 ```pkl
 amends "@fh-dashboard/site.pkl"
 import "components.pkl" as c   // the workspace's components, with its defaults
 
-default = "home"
-
-dashboards {
-  ["home"] { title = "Home"; card = (c.grid) { children { … } } }
-  ["kitchen"] = import("kitchen.pkl")   // a module amending entry.pkl
+card = (c.frame) {
+  main = (c.islands) {
+    default = "home"
+    islands {
+      ["home"] { title = "Home"; card = c.grid(new { … }) }
+      ["kitchen"] = import("kitchen.pkl")   // a module amending entry.pkl
+    }
+  }
 }
 ```
 
-`entry.pkl` — one dashboard — is unchanged. What changed is where a dashboard is
-NAMED: the mapping key is the slug and the route, and a file is a dashboard only
-because a key points at it. The FILE is `site.pkl`, matching the library module
-it amends the way a dashboard file matches `entry.pkl`. That is not cosmetic:
-calling it `dashboard.pkl` would name it after one of the things it contains,
-and it is also what makes the upgrade a non-event (see Consequences). Two authoring forms, one type: amend a key into
-existence (the mapping's default is an `entry`), or assign an imported module
-that amends `entry.pkl`. Both were verified against the pinned pkl-core (0.32.1)
-before the design was settled; the second needs the CALL form, `import("x.pkl")`,
-since the declaration form does not parse in a value position.
+A file is an island only because a key points at it; the key is its part of the URL (ADR 0002). One key
+the site cannot use, `admin`: the add-on's own pages are under it (ADR 0037). Two
+authoring forms, one type: amend a key into existence, or assign an imported module (the CALL form,
+`import("x.pkl")`). The file is named `site.pkl` because it is the site — naming it after one of the
+things it contains would also have collided with existing workspaces' files.
 
-The three costs above are paid at once. Site-wide settings have a home (`default`
-and the `access` rule of ADR 0023). What every CARD starts from is not one of
-them: that is the workspace's `components.pkl`, its `defaults`, which the site
-and every dashboard file import as `c` (ADR 0015). Held on `site.pkl` instead, a
-dashboard file would have to import `site.pkl` back, and nested code there
-cannot see an inherited property (ADR 0006's gotchas). Membership is ordinary data that the reload
-re-reads.
-And an ordinary module beside the entrypoint is just a module.
+The three costs are paid at once: site-wide settings have a home (the `theme`, and the
+`access` rule of ADR 0023); membership is ordinary data the reload re-reads;
+any other file is a module. What every CARD starts from is not a site setting: that is the workspace's `components.pkl` (ADR 0015),
+since an island's file importing `site.pkl` back would hit Pkl's nested-scope rule (ADR 0006).
 
-Dashboards being data also makes them generable — a `for` over the dump's floors
-gives a dashboard per floor — which was the other half of the ask and is not
-expressible when a dashboard has to be a file somebody typed.
+The library's `site.pkl` extends `entry.pkl`, so what holds for an island holds for the site: its
+`card` is any card, a variable is declared on one of its nodes, and a site with no `c.islands` is one
+page, at `/`.
+Islands being data also makes them generable — a `for` over the floors gives one per floor.
+
+### An island is written where it is used, and listed once
+
+An island can hold others in a `c.islands` card (ADR 0002). `site.pkl` walks from itself to the
+islands it holds and the ones those hold, as `components/popup.pkl` collects popups from the taps that open them
+(`components/islands.pkl`), and writes each once, by name, with what stands in which beside them:
+
+```json
+{ "islands": { "_site": {…}, "upstairs": {…}, "bedroom": {…}, "energy": {…} },
+  "inside": { "_site": { "default": "upstairs", "islands": { "upstairs": "upstairs", "energy": "energy" } },
+              "upstairs": { "default": "bedroom", "islands": { "bedroom": "bedroom" } } } }
+```
+
+- **In Pkl, not in the server.** The nested JSON would hold an island once per place it stands in, and
+  one that leads back to itself would never finish. In Pkl that is a reference: the walk stops at a
+  name it has, and the server refuses the site (`SitePaths.from`).
+- **What stands where is the site's, not the island's.** An island holding the list would change with
+  every one added to it, and the root would repaint every open page.
+- **An island's name is its key**, one per site. The same island in several places is one; two that
+  differ under one name are a Pkl error asking for a `name` on one of them, and the keys stay.
+- **What an island owes where it stands is checked per island** (`PlacedIslands`): that no id of it
+  reads as one of another on its page, that its links lead to pages, and that a variable it reads from the
+  islands around it is one declaration in every place (ADR 0033). So a boot loses the
+  one at fault, not the site, as with any other rule the server checks.
 
 ### Membership is live, and it had to be
 
-With one file, the map's keys change on an ordinary edit. There is no version of
-this change where membership can stay frozen: the reload path must handle a slug
-that did not exist and a slug that no longer does. So `#141`'s add/remove-without-
-restart is not a feature bolted on here, it is what the change forces.
+With one file, the keys change on an ordinary edit, so the reload must handle a slug that did not
+exist and one that no longer does. The registry is a signal of slug → live state that drives each
+slug's step: installing a slug IS starting its step, removing one IS stopping it, so there is one
+start path. **A pushed slug is never reclaimed by a reload**: each slug records where it came from,
+the entrypoint or a push, and the registry applies an evaluated site from that record — which also
+makes an unchanged island cost nothing.
 
-The registry (`Server.LiveSite`) is a `SignallingRef` of slug → live state, and
-its `.discrete` drives the per-slug recorders: `sharedPatchPublishers` reconciles
-`toAdd` / `toCancel` against it, exactly as `ServerApp.watchSources` does for
-the watched import set. Installing a slug IS starting its publisher; removing one
-IS stopping it. That collapsed the two start paths that existed before (a startup
-snapshot, plus a supervisor branch inside `push`) into one, which is why `push`
-is now three lines and cannot forget to start a recorder.
+### An edit is one change of the site
 
-**A pushed slug is never reclaimed.** Each live slug records where it came from
-(`Server.Origin`: the entrypoint, with what it last evaluated to, or a push), so
-the registry applies an evaluated site itself — `LiveSite.applySite` decides the
-installs, the swaps and the removals from that record. A slug installed by
-`POST /system/push/<slug>` (ADR 0010) is therefore outside what a reload may
-remove by construction, rather than because the caller kept a second copy of the
-site's membership and remembered to diff against that one. The same record is
-what makes an unchanged dashboard cost nothing. `fh push`
-can also send a whole evaluated site now, since `site.pkl` is the natural
-file to push; that form is all-or-nothing, because a half-installed site is not a
-state anybody asked for.
+One entrypoint compiles or it does not, so an edit is served whole or not at all (ADR 0018). A
+boot, with no version to fall back on, takes what it can:
 
-### Failure has two levels now
+- **One island fails to decode or validate** → only the pages it is on show the error, which for the
+  root is all of them. The site is
+  decoded per island for this, and so that the message can name every one at fault.
+- **The entrypoint will not evaluate** → nothing else can be served:
+  the failure goes under `dashboard`, which `/` resolves to. Evaluating is one run for the whole site,
+  so a mistake Pkl itself finds is here, in whichever island it is: a missing `card`, a type error.
 
-ADR 0018 stands: a failed dashboard is a live error state, not a skipped one.
-What one entrypoint adds is that failure can happen at two levels, and they are
-deliberately different:
+The default is resolved per REQUEST against live membership, so deleting the default
+island does not make `/` a 404. The add-on's `default_dashboard` option is gone: two ways to name
+the default is the parallel-mechanism smell.
 
-- **One dashboard fails to decode or validate** (an unknown card, an uncompilable
-  transform) → only that slug is `Failed`; the rest serve. This is why the site
-  is decoded PER SLUG rather than as one `Map[String, Dashboard]`: a single
-  circe decode would have made every dashboard hostage to the worst one.
-- **The entrypoint will not EVALUATE** → nothing can be attributed to a slug, so
-  every slug the site currently owns shows that error, and membership is left
-  alone: the file no longer says what the dashboards are, so we keep what we
-  know. One fix restores them all.
-- **At boot, with nothing yet registered**, the failure is registered under a
-  single slug, `dashboard`, which is also what `/` resolves to — so a workspace
-  that has never built still serves its error page and the editor fix path,
-  rather than 404ing.
+### Only the site sets a theme
 
-The default slug is resolved per REQUEST against live membership (`default` if it
-still names a dashboard, else the one named `dashboard`, else the first). Deleting
-the default dashboard must not make `/` a 404, and only a request-time resolution
-gets that right when membership moves under a running server.
+A page is one document, so it wears one theme, and its islands with it. **Only `site.pkl` has a
+`theme`**: `entry.pkl` has no such property, so an island that sets one is a Pkl error at that line. It
+is on the wire once, in the root island, and compiled once (`CompiledTheme`: minified, its page tags
+built); every island holds that one, one rebuilt by a reload or pushed alone included
+(`DashboardBuild.compiler`). A theme that does not minify fails every island; an island's own
+validation needs no theme, which only swaps class names.
 
-## What this replaced
-
-`DEFAULT_DASHBOARD` / the add-on's `default_dashboard` option is **gone**. Two
-ways to name the default slug — one in the environment, one in the file that
-declares the dashboards — is the parallel-mechanism smell the codebase avoids,
-and the file is the one that can see what it is choosing between.
-
-`/edit`'s file listing no longer carries a per-file `slug`, because that is not a
-property a file has any more; it carries a `kind` (`entry` / `module` / `lib` /
-`manifest`), and the editor's preview list comes from `GET /edit/dashboards`,
-which asks the runtime what is actually being served.
+The instance keeps the theme and the site's `access` (`Site.Defaults`), so an island pushed alone
+takes them from the site it joins and follows them when they change (`LiveSite.settle`). It keeps the
+place it had, or joins the root's own; one that holds others is refused, since only the site says what
+stands in it, and so is any other while the site has no `c.islands`. No theme is ever made up: a site
+without one is refused, and so is an island pushed before `site.pkl` has evaluated once. `css` stays
+per island: it is the library's, and the same bytes for each.
 
 ## Alternatives rejected
 
-**Free-standing dashboards alongside the entrypoint** (a `name.dashboard.pkl`
-convention, or "any file not imported by the entrypoint"). It keeps the exact
-ambiguity the change removes: two answers to "what is a dashboard", two discovery
-paths to keep in step, and a helper module that is one careless filename away
-from being served. Simplification was the point.
-
-**Hoisting `theme` / `css` to the site**, so one copy is
-declared for every dashboard. Attractive and probably right, but those are
-per-dashboard WIRE fields today: hoisting means a site-level default plus an
-inheritance rule in both the Pkl layer and the decoder, and it changes every
-dashboard's JSON. Deliberately deferred to its own change — repeating them costs
-~29 KB against a ~1 MB card tree, so nothing forces it now.
+- **Free-standing files beside the entrypoint** (a naming convention, or "any file the
+  entrypoint does not import") — keeps two answers to "what is served", and a helper module one
+  careless filename from being served.
+- **A theme per island** — built first. An island in two themes had to be compiled twice or refused, so
+  a page took the outermost island's and the ones inside were refused theirs, and the bars were
+  compiled once per theme. Two looks in one house are two sites, if ever.
 
 ## Consequences
 
-- **Upgrading is a non-event, because of the NAME.** The entrypoint is
-  `site.pkl`, not `dashboard.pkl`: it is the site, and naming it after one of
-  the things it contains was the mistake the first draft made. So an existing
-  workspace keeps its `dashboard.pkl` (and every other entry) as an ordinary
-  module, gets a starter `site.pkl` seeded beside it, and boots. Nothing is
-  moved or rewritten — they are the user's files — and serving one is a key:
-  `dashboards { ["home"] = import("dashboard.pkl") }`. The boot log names the
-  files it found so the user is not left inferring it from an instance that
-  looks empty; `home-addon/DOCS.md` says the same.
-- A `site.pkl` that is really a single dashboard (a rename gone wrong, a pasted
-  body) still gets the decode diagnostic naming what it should be — the error
-  page at `/` is where it lands.
-- `sbt dashboardBuild` takes no argument any more: there is one entrypoint, and
-  the artifact is the whole site.
-- `DumpRefresh` validates the entrypoint rather than looping entry files; an
-  entrypoint that will not evaluate against the new dump blocks the swap unless
-  it does not evaluate against the current one either — the same "already broken
-  does not veto" rule, one level up.
+- **Upgrading is a non-event**: an existing workspace keeps its files as ordinary modules and gets a
+  starter `site.pkl`; serving an old file is one key of a `c.islands`. The boot log names the files it found.
+- `sbt dashboardBuild` takes no argument: the artifact is the whole site.
+- A dump refresh validates the entrypoint, with the same "already broken does not veto" rule one
+  level up.

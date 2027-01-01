@@ -1,0 +1,44 @@
+/// HA's `sensor` domain vocabulary, vendored from
+/// `homeassistant/components/sensor/const.py` and `UnitOfTime`
+/// (https://developers.home-assistant.io/docs/core/entity/sensor).
+///
+/// A snapshot to re-sync, unlike `hass/light.pkl`'s append-only bitmasks: HA
+/// adds and deprecates device classes. Hence the unit stays an open `String`.
+module hass_sensor
+
+/// What a reading means. Often absent, especially on appliance sensors — see
+/// [[hass.SensorEntity.device_class]].
+typealias SensorDeviceClass =
+  "absolute_humidity"|"apparent_power"|"aqi"|"area"|"atmospheric_pressure"|
+  "battery"|"blood_glucose_concentration"|"carbon_dioxide"|
+  "carbon_monoxide"|"conductivity"|"current"|
+  "data_rate"|"data_size"|"date"|"distance"|"duration"|"energy"|
+  "energy_distance"|"energy_storage"|"enum"|"frequency"|"gas"|"humidity"|
+  "illuminance"|"irradiance"|"moisture"|"monetary"|"nitrogen_dioxide"|
+  "nitrogen_monoxide"|"nitrous_oxide"|"ozone"|"ph"|"pm1"|"pm10"|"pm25"|"pm4"|
+  "power"|"power_factor"|"precipitation"|"precipitation_intensity"|"pressure"|
+  "radon"|"reactive_energy"|"reactive_power"|"signal_strength"|"sound_pressure"|
+  "speed"|"sulphur_dioxide"|"temperature"|"temperature_delta"|"timestamp"|
+  "uptime"|"volatile_organic_compounds"|"volatile_organic_compounds_parts"|
+  "voltage"|"volume"|"volume_flow_rate"|"volume_storage"|"water"|"weight"|
+  "wind_direction"|"wind_speed"
+
+/// Present only where HA records long-term statistics, which makes it the
+/// sharpest "this is a number" test ([[hass.SensorEntity.isNumeric]]).
+typealias SensorStateClass =
+  "measurement"|"measurement_angle"|"total"|"total_increasing"
+
+/// Seconds per duration unit: `duration` fixes none, so one reading is `253`
+/// from one appliance and `15180` from another. `w`/`m`/`y` are left out on
+/// purpose — a month has no fixed length, so such a sensor is not scalable.
+const DURATION_SECONDS: Mapping<String, Number> = new {
+  ["μs"] = 0.000001
+  ["ms"] = 0.001
+  ["s"] = 1
+  ["min"] = 60
+  ["h"] = 3600
+  ["d"] = 86400
+}
+
+/// Classes whose state is an ISO 8601 instant, not arithmetic-safe as-is.
+const INSTANT_CLASSES: List<SensorDeviceClass> = List("date", "timestamp")

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.build.RegistryDump
 import fh.view.testkit.FixtureEntity
 import io.circe.Json

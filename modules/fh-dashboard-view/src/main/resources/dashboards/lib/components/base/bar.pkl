@@ -1,0 +1,68 @@
+/// A horizontal bar filled to a fraction, as a tile feature or on its own. It
+/// knows nothing about Home Assistant: `components/bar.pkl` fills it from
+/// entities.
+module components.base.bar
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+const local valueSlot: slotMod.Slot = slotMod.slot("value")
+const local ofSlot: slotMod.Slot = slotMod.slot("of")
+const local scaleSlot: slotMod.Slot = slotMod.slot("scale")
+const local downSlot: slotMod.Slot = slotMod.bool("down")
+
+// The share for a screen reader, which the stylesheet's arithmetic cannot
+// reach. One signal, in the object form: in `data-computed:<key>` a `__` starts
+// the modifiers, and an id can hold one.
+const local shareSig: String = "_{{id}}__share"
+const local share: String =
+  "Math.round(\(downSlot.ifSet("100 - "))100 * Math.min(1, Math.max(0, parseFloat(\(valueSlot.jsValue))\(scaleSlot.ifSet(" * \(scaleSlot)")) / parseFloat(\(ofSlot.ifSetElse(ofSlot.jsValue, "100"))))))"
+
+/// Filled to `value` as a percentage, or `value × scale ÷ of` with [[of]],
+/// reversed when [[down]]. Its readings are signals: a reading that moves costs
+/// its few bytes, never the bar. The bar hides while either reading is `""` or
+/// not a number.
+class ProgressBar extends nodeMod.Node {
+  card = "progressBar"
+  cardDef = new nodeMod.CardDef {
+    // Not a `<progress>`, whose parts need a vendor pseudo-element each; the
+    // ARIA role carries its meaning.
+    classes = "fh-bar"
+    attrs = #"role="progressbar" aria-valuemin="0" aria-valuemax="100" data-computed="{'\#(shareSig)': () => \#(share)}" data-show="!isNaN($\#(shareSig))" data-attr:aria-valuenow="$\#(shareSig)""#
+    // The arithmetic is CSS, on the readings as numbers, so the first paint is
+    // right without a script.
+    template = #"<div class="fh-bar-fill\#(downSlot.ifSet(" fh-bar-down"))" style="--fh-value:\#(valueSlot)\#(scaleSlot.ifSet(";--fh-scale:\(scaleSlot)"))\#(ofSlot.ifSet(";--fh-of:\(ofSlot)"))" \#(valueSlot.bind)\#(ofSlot.ifSet(" " + ofSlot.bind))></div>"#
+    // A reading that is no number makes both lengths invalid, so `auto`: no
+    // height, and no bar.
+    css = """
+      .fh-bar{inline-size:100%;border-radius:.25rem;
+      background:var(--fh-track,rgba(128,128,128,.25));overflow:hidden}
+      .fh-bar-fill{--fh-at:clamp(0,var(--fh-value)*var(--fh-scale,1)/var(--fh-of,100),1);
+      block-size:calc(.5rem + 0px*var(--fh-at));inline-size:calc(100%*var(--fh-at));border-radius:inherit;
+      background:var(--fh-accent);transition:inline-size .3s linear}
+      .fh-bar-down{inline-size:calc(100% - 100%*var(--fh-at))}
+      """
+  }
+  hidden value: slotMod.Reading
+  /// The whole the value is a part of; without one, the value is a percentage.
+  hidden of: slotMod.Reading? = null
+  /// One unit of `value` in units of `of`, when the two differ: `60` for
+  /// minutes left out of a total in seconds.
+  hidden scale: Number = 1
+  /// Fills as the value falls: time left fills toward done.
+  hidden down: Boolean = false
+  slots {
+    slotMod.signalled(valueSlot, value, slotMod.asStyle("--fh-value"))
+    when (of != null) {
+      slotMod.signalled(ofSlot, of!!, slotMod.asStyle("--fh-of"))
+      when (scale != 1) { scaleSlot.of(scale.toString()) }
+    }
+    downSlot.setIf(down)
+  }
+}
+
+/// A bar filled to a percentage reading.
+function percent(v: slotMod.Reading): ProgressBar = new { value = v }
+
+/// A bar filled to `v` out of `whole`.
+function partOf(v: slotMod.Reading, whole: slotMod.Reading): ProgressBar = new { value = v; of = whole }

@@ -1,0 +1,68 @@
+/// An on/off switch that knows nothing about Home Assistant: the control alone,
+/// for a card's `end` or a row of your own. It has a reading that says whether it is
+/// on, and the tap that flips it. An entity's is `components/control.pkl`'s
+/// `EntitySwitch`, which only fills these.
+module components.base.onoff
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+import "button.pkl" as buttonMod
+
+// A press moves `checked` at once and waits for a state frame, and a refused
+// command sends none. So a refusal copies back `switched`: the same reading, on
+// a shared signal the press cannot write — the slider's committed/`_slide`
+// split.
+const local restoreSwitch: String =
+  checked.ifSignal(tapMod.restoreOnRefusal(checked.assign(switched.jsValue)))
+
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
+const local checked: slotMod.Slot = slotMod.slot("checked")
+const local switched: slotMod.Slot = slotMod.slot("switched")
+
+/// `fh-switch`, a checkbox a theme may draw as a switch. It must show which state it is in, so [[on]] is a live
+/// reading. No href arm: a checkbox cannot be an `<a>`.
+///
+/// The look of a press is the root's: a theme may hide the `<input>`, and an
+/// outline there is one nobody sees.
+open class Switch extends nodeMod.Node {
+  card = "switch"
+  cardDef = new nodeMod.CardDef {
+    tag = "label"
+    classes = "fh-switch"
+    attrs = "\(switched.bind)\(tapMod.guardLook)".trim()
+    template = """
+        <input type="checkbox" value="on" aria-label="\(nameSlot)" \(checked.ifTrue("checked")) \(checked.bind) \(tapMod.clickAttr)\(tapMod.refusedAttr) \(restoreSwitch)\(tapMod.guardMechanism) />
+        <span></span>
+      """
+    css = """
+      .fh-cell.fh-switch{border-radius:1rem}
+      :where(.fh-switch>input){inline-size:1.25rem;block-size:1.25rem;accent-color:var(--fh-accent);cursor:pointer}
+      """
+  }
+  /// What it switches, for a screen reader: nothing on it says so.
+  hidden name: String
+  /// A reading yielding `"on"` or `""`: the bundle compares a string signal
+  /// against `value="on"`, and `""` closes the document form's section.
+  ///
+  /// It feeds `checked`, two-way bound (the browser reads the property, not
+  /// the attribute, after load), and `switched`, the server's copy
+  /// ([[restoreSwitch]]).
+  hidden on: slotMod.Reading
+  hidden tapAction: tapMod.TapAction = throw(buttonMod.noAction("c.switch"))
+  /// See `Button.disabled`.
+  hidden disabled: nodeMod.BooleanInput? = null
+  /// See `Button.subject`.
+  hidden subject: String? = null
+  slots {
+    slotMod.subject.of(subject)
+    nameSlot.of(name)
+    slotMod.signalled(checked, on, slotMod.asBind)
+    slotMod.signalled(switched, on, slotMod.asAttr("data-switched"))
+    ...tapMod.tapRoute(tapAction)
+    nodeMod.disabledSlot(disabled)
+    ...tapMod.guardSlots(tapAction)
+  }
+  function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+  function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
+}

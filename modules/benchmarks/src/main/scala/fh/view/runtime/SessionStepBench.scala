@@ -5,7 +5,10 @@ import cats.effect.kernel.Ref
 import cats.effect.std.{Mutex, Queue, Supervisor}
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
-import fh.view.model.NodeId
+import fh.view.runtime.decide.VarKey
+import fh.view.runtime.http.Server
+import fh.view.runtime.render.{Patch, Send, SseFrame}
+import fh.view.runtime.session.{Outlet, Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
 import org.openjdk.jmh.annotations.*
 import org.openjdk.jmh.infra.Blackhole
@@ -51,7 +54,7 @@ class SessionStepBench {
     owned = List
       .fill(Clients)(
         for {
-          s <- Session.create("bench", supervisor, logger)
+          s <- Session.create(SessionState.on("bench"), supervisor, logger)
           o <- Outlet.create
           _ <- s.attach(o)
         } yield s -> o
@@ -85,9 +88,11 @@ class SessionStepBench {
   def createAndReap(bh: Blackhole): Unit =
     bh.consume(
       (for {
-        s <- Session.create("bench", supervisor, logger)
+        s <- Session.create(SessionState.on("bench"), supervisor, logger)
         _ <- s.relinquish(Tenure.Fresh)
-        refused <- s.run(st => IO.pure(Session.Step(st, Nil, ()))).attempt
+        refused <- s
+          .run(st => IO.pure(Session.Step(st, Send.empty, ())))
+          .attempt
       } yield refused).unsafeRunSync()
     )
 
@@ -107,29 +112,31 @@ object SessionStepBench {
     val (session, outlet) = so
     session.run(s =>
       IO.pure(
-        Session.Step(s.copy(position = s.position + 1), List(frame), ())
+        Session.Step(
+          s.put(s.innermost.copy(position = s.innermost.position + 1)),
+          Send(html = List(Patch.Written(frame))),
+          ()
+        )
       )
     ) *> outlet.takeAll
   }
 
-  /** The replaced shape: five reads and three writes under one lock, then the
+  /** The replaced shape: four reads and two writes under one lock, then the
     * frame queued for the stream.
     */
   final case class Locked(
       lock: Mutex[IO],
       open: Ref[IO, Set[String]],
       vars: Ref[IO, Map[VarKey, String]],
-      holds: Ref[IO, Map[NodeId, Held]],
       position: Ref[IO, Long],
       told: Ref[IO, Long],
       control: Queue[IO, SseFrame]
   ) {
     def tick: IO[Option[SseFrame]] =
       lock.lock.surround(
-        (open.get, vars.get, holds.get, position.get, told.get).flatMapN {
-          (_, _, h, p, _) =>
-            holds.set(h) *> told.set(p + 1) *> position.set(p + 1) *>
-              control.offer(frame)
+        (open.get, vars.get, position.get, told.get).flatMapN { (_, _, p, _) =>
+          told.set(p + 1) *> position.set(p + 1) *>
+            control.offer(frame)
         }
       ) *> control.tryTake
   }
@@ -140,7 +147,6 @@ object SessionStepBench {
         Mutex[IO],
         Ref[IO].of(Set.empty[String]),
         Ref[IO].of(Map.empty[VarKey, String]),
-        Ref[IO].of(Map.empty[NodeId, Held]),
         Ref[IO].of(0L),
         Ref[IO].of(-1L),
         Queue.unbounded[IO, SseFrame]

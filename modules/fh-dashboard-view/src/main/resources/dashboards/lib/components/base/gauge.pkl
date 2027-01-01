@@ -1,0 +1,107 @@
+/// A ring open at the bottom, filled to a reading, with cards in its middle.
+/// Knows nothing of Home Assistant: `components/gauge.pkl` fills it from an
+/// entity, and `c.climate.thermostat` is one made of it.
+module components.base.gauge
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+const local valueSlot: slotMod.Slot = slotMod.slot("value")
+const local markSlot: slotMod.Slot = slotMod.slot("mark")
+const local minSlot: slotMod.Slot = slotMod.number("min")
+const local maxSlot: slotMod.Slot = slotMod.number("max")
+const local colourSlot: slotMod.Slot = slotMod.slot("colour")
+const local middleSlot: slotMod.NodesSlot = slotMod.nodes("middle")
+
+/// On a card in [[Gauge.middle]]: large, for the number the gauge is about, with
+/// room for its unit inside the ring.
+const LARGE: String = "fh-gauge-large"
+/// On a card in [[Gauge.middle]]: in the ring's colour.
+const COLOURED: String = "fh-gauge-coloured"
+
+// Three quarters of a circle, clockwise from the bottom left once turned.
+const local arc: String = #"d="M130 0A130 130 0 1 1 0 -130" pathLength="270""#
+// A line of no length, which a round cap draws as a dot.
+const local dot: String = #"d="M130 0h.01""#
+
+class Gauge extends nodeMod.Node {
+  card = "gauge"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-gauge"
+    // The arithmetic is CSS, on the readings as numbers, so the first paint is
+    // right without a script. The ring is hidden from a screen reader: the
+    // middle says it in words.
+    template = """
+      <div class="fh-gauge-face" style="--fh-value:\(valueSlot);\(markSlot.ifSet("--fh-mark:\(markSlot);"))--fh-min:\(minSlot);--fh-max:\(maxSlot);--fh-gauge:\(colourSlot)" \(valueSlot.bind)\(markSlot.ifSet(" " + markSlot.bind)) \(colourSlot.bind)>
+        <svg class="fh-gauge-ring\(markSlot.ifSet(" fh-gauge-marked"))" viewBox="-144 -144 288 276" aria-hidden="true"><g transform="rotate(135)"><path class="fh-gauge-track" \(arc)/><path class="fh-gauge-fill" \(arc)/>\(markSlot.ifSet(#"<path class="fh-gauge-between" \#(arc)/><path class="fh-gauge-mark" \#(dot)/>"#))<path class="fh-gauge-at" \(dot)/></g></svg>
+        <div class="fh-gauge-middle">\(middleSlot)</div>
+      </div>
+      """
+    // A reading that is no number (`unknown`) makes its `calc` invalid, and
+    // `stroke-width` then inherits the group's 0: that part of the ring is gone,
+    // rather than drawn full. So every width multiplies by the reading.
+    css = """
+      .fh-gauge-face{position:relative;inline-size:min(100%,18rem);margin-inline:auto;container-type:inline-size}
+      .fh-gauge-ring{display:block;inline-size:100%;
+      --fh-at:clamp(0,(var(--fh-value) - var(--fh-min))/(var(--fh-max) - var(--fh-min)),1);
+      --fh-mark-at:clamp(0,(var(--fh-mark) - var(--fh-min))/(var(--fh-max) - var(--fh-min)),1)}
+      .fh-gauge-ring g{fill:none;stroke-width:0;stroke-linecap:round}
+      .fh-gauge-ring path{transition:stroke-dasharray .3s,transform .3s,stroke .3s}
+      .fh-gauge-ring .fh-gauge-track{stroke:var(--fh-surface-alt);stroke-width:24px}
+      .fh-gauge-fill{stroke:var(--fh-gauge);stroke-width:calc(24px + 0px*var(--fh-at));stroke-dasharray:calc(270px*var(--fh-at)) 999px}
+      .fh-gauge-marked>g>.fh-gauge-fill{stroke:color-mix(in srgb,var(--fh-gauge) 50%,var(--fh-surface))}
+      .fh-gauge-between{stroke:var(--fh-gauge);stroke-width:calc(24px + 0px*var(--fh-at)*var(--fh-mark-at));
+      transform:rotate(calc(270deg*min(var(--fh-at),var(--fh-mark-at))));
+      stroke-dasharray:calc(270px*(max(var(--fh-at),var(--fh-mark-at)) - min(var(--fh-at),var(--fh-mark-at)))) 999px}
+      .fh-gauge-at{stroke:var(--fh-surface);stroke-width:calc(16px + 0px*var(--fh-at));transform:rotate(calc(270deg*var(--fh-at)))}
+      .fh-gauge-mark{stroke:var(--fh-surface);stroke-opacity:.7;stroke-width:calc(8px + 0px*var(--fh-mark-at));transform:rotate(calc(270deg*var(--fh-mark-at)))}
+      .fh-gauge-middle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.375rem;
+      --fh-cell-width:auto;--fh-cell-flex:0 0 auto;--fh-cell-align-self:center}
+      .fh-gauge-middle>.\(COLOURED){color:var(--fh-gauge);font-weight:600}
+      .fh-gauge-middle>.\(LARGE),.fh-gauge-middle>.fh-stepper>.fh-reading{line-height:1.1;color:var(--fh-text)}
+      .fh-gauge-middle>.\(LARGE){font-size:12cqi}
+      .fh-gauge-middle>.fh-stepper>.fh-reading{font-size:16cqi}
+      .fh-gauge-middle>.fh-stepper{position:static;background:none;min-block-size:0}
+      .fh-gauge-middle>.fh-stepper>.fh-step{position:absolute;inset-block-end:0;inline-size:3rem;block-size:3rem;border-radius:50%;background:var(--fh-surface-alt)}
+      .fh-gauge-middle>.fh-stepper>.fh-step:first-child{inset-inline-end:calc(50% + .5rem)}
+      .fh-gauge-middle>.fh-stepper>.fh-step:last-child{inset-inline-start:calc(50% + .5rem)}
+      """
+  }
+  /// The entity a reading that names none reads.
+  hidden subject: String? = null
+  /// What the ring is filled to, a number.
+  hidden position: slotMod.Reading
+  hidden rangeMin: Number
+  hidden rangeMax: Number
+  /// A second number on the ring: the room's temperature beside the one asked
+  /// for. The stretch between the two is in the full colour, the rest paler.
+  hidden mark: slotMod.Reading? = null
+  /// A CSS colour, or a reading of one.
+  hidden colour: String|slotMod.Reading = "var(--fh-accent)"
+  /// Cards in the ring, one under another. A stepper among them shows its number
+  /// large, and its two buttons in the ring's opening.
+  hidden middle: Listing<nodeMod.LayoutNode> = new {}
+  slots {
+    slotMod.subject.of(subject)
+    slotMod.signalled(valueSlot, numbered(position), slotMod.asStyle("--fh-value"))
+    when (mark != null) {
+      slotMod.signalled(markSlot, numbered(mark!!), slotMod.asStyle("--fh-mark"))
+    }
+    minSlot.of(rangeMin)
+    maxSlot.of(rangeMax)
+    when (colour is slotMod.Reading) {
+      slotMod.signalled(colourSlot, colour as slotMod.Reading, slotMod.asStyle("--fh-gauge"))
+    } else {
+      colourSlot.of(colour)
+    }
+    middleSlot.of(middle)
+  }
+  /// `c.gauge(co2, 400, 2000).colour("var(--fh-warning)")`, or a reading, to
+  /// follow the number.
+  function colour(css: String|slotMod.Reading): this = (this) { colour = css }
+  function mark(r: slotMod.Reading): this = (this) { mark = r }
+}
+
+// Never empty: `data-style` answers an empty value with the one the page was
+// loaded with.
+const local function numbered(r: slotMod.Reading): slotMod.Reading = (r) { default = "none" }

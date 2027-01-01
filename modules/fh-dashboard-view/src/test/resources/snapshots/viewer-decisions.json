@@ -1,0 +1,1709 @@
+{
+  "cards" : {
+    "attic" : {
+      "template" : "<div class=\"fh-cell{{{cellClasses}}}\"{{{cell}}}><p>{{state}}</p></div>"
+    },
+    "chooser" : {
+      "regions" : [
+        "bar",
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-col{{{cellClasses}}}\"{{{cell}}}>{{{bar}}}{{{children}}}</div>"
+    },
+    "fhcol" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-col{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "fhrow" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-row{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "group_div__false" : {
+      "layoutCell" : false,
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "group_div_fh_group_true" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-group{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "ifhost" : {
+      "regions" : [
+        "branch"
+      ],
+      "template" : "<div class=\"fh-cell fh-ifhost{{{cellClasses}}}\"{{{cell}}}>{{{branch}}}</div>"
+    },
+    "page" : {
+      "layoutCell" : false,
+      "regions" : [
+        "body",
+        "popups"
+      ],
+      "template" : "<div class=\"fh-page{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-page\" data-preserve-attr=\"inert\">{{{body}}}</div>{{{popups}}}</div>"
+    },
+    "sectionTitle" : {
+      "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></h2>"
+    },
+    "selectButtons" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-tabs fh-select{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
+    "switch" : {
+      "template" : "<label class=\"fh-cell fh-switch{{{cellClasses}}}\"{{{cell}}} {{{switched.bind}}}{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>  <input type=\"checkbox\" value=\"on\" aria-label=\"{{name}}\" {{#checked}}checked{{/checked}} {{{checked.bind}}} data-on:click=\"{{#busy.has}}$_{{id}}__busy ? '' : {{/busy.has}}{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}}{{#tapDisabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}} {{#checked.signal}}data-on-signal-patch-filter=\"{include:/^_{{id}}__error$/}\" data-on-signal-patch=\"$_{{id}}__error && (${{checked.signal}} = {{{switched.jsValue}}})\"{{/checked.signal}}{{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}} />\n  <span></span></label>"
+    },
+    "tab" : {
+      "layoutCell" : false,
+      "template" : "<a class=\"{{{cellClasses}}}\"{{{cell}}} data-on:click=\"{{#busy.has}}$_{{id}}__busy ? '' : {{/busy.has}}{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"{{#tapDisabled}} disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}} disabled{{/disabled}}{{/tapDisabled}}{{#tapDisabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-attr:disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}}{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}{{#busyVisual.has}} data-fh-slow=\"_{{id}}__busy\" data-class:fh-busy-after=\"$_{{id}}__busy_slow\"{{/busyVisual.has}}>{{label}}</a>"
+    },
+    "tile" : {
+      "regions" : [
+        "bottom",
+        "end"
+      ],
+      "template" : "<article class=\"fh-cell fh-card fh-entity fh-tile-card{{{cellClasses}}}\"{{{cell}}}>  <div class=\"fh-tile {{#tappable.has}}fh-tappable{{/tappable.has}} {{#tapDisabled}}fh-disabled{{/tapDisabled}}{{^tapDisabled}}{{#disabled}}fh-disabled{{/disabled}}{{/tapDisabled}}\"{{#tappable.has}}\n  data-on:click=\"{{#busy.has}}$_{{id}}__busy ? '' : {{/busy.has}}{{#tapDisabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}}{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}} ? '' : {{/disabled.has}}{{/tapDisabled.has}}{{#tap.has}}{{{tap.pending}}}@post('sse/call/{{dashboardSlug}}/{{{tap.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{tap.seen}}} } }){{/tap.has}}{{^tap.has}}{{{onclick}}}{{/tap.has}}\"{{/tappable.has}}{{#busy.has}} data-fh-tap=\"{{id}}\"{{/busy.has}}{{#busyVisual.has}} data-class:fh-disabled=\"$_{{id}}__busy{{#tapDisabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} || {{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}{{/disabled.has}}{{/tapDisabled.has}}\" data-class:fh-loading=\"$_{{id}}__busy\" data-class:fh-error=\"$_{{id}}__error\"{{/busyVisual.has}}{{^busyVisual.has}}{{#tapDisabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/tapDisabled.has}}{{^tapDisabled.has}}{{#disabled.has}} data-class:fh-disabled=\"{{#tapDisabled.has}}{{{tapDisabled.jsValue}}}{{/tapDisabled.has}}{{#tapDisabled.has}}{{#disabled.has}} || {{/disabled.has}}{{/tapDisabled.has}}{{#disabled.has}}{{{disabled.jsValue}}}{{/disabled.has}}\"{{/disabled.has}}{{/tapDisabled.has}}{{/busyVisual.has}}>{{#icon.has}}<span class=\"fh-badge fh-icon-shape{{#onoff.has}} fh-onoff{{/onoff.has}}\"{{#busy.has}}{{#busyVisual.has}} data-fh-slow=\"_{{id}}__busy\" data-class:fh-busy-spin=\"$_{{id}}__busy_slow\" data-attr:aria-busy=\"$_{{id}}__busy_slow && 'true'\"{{/busyVisual.has}}{{/busy.has}}><i class=\"{{icon}}\" {{{icon.bind}}}></i></span>{{/icon.has}}<span class=\"fh-lines\"><span class=\"fh-text\"><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></span>\n  {{#value.has}}<span class=\"fh-reading fh-text\"><span class=\"fh-text-run\" {{{value.bind}}}>{{value}}</span></span>{{/value.has}}{{#secondary.has}}\n  <span class=\"fh-sub fh-text\"><span class=\"fh-text-run\" {{{secondary.bind}}}>{{secondary}}</span></span>{{/secondary.has}}</span></div><div class=\"fh-tile-end\">{{{end}}}</div><div class=\"fh-tile-bottom\">{{{bottom}}}</div></article>"
+    }
+  },
+  "failedLabel" : "<span class=\"fh-label fh-label-error fh-text\"><span class=\"fh-text-run\">{{text}}</span></span>",
+  "root" : {
+    "card" : "page",
+    "id" : "root",
+    "kind" : "Component",
+    "vars" : [
+      {
+        "default" : {
+          
+        },
+        "inHistory" : true,
+        "name" : "popups",
+        "shadowable" : false
+      }
+    ],
+    "wireSlots" : {
+      "body" : {
+        "fill" : {
+          "choice" : [
+            {
+              "card" : "fhcol",
+              "id" : "c",
+              "kind" : "Component",
+              "vars" : [
+              ],
+              "wireSlots" : {
+                "children" : {
+                  "fill" : {
+                    "choice" : [
+                      {
+                        "card" : "chooser",
+                        "cell" : {
+                          "layout" : [
+                            "fh-cols-full"
+                          ]
+                        },
+                        "kind" : "Component",
+                        "vars" : [
+                          {
+                            "default" : "a",
+                            "name" : "mode"
+                          }
+                        ],
+                        "wireSlots" : {
+                          "bar" : {
+                            "fill" : {
+                              "choice" : [
+                                {
+                                  "card" : "selectButtons",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "children" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "calls" : {
+                                              "tap" : {
+                                                "kind" : "SetVar",
+                                                "value" : "a",
+                                                "variable" : "mode"
+                                              }
+                                            },
+                                            "card" : "tab",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-chosen" : {
+                                                  "source" : {
+                                                    "kind" : "Var",
+                                                    "name" : "mode"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "a"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "busy" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "busyVisual" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "a"
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "calls" : {
+                                              "tap" : {
+                                                "kind" : "SetVar",
+                                                "value" : "b",
+                                                "variable" : "mode"
+                                              }
+                                            },
+                                            "card" : "tab",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-chosen" : {
+                                                  "source" : {
+                                                    "kind" : "Var",
+                                                    "name" : "mode"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "b"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "busy" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "busyVisual" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "b"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                }
+                              ],
+                              "kind" : "Nodes"
+                            },
+                            "kind" : "Nodes"
+                          },
+                          "children" : {
+                            "fill" : {
+                              "choice" : [
+                                {
+                                  "card" : "ifhost",
+                                  "cell" : {
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "branch" : {
+                                      "fill" : {
+                                        "choice" : {
+                                          "by" : {
+                                            "source" : {
+                                              "itemType" : "bool",
+                                              "items" : [
+                                                {
+                                                  "source" : {
+                                                    "kind" : "Var",
+                                                    "name" : "mode"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "a"
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "source" : {
+                                                    "kind" : "Entity",
+                                                    "of" : "light.kitchen"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "on"
+                                                    }
+                                                  ]
+                                                }
+                                              ],
+                                              "kind" : "List"
+                                            },
+                                            "steps" : [
+                                              {
+                                                "kind" : "IndexOfTrue"
+                                              }
+                                            ]
+                                          },
+                                          "cases" : [
+                                            {
+                                              "is" : 0,
+                                              "value" : [
+                                                {
+                                                  "card" : "fhrow",
+                                                  "kind" : "Component",
+                                                  "vars" : [
+                                                  ],
+                                                  "wireSlots" : {
+                                                    "children" : {
+                                                      "fill" : {
+                                                        "choice" : [
+                                                          {
+                                                            "card" : "sectionTitle",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "label" : {
+                                                                "kind" : "Value",
+                                                                "source" : "Mode a"
+                                                              }
+                                                            }
+                                                          }
+                                                        ],
+                                                        "kind" : "Nodes"
+                                                      },
+                                                      "kind" : "Nodes"
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "is" : 1,
+                                              "value" : [
+                                                {
+                                                  "card" : "fhrow",
+                                                  "kind" : "Component",
+                                                  "vars" : [
+                                                  ],
+                                                  "wireSlots" : {
+                                                    "children" : {
+                                                      "fill" : {
+                                                        "choice" : [
+                                                          {
+                                                            "card" : "tile",
+                                                            "cell" : {
+                                                              "classes" : {
+                                                                "fh-active" : {
+                                                                  "source" : {
+                                                                    "kind" : "Entity"
+                                                                  },
+                                                                  "steps" : [
+                                                                    {
+                                                                      "cases" : {
+                                                                        "off" : false,
+                                                                        "unavailable" : false,
+                                                                        "unknown" : false
+                                                                      },
+                                                                      "kind" : "Match",
+                                                                      "otherwise" : true
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              }
+                                                            },
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "end" : {
+                                                                "fill" : {
+                                                                  "choice" : [
+                                                                    {
+                                                                      "calls" : {
+                                                                        "tap" : {
+                                                                          "kind" : "Service",
+                                                                          "service" : "light/toggle",
+                                                                          "target" : {
+                                                                            "entity_id" : [
+                                                                              "light.kitchen"
+                                                                            ]
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "card" : "switch",
+                                                                      "kind" : "Component",
+                                                                      "vars" : [
+                                                                      ],
+                                                                      "wireSlots" : {
+                                                                        "busy" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : true,
+                                                                          "type" : "bool"
+                                                                        },
+                                                                        "busyVisual" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : true,
+                                                                          "type" : "bool"
+                                                                        },
+                                                                        "checked" : {
+                                                                          "default" : "",
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Bind"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "off" : "",
+                                                                                "unavailable" : "",
+                                                                                "unknown" : ""
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : "on"
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "entity_id" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "light.kitchen"
+                                                                        },
+                                                                        "name" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "Kitchen"
+                                                                        },
+                                                                        "switched" : {
+                                                                          "default" : "",
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Attr",
+                                                                            "name" : "data-switched"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "off" : "",
+                                                                                "unavailable" : "",
+                                                                                "unknown" : ""
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : "on"
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "tapDisabled" : {
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Handler"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "unavailable" : true
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : false
+                                                                            }
+                                                                          ],
+                                                                          "type" : "bool"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  ],
+                                                                  "kind" : "Nodes"
+                                                                },
+                                                                "kind" : "Nodes"
+                                                              },
+                                                              "entity_id" : {
+                                                                "kind" : "Value",
+                                                                "source" : "light.kitchen"
+                                                              },
+                                                              "icon" : {
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Attr",
+                                                                  "name" : "class"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "mdi mdi-lightbulb-off"
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "ThemeClasses"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "label" : {
+                                                                "kind" : "Value",
+                                                                "source" : "Kitchen"
+                                                              },
+                                                              "onoff" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              }
+                                                            }
+                                                          }
+                                                        ],
+                                                        "kind" : "Nodes"
+                                                      },
+                                                      "kind" : "Nodes"
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          ],
+                                          "kind" : "Chosen",
+                                          "otherwise" : [
+                                            {
+                                              "card" : "fhrow",
+                                              "kind" : "Component",
+                                              "vars" : [
+                                              ],
+                                              "wireSlots" : {
+                                                "children" : {
+                                                  "fill" : {
+                                                    "choice" : [
+                                                      {
+                                                        "card" : "sectionTitle",
+                                                        "kind" : "Component",
+                                                        "vars" : [
+                                                        ],
+                                                        "wireSlots" : {
+                                                          "label" : {
+                                                            "kind" : "Value",
+                                                            "source" : "Neither"
+                                                          }
+                                                        }
+                                                      }
+                                                    ],
+                                                    "kind" : "Nodes"
+                                                  },
+                                                  "kind" : "Nodes"
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "group_div_fh_group_true",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "children" : {
+                                      "fill" : {
+                                        "candidates" : [
+                                          "light.hall",
+                                          "light.porch"
+                                        ],
+                                        "kind" : "Set",
+                                        "members" : {
+                                          "light.hall" : {
+                                            "by" : {
+                                              "source" : {
+                                                "itemType" : "bool",
+                                                "items" : [
+                                                  {
+                                                    "source" : {
+                                                      "kind" : "Var",
+                                                      "name" : "mode"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "Compare",
+                                                        "op" : "eq",
+                                                        "to" : "a"
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "source" : {
+                                                      "kind" : "Entity"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "Compare",
+                                                        "op" : "eq",
+                                                        "to" : "on"
+                                                      }
+                                                    ]
+                                                  }
+                                                ],
+                                                "kind" : "List"
+                                              },
+                                              "steps" : [
+                                                {
+                                                  "kind" : "AnyOf"
+                                                }
+                                              ]
+                                            },
+                                            "cases" : [
+                                              {
+                                                "is" : true,
+                                                "value" : {
+                                                  "card" : "tile",
+                                                  "cell" : {
+                                                    "classes" : {
+                                                      "fh-active" : {
+                                                        "source" : {
+                                                          "kind" : "Entity"
+                                                        },
+                                                        "steps" : [
+                                                          {
+                                                            "cases" : {
+                                                              "off" : false,
+                                                              "unavailable" : false,
+                                                              "unknown" : false
+                                                            },
+                                                            "kind" : "Match",
+                                                            "otherwise" : true
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  },
+                                                  "kind" : "Component",
+                                                  "vars" : [
+                                                  ],
+                                                  "wireSlots" : {
+                                                    "end" : {
+                                                      "fill" : {
+                                                        "choice" : [
+                                                          {
+                                                            "calls" : {
+                                                              "tap" : {
+                                                                "kind" : "Service",
+                                                                "service" : "light/toggle",
+                                                                "target" : {
+                                                                  "entity_id" : [
+                                                                    "light.hall"
+                                                                  ]
+                                                                }
+                                                              }
+                                                            },
+                                                            "card" : "switch",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "busy" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              },
+                                                              "busyVisual" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              },
+                                                              "checked" : {
+                                                                "default" : "",
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Bind"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "",
+                                                                      "unavailable" : "",
+                                                                      "unknown" : ""
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "on"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "entity_id" : {
+                                                                "kind" : "Value",
+                                                                "source" : "light.hall"
+                                                              },
+                                                              "name" : {
+                                                                "kind" : "Value",
+                                                                "source" : "Hall"
+                                                              },
+                                                              "switched" : {
+                                                                "default" : "",
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Attr",
+                                                                  "name" : "data-switched"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "",
+                                                                      "unavailable" : "",
+                                                                      "unknown" : ""
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "on"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "tapDisabled" : {
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Handler"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "unavailable" : true
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : false
+                                                                  }
+                                                                ],
+                                                                "type" : "bool"
+                                                              }
+                                                            }
+                                                          }
+                                                        ],
+                                                        "kind" : "Nodes"
+                                                      },
+                                                      "kind" : "Nodes"
+                                                    },
+                                                    "entity_id" : {
+                                                      "kind" : "Value",
+                                                      "source" : "light.hall"
+                                                    },
+                                                    "icon" : {
+                                                      "kind" : "Value",
+                                                      "signal" : {
+                                                        "kind" : "Attr",
+                                                        "name" : "class"
+                                                      },
+                                                      "source" : {
+                                                        "kind" : "Entity"
+                                                      },
+                                                      "steps" : [
+                                                        {
+                                                          "cases" : {
+                                                            "off" : "mdi mdi-lightbulb-off"
+                                                          },
+                                                          "kind" : "Match",
+                                                          "otherwise" : "mdi mdi-lightbulb"
+                                                        },
+                                                        {
+                                                          "kind" : "ThemeClasses"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "label" : {
+                                                      "kind" : "Value",
+                                                      "source" : "Hall"
+                                                    },
+                                                    "onoff" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "kind" : "Chosen"
+                                          },
+                                          "light.porch" : {
+                                            "by" : {
+                                              "source" : {
+                                                "itemType" : "bool",
+                                                "items" : [
+                                                  {
+                                                    "source" : {
+                                                      "kind" : "Var",
+                                                      "name" : "mode"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "Compare",
+                                                        "op" : "eq",
+                                                        "to" : "a"
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "source" : {
+                                                      "kind" : "Entity"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "Compare",
+                                                        "op" : "eq",
+                                                        "to" : "on"
+                                                      }
+                                                    ]
+                                                  }
+                                                ],
+                                                "kind" : "List"
+                                              },
+                                              "steps" : [
+                                                {
+                                                  "kind" : "AnyOf"
+                                                }
+                                              ]
+                                            },
+                                            "cases" : [
+                                              {
+                                                "is" : true,
+                                                "value" : {
+                                                  "card" : "tile",
+                                                  "cell" : {
+                                                    "classes" : {
+                                                      "fh-active" : {
+                                                        "source" : {
+                                                          "kind" : "Entity"
+                                                        },
+                                                        "steps" : [
+                                                          {
+                                                            "cases" : {
+                                                              "off" : false,
+                                                              "unavailable" : false,
+                                                              "unknown" : false
+                                                            },
+                                                            "kind" : "Match",
+                                                            "otherwise" : true
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  },
+                                                  "kind" : "Component",
+                                                  "vars" : [
+                                                  ],
+                                                  "wireSlots" : {
+                                                    "end" : {
+                                                      "fill" : {
+                                                        "choice" : [
+                                                          {
+                                                            "calls" : {
+                                                              "tap" : {
+                                                                "kind" : "Service",
+                                                                "service" : "light/toggle",
+                                                                "target" : {
+                                                                  "entity_id" : [
+                                                                    "light.porch"
+                                                                  ]
+                                                                }
+                                                              }
+                                                            },
+                                                            "card" : "switch",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "busy" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              },
+                                                              "busyVisual" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              },
+                                                              "checked" : {
+                                                                "default" : "",
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Bind"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "",
+                                                                      "unavailable" : "",
+                                                                      "unknown" : ""
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "on"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "entity_id" : {
+                                                                "kind" : "Value",
+                                                                "source" : "light.porch"
+                                                              },
+                                                              "name" : {
+                                                                "kind" : "Value",
+                                                                "source" : "Porch"
+                                                              },
+                                                              "switched" : {
+                                                                "default" : "",
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Attr",
+                                                                  "name" : "data-switched"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "",
+                                                                      "unavailable" : "",
+                                                                      "unknown" : ""
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "on"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "tapDisabled" : {
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Handler"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "unavailable" : true
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : false
+                                                                  }
+                                                                ],
+                                                                "type" : "bool"
+                                                              }
+                                                            }
+                                                          }
+                                                        ],
+                                                        "kind" : "Nodes"
+                                                      },
+                                                      "kind" : "Nodes"
+                                                    },
+                                                    "entity_id" : {
+                                                      "kind" : "Value",
+                                                      "source" : "light.porch"
+                                                    },
+                                                    "icon" : {
+                                                      "kind" : "Value",
+                                                      "signal" : {
+                                                        "kind" : "Attr",
+                                                        "name" : "class"
+                                                      },
+                                                      "source" : {
+                                                        "kind" : "Entity"
+                                                      },
+                                                      "steps" : [
+                                                        {
+                                                          "cases" : {
+                                                            "off" : "mdi mdi-lightbulb-off"
+                                                          },
+                                                          "kind" : "Match",
+                                                          "otherwise" : "mdi mdi-lightbulb"
+                                                        },
+                                                        {
+                                                          "kind" : "ThemeClasses"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "label" : {
+                                                      "kind" : "Value",
+                                                      "source" : "Porch"
+                                                    },
+                                                    "onoff" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "kind" : "Chosen"
+                                          }
+                                        },
+                                        "orderBy" : [
+                                        ]
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "attic",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "state" : {
+                                      "kind" : "Value",
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "of" : "light.attic"
+                                      },
+                                      "valueWhile" : {
+                                        "source" : {
+                                          "kind" : "Var",
+                                          "name" : "mode"
+                                        },
+                                        "steps" : [
+                                          {
+                                            "kind" : "Compare",
+                                            "op" : "eq",
+                                            "to" : "b"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "group_div_fh_group_true",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "children" : {
+                                      "fill" : {
+                                        "candidates" : [
+                                          "light.desk",
+                                          "light.shelf",
+                                          "light.sofa"
+                                        ],
+                                        "kind" : "Set",
+                                        "members" : {
+                                          "light.desk" : {
+                                            "card" : "tile",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-active" : {
+                                                  "source" : {
+                                                    "kind" : "Entity"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "cases" : {
+                                                        "off" : false,
+                                                        "unavailable" : false,
+                                                        "unknown" : false
+                                                      },
+                                                      "kind" : "Match",
+                                                      "otherwise" : true
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "end" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "Service",
+                                                          "service" : "light/toggle",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "light.desk"
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "card" : "switch",
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "checked" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Bind"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "entity_id" : {
+                                                          "kind" : "Value",
+                                                          "source" : "light.desk"
+                                                        },
+                                                        "name" : {
+                                                          "kind" : "Value",
+                                                          "source" : "Desk"
+                                                        },
+                                                        "switched" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Attr",
+                                                            "name" : "data-switched"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "tapDisabled" : {
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Handler"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "unavailable" : true
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : false
+                                                            }
+                                                          ],
+                                                          "type" : "bool"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              },
+                                              "entity_id" : {
+                                                "kind" : "Value",
+                                                "source" : "light.desk"
+                                              },
+                                              "icon" : {
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Attr",
+                                                  "name" : "class"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "off" : "mdi mdi-lightbulb-off"
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                  },
+                                                  {
+                                                    "kind" : "ThemeClasses"
+                                                  }
+                                                ]
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "Desk"
+                                              },
+                                              "onoff" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              }
+                                            }
+                                          },
+                                          "light.shelf" : {
+                                            "card" : "tile",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-active" : {
+                                                  "source" : {
+                                                    "kind" : "Entity"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "cases" : {
+                                                        "off" : false,
+                                                        "unavailable" : false,
+                                                        "unknown" : false
+                                                      },
+                                                      "kind" : "Match",
+                                                      "otherwise" : true
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "end" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "Service",
+                                                          "service" : "light/toggle",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "light.shelf"
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "card" : "switch",
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "checked" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Bind"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "entity_id" : {
+                                                          "kind" : "Value",
+                                                          "source" : "light.shelf"
+                                                        },
+                                                        "name" : {
+                                                          "kind" : "Value",
+                                                          "source" : "Shelf"
+                                                        },
+                                                        "switched" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Attr",
+                                                            "name" : "data-switched"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "tapDisabled" : {
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Handler"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "unavailable" : true
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : false
+                                                            }
+                                                          ],
+                                                          "type" : "bool"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              },
+                                              "entity_id" : {
+                                                "kind" : "Value",
+                                                "source" : "light.shelf"
+                                              },
+                                              "icon" : {
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Attr",
+                                                  "name" : "class"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "off" : "mdi mdi-lightbulb-off"
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                  },
+                                                  {
+                                                    "kind" : "ThemeClasses"
+                                                  }
+                                                ]
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "Shelf"
+                                              },
+                                              "onoff" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              }
+                                            }
+                                          },
+                                          "light.sofa" : {
+                                            "card" : "tile",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-active" : {
+                                                  "source" : {
+                                                    "kind" : "Entity"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "cases" : {
+                                                        "off" : false,
+                                                        "unavailable" : false,
+                                                        "unknown" : false
+                                                      },
+                                                      "kind" : "Match",
+                                                      "otherwise" : true
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "end" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "Service",
+                                                          "service" : "light/toggle",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "light.sofa"
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "card" : "switch",
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "checked" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Bind"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "entity_id" : {
+                                                          "kind" : "Value",
+                                                          "source" : "light.sofa"
+                                                        },
+                                                        "name" : {
+                                                          "kind" : "Value",
+                                                          "source" : "Sofa"
+                                                        },
+                                                        "switched" : {
+                                                          "default" : "",
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Attr",
+                                                            "name" : "data-switched"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "off" : "",
+                                                                "unavailable" : "",
+                                                                "unknown" : ""
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : "on"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "tapDisabled" : {
+                                                          "kind" : "Value",
+                                                          "signal" : {
+                                                            "kind" : "Handler"
+                                                          },
+                                                          "source" : {
+                                                            "kind" : "Entity"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "cases" : {
+                                                                "unavailable" : true
+                                                              },
+                                                              "kind" : "Match",
+                                                              "otherwise" : false
+                                                            }
+                                                          ],
+                                                          "type" : "bool"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              },
+                                              "entity_id" : {
+                                                "kind" : "Value",
+                                                "source" : "light.sofa"
+                                              },
+                                              "icon" : {
+                                                "kind" : "Value",
+                                                "signal" : {
+                                                  "kind" : "Attr",
+                                                  "name" : "class"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "off" : "mdi mdi-lightbulb-off"
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                  },
+                                                  {
+                                                    "kind" : "ThemeClasses"
+                                                  }
+                                                ]
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "Sofa"
+                                              },
+                                              "onoff" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "orderBy" : [
+                                          {
+                                            "by" : {
+                                              "source" : {
+                                                "itemType" : "bool",
+                                                "items" : [
+                                                  {
+                                                    "source" : {
+                                                      "itemType" : "bool",
+                                                      "items" : [
+                                                        {
+                                                          "source" : {
+                                                            "kind" : "Var",
+                                                            "name" : "mode"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "kind" : "Compare",
+                                                              "op" : "eq",
+                                                              "to" : "a"
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "source" : {
+                                                            "kind" : "Entity",
+                                                            "part" : {
+                                                              "kind" : "Whole"
+                                                            }
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "kind" : "Cel",
+                                                              "src" : "value.state == 'on'"
+                                                            }
+                                                          ]
+                                                        }
+                                                      ],
+                                                      "kind" : "List"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "AllOf"
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "source" : {
+                                                      "itemType" : "bool",
+                                                      "items" : [
+                                                        {
+                                                          "source" : {
+                                                            "kind" : "Var",
+                                                            "name" : "mode"
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "kind" : "Compare",
+                                                              "op" : "eq",
+                                                              "to" : "b"
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "source" : {
+                                                            "kind" : "Entity",
+                                                            "part" : {
+                                                              "kind" : "Whole"
+                                                            }
+                                                          },
+                                                          "steps" : [
+                                                            {
+                                                              "kind" : "Cel",
+                                                              "src" : "value.state == 'on'"
+                                                            },
+                                                            {
+                                                              "kind" : "Not"
+                                                            }
+                                                          ]
+                                                        }
+                                                      ],
+                                                      "kind" : "List"
+                                                    },
+                                                    "steps" : [
+                                                      {
+                                                        "kind" : "AllOf"
+                                                      }
+                                                    ]
+                                                  }
+                                                ],
+                                                "kind" : "List"
+                                              },
+                                              "steps" : [
+                                                {
+                                                  "kind" : "AnyOf"
+                                                }
+                                              ]
+                                            },
+                                            "dir" : "asc"
+                                          }
+                                        ]
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                }
+                              ],
+                              "kind" : "Nodes"
+                            },
+                            "kind" : "Nodes"
+                          }
+                        }
+                      }
+                    ],
+                    "kind" : "Nodes"
+                  },
+                  "kind" : "Nodes"
+                }
+              }
+            }
+          ],
+          "kind" : "Nodes"
+        },
+        "kind" : "Nodes"
+      },
+      "popups" : {
+        "fill" : {
+          "choice" : [
+            {
+              "card" : "group_div__false",
+              "id" : "popups",
+              "kind" : "Component",
+              "vars" : [
+              ],
+              "wireSlots" : {
+                
+              }
+            }
+          ],
+          "kind" : "Nodes"
+        },
+        "kind" : "Nodes"
+      }
+    }
+  }
+}

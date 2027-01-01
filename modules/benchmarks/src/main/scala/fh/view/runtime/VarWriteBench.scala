@@ -1,14 +1,17 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
+import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
+import fh.view.runtime.http.PageWire
+import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame, VarEnv}
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import cats.syntax.all.*
-import fh.view.history.{History, SeriesSource}
+import fh.view.history.{Histories, SeriesSource}
 import fh.view.model.{
   Dashboard,
-  FetchTemplate,
   LayoutNode,
   NodeId,
   SlotRead,
@@ -20,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   Slot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.{chosenBy, declared}
 import fh.view.testkit.Slots
 import org.openjdk.jmh.annotations.*
@@ -29,9 +32,9 @@ import org.openjdk.jmh.infra.Blackhole
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-/** What one variable write costs the server, `Server.setVar`'s pure core: the
-  * check, the viewer's environment, then either the panel it selects planned
-  * into its host or its readers re-rendered through the slug's cache.
+/** What one variable write costs the server, `SessionSteps.setVar`'s pure core:
+  * the check, the viewer's environment, then either the panel it selects
+  * planned into its host or its readers re-rendered.
   *
   *   - `tabFlip` — a tab bar's `tab` alternating between two panels of
   *     [[PanelLeaves]] leaves.
@@ -39,7 +42,7 @@ import java.util.concurrent.TimeUnit
   *     selected at a value, not an index.
   *   - `chartWindow` — two viewers alternating a `window` over four charts
   *     reading it, warm: every fetch and drawing cached, so what is left is the
-  *     render key and the cache.
+  *     render.
   *
   * {{{
   * sbt 'benchmarks/Jmh/run -f 1 -wi 5 -i 5 -prof gc -jvmArgsAppend -XX:-DoEscapeAnalysis .*VarWriteBench.*'
@@ -55,43 +58,43 @@ class VarWriteBench {
   import VarWriteBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
-  private var cache: RenderCache = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
   private var rot = 0
 
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
+    renderer = TestRenderer(dashboard)
     resolver = (for {
-      history <- History.create(
-        new SeriesSource {
-          def raw(start: Instant, end: Instant, entityId: String) =
-            IO.pure(
-              List.tabulate(200)(i =>
-                HistoryPoint("1.0", start.plusSeconds(i * 60L))
+      history <- IO(
+        Histories.over(
+          new SeriesSource {
+            def raw(start: Instant, end: Instant, entityId: String) =
+              IO.pure(
+                List.tabulate(200)(i =>
+                  HistoryPoint("1.0", start.plusSeconds(i * 60L))
+                )
               )
-            )
-          def statistics(
-              start: Instant,
-              end: Instant,
-              entityId: String,
-              period: StatisticsPeriod
-          ) = IO.pure(Nil)
-        },
-        now = IO.pure(asOf)
+            def statistics(
+                start: Instant,
+                end: Instant,
+                entityId: String,
+                period: StatisticsPeriod
+            ) = IO.pure(Nil)
+          },
+          now = IO.pure(asOf)
+        )
       )
-      r <- FetchResolver.create(
-        history,
-        IO.pure((_, _) => IO.pure(FetchBench.Svg))
-      )
+      r <- Providers
+        .create(List(history), (_, _) => IO.pure(FetchBench.Svg))
+        .allocated
+        .map(_._1)
     } yield r).unsafeRunSync()
-    cache = RenderCache.create.unsafeRunSync()
     // Warm: both windows drawn once.
     WindowValues.foreach { w =>
-      val _ = chartWrite(w)
+      val _ = write(WindowKey, w)
     }
   }
 
@@ -100,69 +103,42 @@ class VarWriteBench {
       env: VarEnv
   ): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty, env))
-    else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
+    else FetchSnapshot.resolve(resolver, reads, env)
 
-  /** The fill `Server.setVar` plans for a panel group, onto a host holding no
-    * list.
+  /** What `SessionSteps.commitVars` sends for a write of `key`, its readers
+    * rendered and its hosts filled: a panel group's fill, a chart's morph.
     */
-  private def panelWrite(key: VarKey, value: String): List[Addressed] = {
+  private def write(key: VarKey, value: String): Send = {
     val proposed = Map(key -> value)
     require(renderer.refusals(proposed).isEmpty)
     val env = renderer.vars.env(proposed)
-    val at = st.viewing(env)
-    val owing = Patches.written(
-      renderer,
-      Map.empty,
-      at,
-      Nil,
-      renderer.vars.panelsSelectedBy(key)
-    )
     Patches
-      .patches(
+      .resume(
         renderer,
-        cache,
-        Map.empty,
-        at,
-        Viewing(FetchSnapshot.of(Map.empty, env)),
-        owing
+        List(SourceKey.Var(key)),
+        st,
+        _ => IO.pure(FetchSnapshot.empty),
+        answer(_, env),
+        viewerOf(env),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
   }
 
-  /** The readers `Server.setVar` re-renders, through the slug's cache. */
-  private def chartWrite(value: String): List[Addressed] = {
-    val proposed = Map(WindowKey -> value)
-    require(renderer.refusals(proposed).isEmpty)
-    val env = renderer.vars.env(proposed)
-    val at = st.viewing(env)
-    val readers = renderer.vars.readersOf(WindowKey)
-    (for {
-      snapshot <- answer(
-        renderer.readsForPull(readers, Nil, at, env),
-        env
-      )
-      patches <- readers.traverseFilter(
-        Patches.morph(
-          renderer,
-          cache,
-          Map.empty,
-          at,
-          Viewing(snapshot),
-          _
-        )
-      )
-    } yield patches).unsafeRunSync()
-  }
-
-  /** What `Server.commitVars` sends for `patches`: encoded, then the committed
-    * choice.
-    */
+  /** What `SessionSteps.commitVars` sends for `patches`. */
   private def frames(key: VarKey, value: String)(
-      patches: List[Addressed]
+      patches: Send
   ): List[SseFrame] =
-    Patches.encode(patches) :+ Datastar.patchSignals(
-      VarKey.signalsJson(renderer.vars.committed(Map(key -> value))).noSpaces
-    )
+    PageWire
+      .committedWith(
+        patches,
+        Some(
+          PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong))
+        ),
+        renderer.vars.committed(Map(key -> value)),
+        Map.empty
+      )
+      .frames
 
   private def consume(bh: Blackhole, frames: List[SseFrame]): Unit =
     frames.foreach(f => bh.consume(f.bytes))
@@ -175,17 +151,17 @@ class VarWriteBench {
   @Benchmark
   def tabFlip(bh: Blackhole): Unit =
     val tab = next(Tabs)
-    consume(bh, frames(TabKey, tab)(panelWrite(TabKey, tab)))
+    consume(bh, frames(TabKey, tab)(write(TabKey, tab)))
 
   @Benchmark
   def selectChange(bh: Blackhole): Unit =
     val view = next(Views)
-    consume(bh, frames(ViewKey, view)(panelWrite(ViewKey, view)))
+    consume(bh, frames(ViewKey, view)(write(ViewKey, view)))
 
   @Benchmark
   def chartWindow(bh: Blackhole): Unit =
     val window = next(WindowValues)
-    consume(bh, frames(WindowKey, window)(chartWrite(window)))
+    consume(bh, frames(WindowKey, window)(write(WindowKey, window)))
 }
 
 object VarWriteBench {
@@ -211,7 +187,7 @@ object VarWriteBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate(
+                HistoryFetch(
                   entity,
                   chosenBy("window", fh.view.history.Windows.presets)
                 )

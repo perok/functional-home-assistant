@@ -1,4 +1,4 @@
-# fh-datastar-view — TODO
+# fh-dashboard-view — TODO
 
 Ordered by value; within each section, smallest first. Parked items at the bottom say why.
 (Previous entries that already shipped — Pkl track, chrome-in-theme, import watching,
@@ -72,7 +72,7 @@ query-scoped dynamic re-renders, column layout — were removed; git history has
 - [ ] CSS/class pass-through on components: a standard class API on every template, not just
       the `cssClass` slot the containers have. The `.fh-cell` half of this is settled — the
       wrapper class is the base layer's, not a theme's (ADR 0020). Still open as described:
-      `cssClass` reaches `layout.pkl`, `components/base/surface.pkl` and `components/control.pkl`,
+      `cssClass` reaches `core/layout.pkl`, `components/base/surface.pkl` and `components/control.pkl`,
       but is not on `core/node.pkl`, so it is not every template.
 
 - [ ] Make the runtime suites connect like a BROWSER does. The in-process harness talks to
@@ -95,18 +95,16 @@ query-scoped dynamic re-renders, column layout — were removed; git history has
       The direction is a client-shaped seam the suites go through — one that builds a request
       the way Datastar does (signal store included) and offers readiness gates in terms of
       what the SERVER has done, not what happened to arrive on the wire. Not a rewrite: the
-      full-boot `LiveWorld` harness is already the right shape, it just talks to the socket
-      too directly. See also the `RenderCacheSuite` fixture in
-      `docs/architecture-rendering-pipeline.md` §8, which is the same problem from the other
-      end — a test whose fixture violates the contract it is testing.
+      full-boot `TestServer` harness is already the right shape, it just talks to the socket
+      too directly.
 
 ## Bigger bets (design first)
 
 - [x] "show if" / conditional visibility. **Done, and as branches rather than visibility** —
       ``c.iff(p).then(card).`else`(card)`` builds an `If`, which is the tabs machinery with a
       quantified condition over live entity state instead of a click: the inactive branch is not
-      rendered and receives no updates. Demo entry: `pkl-if.dashboard.pkl`. What is still missing
-      is `elif` (see TODO.md).
+      rendered and receives no updates. What is still missing is
+      `elif` (see TODO.md).
 - [ ] Event coalescing under state_changed bursts: debounce/batch, collapsing repeated touches
       of the same node into one render+push (already flagged as FUTURE in Server.scala). Do
       after the shared-fanout refactor — it changes where batching goes.

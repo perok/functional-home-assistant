@@ -87,8 +87,8 @@ property("a leaf's recorded values are the live path's") {
 3. **Do not read `.values.head` of a multi-entry map.** Iteration order is an
    implementation detail (and changed when the trace became a
    `java.util.HashMap` accumulator). Look the key up.
-4. **A passing property does not make the design right.** The ADR-0029
-   (digest render inputs) properties all passed — and the bench still
+4. **A passing property does not make the design right.** The
+   digest-render-inputs properties (`docs/experiments.md`) all passed — and the bench still
    rejected the idea by +12-18% allocation. Properties verify CORRECTNESS;
    the bench verifies the point.
 5. **Gen.string with a fixed pool is not a string generator.** Use
@@ -97,7 +97,7 @@ property("a leaf's recorded values are the live path's") {
 
 ## The reference in this repo
 
-`modules/fh-datastar-view/src/test/scala/fh/view/runtime/ByteValuesPropertySuite.scala`
+`modules/fh-dashboard-view/src/test/scala/fh/view/runtime/ByteValuesPropertySuite.scala`
 — the walk's recorded values against the live path's, and equal values meaning
 equal bytes, over an interesting-character pool, with named seeds.
 `ByteValuesShapePropertySuite` beside it generates the node SHAPES too, pairs

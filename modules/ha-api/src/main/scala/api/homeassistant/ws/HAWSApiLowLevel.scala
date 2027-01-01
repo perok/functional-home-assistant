@@ -1,6 +1,7 @@
 package api.homeassistant.ws
 
 import cats.syntax.all.*
+import api.homeassistant.Unanswered
 import api.homeassistant.ws.protocol.client.{CommandPhase, CommandResponse}
 import api.homeassistant.ws.protocol.server.WSCommandPhaseServerPayload
 import cats.effect.std.Queue
@@ -304,11 +305,7 @@ object HAWSApiLowLevel {
                   queue: Queue[IO, Option[Chunk[WSCommandPhaseServerPayload]]]
               ): IO[Chunk[WSCommandPhaseServerPayload]] =
                 queue.take.flatMap(
-                  _.liftTo[IO](
-                    new Exception(
-                      "Home Assistant connection closed before it answered"
-                    )
-                  )
+                  _.liftTo[IO](new Unanswered)
                 )
 
               def sendCommand[Response](

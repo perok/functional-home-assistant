@@ -1,0 +1,326 @@
+/// A choice of one value from a set, in a style picked per use. The target is
+/// what the choice is FOR, and it decides what a press does, what reads as
+/// chosen, and where the options come from:
+///
+///     c.select(shade).options(List("pale", "deep")).style("dropdown")  // a node variable
+///     c.select(dump.entities.select_robot_mode)                        // a select's or an input_select's options
+///     c.select(lamp.effects!!).style("cycle")                          // a light's effects
+///     c.select(heater.hvacModes)                                       // any other hass.Options
+///
+/// A node variable is only chosen, never declared: whatever holds its readers
+/// declares it, and the build refuses a select with no declarer above it (ADR
+/// 0033). Each option is a node of its own, so a press dims only the option
+/// pressed (ADR 0019).
+///
+/// Over a variable, the cycle and the dropdown's label are choices picked
+/// by its value, so the first HTML shows the chosen option; the buttons are lit
+/// by the client, as a tab bar's are. The server refuses a choice nothing on the
+/// page reads, so `buttons` over a variable needs a reader: a chart's
+/// `.over((p) -> p.history.chosen(v, table))`, a chosen window.
+module components.select
+
+import "../core/choice.pkl" as choiceMod
+import "../core/group.pkl" as groupMod
+import "../core/icon.pkl" as icons
+import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../core/variable.pkl" as varMod
+import "../hass.pkl"
+import "base/button.pkl" as buttonMod
+import "base/tabs.pkl" as tabsMod
+
+typealias SelectStyle = "buttons"|"dropdown"|"cycle"
+
+/// What `c.select` takes: a `select` or an `input_select` stands for its own
+/// options.
+typealias Target = varMod.Variable|hass.Options|hass.SelectLike
+
+/// One option. A node variable's value travels in a route segment, so there it
+/// must be a [[varMod.Value]]; an entity's travels in a JSON body.
+class Choice {
+  value: String
+  label: String = value
+  /// An MDI name, `mdi:palette`.
+  icon: String? = null
+}
+
+/// A choice from a bare value, labelled by itself.
+const function choiceOf(v: String|Choice): Choice =
+  if (v is Choice) v else new Choice { value = v }
+
+const local function entityCall(o: hass.Options, v: String): tapMod.Call =
+  tapMod.call(o.service, o.owner).with(o.key, v)
+
+// Each option is a node in the default nodes slot, so the card is structure: a
+// patch of the select never re-sends them. A variable's panel is a choice.
+const local panelSlot: slotMod.NodesSlot = slotMod.nodes("panel")
+const local barSlot: slotMod.NodesSlot = slotMod.nodes("bar")
+
+// A match with one case per option, shown while `v` is at its value: the server
+// renders the chosen one, as a slider's mode panels.
+const local function panelsOf(v: varMod.Variable, nodesFor: List<nodeMod.LayoutNode>, cs: List<Choice>): choiceMod.Match =
+  nodeMod.match(v.value, new Mapping<varMod.Value, nodeMod.LayoutNode> {
+    for (i, ch in cs) { [ch.value] = nodesFor[i] }
+  })
+
+/// The options as buttons, a menu or one button stepping round. A menu's label
+/// and a cycle's face follow a variable in the client, and an entity from the
+/// server, so each target has a class ([[VarSelect]], [[EntitySelect]]) and
+/// cards of its own.
+abstract class Select extends nodeMod.Node {
+  hidden target: varMod.Variable|hass.Options
+  hidden look: SelectStyle = "buttons"
+  hidden choices: List<Choice> = List()
+  /// The target, for a message.
+  hidden targetName: String
+  /// What to do about having no options, after the message.
+  hidden whenEmpty: String = ""
+  /// Whether a press chooses the NEXT option rather than its own.
+  hidden cycling: Boolean = look == "cycle"
+  cardDef = variants!![card]
+
+  /// These options, in this order. On an entity, a subset of what it offers,
+  /// relabelled or with icons; a value it does not offer names itself.
+  function options(os: List<String|Choice>): this =
+    let (self = this) let (cs = os.map((o) -> choiceOf(o))) (self) { choices = cs }
+
+  function style(s: SelectStyle): this = (this) { look = s }
+
+  /// One option's node: choosing `pick` on a press, lit while `ch` is chosen.
+  /// A cycle's face is a pill in the option's look, as a slider's buttons are.
+  abstract function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode
+
+  /// Each option's node, in order.
+  hidden optionNodes: List<nodeMod.LayoutNode> =
+    let (self = this) let (cs = choices)
+      if (cs.isEmpty) throw("c.select(\(targetName)) has no options\(whenEmpty).")
+      else cs.mapIndexed((i, ch) -> self.optionNode(ch, if (self.cycling) cs[(i + 1) % cs.length] else ch))
+
+  children = optionNodes.toListing()
+}
+
+/// A select over a node variable.
+class VarSelect extends Select {
+  hidden target: varMod.Variable
+  variants = new Mapping {
+    ["selectButtons"] = buttonsDef
+    ["selectVarDropdown"] = menuDef(panelSlot.toString())
+    ["selectVarCycle"] = varCycleDef
+  }
+  card =
+    if (look == "buttons") "selectButtons"
+    else if (look == "dropdown") "selectVarDropdown"
+    else "selectVarCycle"
+  hidden targetName = target.name
+  hidden whenEmpty = ": give them with .options(…)"
+
+  function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
+    // A view switch answers too fast for a spinner to mean anything.
+    if (cycling) buttonMod.pill((target.choose(pick.value)) { icon = ch.icon; label = ch.label; busyVisual = false })
+    else tabsMod.tabButton(target, ch.value, ch.label)
+
+  // The chosen option's label or button: only that one is sent.
+  hidden panel: nodeMod.LayoutNode =
+    if (cycling) groupMod.inner("div", "fh-select-cycles", panelsOf(target, optionNodes, choices))
+    else groupMod.inner("span", "", panelsOf(target, choices.map((ch) -> new ChoiceLabel { label = ch.label; icon = ch.icon }), choices))
+
+  children = if (cycling) new Listing {} else optionNodes.toListing()
+  slots {
+    when (look != "buttons") { panelSlot.of(new Listing { panel }) }
+  }
+}
+
+/// A select over what an entity offers.
+class EntitySelect extends Select {
+  hidden target: hass.Options
+  variants = new Mapping {
+    ["selectButtons"] = buttonsDef
+    ["selectDropdown"] = menuDef("<span \(chosenSlot.bind)>\(chosenSlot)</span>")
+    ["selectCycle"] = cycleDef
+  }
+  card =
+    if (look == "buttons") "selectButtons"
+    else if (look == "dropdown") "selectDropdown"
+    else "selectCycle"
+  hidden choices = target.list.toList().map((v) -> choiceOf(v))
+  hidden targetName = target.owner.entity_id + (if (target.name != null) " " + target.name!! else "")
+
+  function options(os: List<String|Choice>): this =
+    let (self = this) let (cs = os.map((o) -> choiceOf(o))) let (have = target.list.toList())
+      let (stray = cs.filter((ch) -> !have.contains(ch.value)))
+        if (!stray.isEmpty)
+          throw("c.select(\(targetName)) offers no \(stray.map((ch) -> ch.value).join(", ")): it has \(have.join(", ")).")
+        else (self) { choices = cs }
+
+  function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
+    let (press = entityCall(target, pick.value))
+      (if (cycling) buttonMod.pill((press) { icon = ch.icon; label = ch.label })
+      else new EntityOption { label = ch.label; icon = ch.icon; tapAction = press })
+        .cellClassWhen("fh-chosen", target.current.eq(ch.value))
+
+  // The entity's value, as its option's label. One outside the options shows as
+  // itself, and none at all (a player with no source) as a dash.
+  hidden chosen: slotMod.Reading =
+    let (now = target.current) let (cs = choices)
+      (now) {
+        default = "–"
+        steps {
+          new simpleMod.Match {
+            cases { for (ch in cs) { [ch.value] = ch.label } }
+            otherwise = new slotMod.EntityRead { part = (now.source as slotMod.EntityRead).part }
+          }
+        }
+      }
+
+  slots {
+    when (look == "dropdown") { slotMod.signalled(chosenSlot, chosen, slotMod.asText) }
+  }
+}
+
+// Not a `nav`: it sets a value here, and goes nowhere.
+const local buttonsDef: nodeMod.CardDef = new {
+  classes = "fh-tabs fh-select"
+  template = "\(slotMod.childrenSlot)"
+  css = tabsMod.barCss
+}
+
+// The menu's content around its label; the label differs by target.
+const local function menuTemplate(chosen: String): String =
+  #"<summary class="fh-select-summary">"# +
+    chosen +
+    #"<i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list" data-on:click="el.closest('details').open = false">\#(slotMod.childrenSlot)</div>"#
+
+// The chosen option, opening a list of all of them. A `<details>`, so it opens
+// with no script, and on iPadOS 15, which has no `popover`. A choice closes it,
+// and so does a tap outside.
+const local function menuDef(chosen: String): nodeMod.CardDef = new {
+  tag = "details"
+  classes = "fh-select-menu"
+  attrs = #"data-on:click__outside="el.open = false""#
+  template = menuTemplate(chosen)
+  css = menuCss
+}
+
+// An open list hangs over the cells after it, and a later cell painted above it
+// once (a chart's svg took the click meant for an option), so the open menu,
+// which is its own cell, rises.
+const local menuCss: String = """
+  .fh-select-menu{position:relative;display:inline-block}
+  .fh-select-menu[open]{position:relative;z-index:20}
+  .fh-select-summary{display:inline-flex;align-items:center;gap:.25rem;list-style:none;cursor:pointer;
+  min-block-size:max(2.5rem,var(--fh-pill-size));padding-inline:1rem;border-radius:999px;background:var(--fh-surface-alt);color:var(--fh-text)}
+  .fh-select-summary::-webkit-details-marker{display:none}
+  .fh-select-list{position:absolute;inset-block-start:calc(100% + .25rem);inset-inline-start:0;z-index:10;
+  display:flex;flex-direction:column;min-inline-size:100%;padding-block:.25rem;border-radius:.75rem;
+  background:var(--fh-surface);box-shadow:0 .25rem 1rem rgba(0,0,0,.25)}
+  .fh-select-list a{display:block;padding:.5rem 1rem;white-space:nowrap;cursor:pointer;color:var(--fh-text)}
+  .fh-select-list a.fh-chosen{font-weight:600;background:var(--fh-surface-alt)}
+  """
+
+// Over an entity every face is sent and the server marks the chosen one: its
+// own class, not a lit pill's `fh-active`, which would read as "on".
+const local cycleCss: String = """
+  .fh-select-cycles{display:inline-flex}
+  .fh-select-marked>.fh-cell:not(.fh-chosen){display:none}
+  """
+
+const local cycleDef: nodeMod.CardDef = new {
+  classes = "fh-select-cycles fh-select-marked"
+  template = "\(slotMod.childrenSlot)"
+  css = cycleCss
+}
+
+const local varCycleDef: nodeMod.CardDef = new {
+  template = panelSlot.toString()
+  css = cycleCss
+}
+
+/// The label a menu over a variable shows for one option. An icon replaces
+/// the label, as on a cycle's face, so a dropdown fits a slider's pill; the
+/// list still names every option.
+class ChoiceLabel extends nodeMod.Node {
+  variants = new Mapping { ["selectChoice"] = choiceDef; ["selectChoiceIcon"] = choiceIconDef }
+  card = if (icon != null) "selectChoiceIcon" else "selectChoice"
+  cardDef = variants!![card]
+  hidden label: String
+  hidden icon: String? = null
+  slots {
+    labelSlot.of(label)
+    glyphSlot.of(icon.ifNonNull((i) -> "mdi " + icons.mdiClass(i)))
+  }
+}
+
+const local choiceDef: nodeMod.CardDef = new {
+  tag = "span"
+  template = "\(labelSlot)"
+}
+
+const local choiceIconDef: nodeMod.CardDef = new {
+  tag = "i"
+  classes = "\(glyphSlot)"
+  attrs = #"title="\#(labelSlot)""#
+  template = ""
+}
+
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+const local glyphSlot: slotMod.Slot = slotMod.cssClass("glyph")
+const local chosenSlot: slotMod.Slot = slotMod.slot("chosen")
+
+/// One option of a select over an entity, wearing the open tab's `fh-chosen`
+/// while the entity holds this value.
+class EntityOption extends nodeMod.Node {
+  card = "selectEntityOption"
+  cardDef = new nodeMod.CardDef {
+    // An anchor straight under the bar or the list, as a tab is, and no layout
+    // box for the same reason ([[tabsMod.TabButton]]).
+    tag = "a"
+    layoutCell = false
+    classes = "fh-select-opt"
+    attrs = #"title="\#(labelSlot)" \#(tapMod.pressAttrs)"#
+    template = glyphSlot.ifTrueElse(#"<i class="\#(glyphSlot)"></i>"#, "\(labelSlot)")
+  }
+  hidden label: String
+  hidden icon: String? = null
+  hidden tapAction: tapMod.Call
+  slots {
+    labelSlot.of(label)
+    glyphSlot.of(icon.ifNonNull((i) -> "mdi " + icons.mdiClass(i)))
+    ...tapMod.tapRoute(tapAction)
+    ...tapMod.guardSlots(tapAction)
+  }
+}
+
+/// `c.select(target)`: buttons until `.style(…)` says otherwise.
+function select(t: Target): Select =
+  if (t is varMod.Variable) new VarSelect { target = t }
+  else new EntitySelect { target = if (t is hass.SelectLike) t.choices else t as hass.Options }
+
+/// A select over a node variable, above the cards beneath it: it declares the
+/// variable at its first option, or at [[defaultingTo]], so its readers below
+/// follow each press. A nested chooser of the same variable shadows this one.
+///
+///     c.chooser(c.select(view).options(List("simple", "detail")), new {
+///       c.iff(view.valueIs("detail")).then(…)
+///     })
+class Chooser extends nodeMod.Node {
+  hidden bar: VarSelect
+  hidden defaultValue: varMod.Value = bar.choices.first.value
+  card = "chooser"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-col"
+    template = "\(barSlot)\(slotMod.childrenSlot)"
+  }
+  vars { bar.target.defaultingTo(defaultValue) }
+  slots {
+    let (b = bar) barSlot.of(new Listing { b })
+  }
+  // A section header over its cards, not a third of a grid row.
+  layoutClasses { "fh-cols-full" }
+
+  function defaultingTo(v: varMod.Value): this = let (self = this) let (d = v) (self) { defaultValue = d }
+}
+
+function chooser(s: Select, xs: Listing<nodeMod.LayoutNode>): Chooser =
+  new Chooser { bar = s; children = xs }

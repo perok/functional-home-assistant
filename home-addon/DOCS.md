@@ -19,7 +19,7 @@ Install the add-on and start it, then open **FH Dashboard** in the sidebar.
 
 On first start the add-on puts a starter workspace in
 `<ha config>/fh-dashboards/`, where the Samba, SSH and File editor add-ons
-can reach it. `site.pkl` there lists every dashboard you serve, and
+can reach it. `site.pkl` there names every page you serve, and
 `components.pkl` holds the defaults every card starts from.
 
 To write dashboards, read
@@ -38,10 +38,11 @@ card library comes with the add-on, not in this folder.
 
 | Option | Description |
 |---|---|
-| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. |
+| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). When off, it is rebuilt once after each start. A new dump is swapped in only if every dashboard that builds today still builds. Automatic rebuilds are at least 30 seconds apart, and the log warns, naming the entities, when your home changes three times within an hour. |
 | `max_heap` | JVM max heap as a `-Xmx` value — `"512M"` (the default), `"1G"`. A ceiling, not a reservation. Raise it if a large house or a big workspace runs out. |
 | `min_heap` | JVM starting heap as a `-Xms` value — `"64M"` by default. This is the end that decides the idle footprint; raise it with `max_heap` if the collector is visibly growing and shrinking. |
 | `memory_tracking` | Add the native-memory breakdown to `GET /system/diagnostics` (default `false`). Costs a few percent, and takes effect on restart — the JVM cannot start tracking while running. |
+| `language_server` | What helps you write Pkl in the editor: `pkls` (the default) or `pkl-lsp`, Apple's own. `pkl-lsp` starts slower and needs about 300 MB while the editor is open, against 20 MB; choose it if the editor marks something as wrong that builds. |
 | `otlp_endpoint` | Send traces to an OpenTelemetry collector, e.g. `"http://192.168.1.50:4318"`. Empty (the default) means tracing is off and the OpenTelemetry SDK is never started. |
 
 ## Memory
@@ -52,10 +53,18 @@ stacks. That overhead is a fixed cost of running Scala on a JVM, not a leak.
 
 Both ends of the heap are set to numbers rather than to fractions of the
 machine: it starts at 64 MB and grows only as the workload needs, up to
-`max_heap` (512 MB by default). So the figure follows the dashboards you run
-rather than the size of the box you run them on, and the garbage collector
-hands memory back once a burst is over. If the add-on restarts with an
-OutOfMemoryError in the log, `max_heap` is the thing to raise.
+`max_heap` (512 MB by default). Building the dashboards — at start, and again
+after every edit — is the burst, and the heap keeps the size it grew to: the
+collector does not hand it back on its own, so `max_heap` decides the resting
+figure and not only the ceiling.
+
+That makes it a memory choice as well as a safety limit. On a house with ten
+dashboards, five edits in a row settled at 678 MB with 384 MB of heap, 550 MB
+with 256 MB and 518 MB with 224 MB. `"256M"` is a good first try for a house
+like that; raise it again if the log shows an OutOfMemoryError, or if the
+`MarkSweepCompact` count in the reading below climbs while nobody edits. The add-on also hands
+unused native memory back to the operating system every 30 seconds, which is
+worth ~80 MB of the figure and is not affected by `max_heap`.
 
 ### Seeing where it actually goes
 
@@ -66,10 +75,20 @@ never dashboard content or who is signed in.
 ```jsonc
 {
   "container": {
-    "current": 412844032,   // what the supervisor's percentage is computed from
-    "max": "max",           // add-ons get no memory limit; see below
-    "anon": 331739136,      // memory the add-on actually allocated
-    "file": 81104896        // page cache it is charged for but did not allocate
+    "current": 412844032,     // what the supervisor's percentage is computed from
+    "max": "max",             // add-ons get no memory limit; see below
+    "peak": 512376832,        // the highest `current` since boot
+    "anon": 331739136,        // memory the add-on actually allocated
+    "file": 81104896,         // page cache it is charged for but did not allocate
+    "unaccounted": 0,         // current - anon - file: kernel, sock, shmem, ...
+    "stat": {                 // the whole memory.stat, for the breakdown
+      "anon": 331739136, "file": 81104896, "kernel": 40116224, "sock": 4096
+    },
+    "events": { "low": 0, "high": 0, "max": 12, "oom": 0, "oom_kill": 1 }
+  },
+  "process": {                // this JVM alone, not the container it sits in
+    "VmRSS": 401162240, "RssAnon": 331739136, "RssFile": 69423104,
+    "RssShmem": 0, "VmSwap": 0
   },
   "jvm": {
     "heap":    { "used": 48234496, "committed": 67108864, "max": 536870912 },
@@ -83,12 +102,21 @@ never dashboard content or who is signed in.
 }
 ```
 
-Two fields answer most questions on their own. **`container.file`** is page
+Four fields answer most questions on their own. **`container.file`** is page
 cache — the add-on is charged for it in the figure the UI shows, but it is not
-the JVM's doing, so subtract it before concluding anything. And
-**`container.max`** is the literal `"max"`: the supervisor puts no memory limit
-on an add-on, which is exactly why the heap is given a number here instead of
-a percentage of "available" memory.
+the JVM's doing, so subtract it before concluding anything. **`container.max`**
+is the literal `"max"`: the supervisor puts no memory limit on an add-on, which
+is exactly why the heap is given a number here instead of a percentage of
+"available" memory. **`container.unaccounted`** is what is neither the JVM's
+memory nor page cache — kernel structures, sockets, shmem — and `stat` is its
+itemised breakdown. And **`process`** is the server's own RSS, split the same
+way the kernel splits it, so `container.anon` can be checked against what the
+process actually maps: the gap between them is other processes and page cache.
+
+`container.peak` and `container.events` answer "did it ever come close?" without
+waiting for it to happen again: `events.max` counts the times `current` reached
+the limit and `events.oom_kill` the times the kernel killed something in the
+container.
 
 For the native breakdown that the pools do not cover — GC structures, thread
 stacks — set `memory_tracking: true`, restart, and read the `nmt` field.
@@ -230,22 +258,84 @@ variables rather than an option per setting.
 
 ## Direct port (optional)
 
-The dashboard is also available on host port 8080 if you map it in the
-add-on's network configuration. **The direct port is unauthenticated** and the
-server drives Home Assistant with its own token — leave it disabled unless
-your LAN is trusted.
+The dashboards are also available on host port 8080 if you map it in the
+add-on's network configuration. You log in there with your Home Assistant
+account, and the editor and the `/system` admin pages need an admin.
+
+Only a page with `access = c.access.public` is open to anyone who can
+reach the port, its buttons included. That is what `public` is for, such as a
+wall tablet.
+
+**Writing dashboards on another machine** needs an admin's token. Create a
+long-lived access token in Home Assistant (your profile, under Security), and
+in your workspace directory run `fh login`, then `fh init <address>`. If the
+workspace is from before this was needed, run `fh update`, `fh login` and
+`fh pull`.
+
+The port speaks plain HTTP, so a login can be read by others on the network.
+Map it only on a network you trust, and do not open it to the internet.
+
+## Behind your own nginx (optional)
+
+An HTTPS address of your own also lets you install the dashboard as an app, and
+shows the last page you had when there is no connection. The direct port cannot:
+browsers allow both only over HTTPS. The copies stay on the device until you log
+out.
+
+Skip this if you only open the add-on through Home Assistant. If your own nginx
+forwards to the direct port, have it compress the dashboards: a 363 KB page
+goes over the network as about 42 KB. nginx compresses pages as soon as
+`gzip` is on, but the live updates only when you name their type.
+
+**Nginx Proxy Manager** already has `gzip on`. Open the proxy host, turn on
+**Websockets Support** (the editor uses it), and put this under **Advanced**:
+
+```nginx
+gzip_types text/event-stream text/css text/javascript application/javascript;
+```
+
+**Plain nginx**, inside your `server { … }`:
+
+```nginx
+location / {
+    proxy_pass http://192.168.1.50:8080;   # Home Assistant's address, the direct port
+
+    # Compress pages and live updates.
+    gzip on;
+    gzip_types text/event-stream text/css text/javascript application/javascript;
+
+    # Logging in sends you back to the address these name.
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # The editor's connection.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+}
+```
+
+Do not add `proxy_ignore_headers X-Accel-Buffering`. The add-on sends that
+header to make nginx pass each update on at once; with it ignored, compressed
+updates arrive seconds late.
+
+Do not set `tcp_nodelay off` either. It is on unless you turn it off, in Nginx
+Proxy Manager too, and without it the end of a page or an update can arrive
+40 ms late. The add-on sets the same on its side.
+
+To check the compression, open a dashboard with the browser's developer tools on the Network
+tab. Both the page and the request named `patch` should have the response
+header `content-encoding: gzip`.
 
 ## Third-party components
 
-The image bundles the GraalVM JavaScript engine as a polyglot isolate library,
-published by Oracle under the
-[GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html).
-You receive that component under those terms rather than this project's: they
-permit redistribution of the unmodified program, including bundled in a
-product, as long as no fee is charged for it.
+The add-on shrinks your dashboards' CSS and JavaScript with a small program
+compiled from [Lightning CSS](https://github.com/parcel-bundler/lightningcss)
+(Mozilla Public License 2.0; its source is at that link, used unmodified) and
+[Oxc](https://github.com/oxc-project/oxc) (MIT).
 
-Nothing loads it yet. The first time something does ask for JavaScript, the
-engine unpacks about 160 MB of native resources into `/data/graal-cache` —
-once, and again only when an add-on update moves the GraalVM version. That
-directory is excluded from Home Assistant backups, and deleting it is safe:
-it is rebuilt on the next start.
+Charts are drawn in the browser by [ApexCharts](https://apexcharts.com), under
+[its own licence](https://github.com/apexcharts/apexcharts.js/blob/main/LICENSE.md).
+It is free for individuals, non-profits and organisations with less than 2
+million US dollars a year; a larger organisation needs a licence from
+ApexCharts to use the add-on.

@@ -1,0 +1,24 @@
+/// A gauge of an entity's number.
+module components.gauge
+
+import "../core/slot.pkl" as slotMod
+import "../hass.pkl"
+import "base/gauge.pkl" as gaugeBase
+import "base/text.pkl" as textMod
+
+/// `of` on a ring from `from` to `to`: an entity, its state in the middle, or a
+/// reading of a number, with the middle yours.
+function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gaugeBase.Gauge =
+  if (from >= to) throw("c.gauge: the range goes from \(from) to \(to), which is no range.")
+  else if (of is slotMod.Reading) new { position = of; rangeMin = from; rangeMax = to }
+  else
+    let (e = of as hass.Entity) new {
+      subject = e.entity_id
+      position = e.state
+      rangeMin = from
+      rangeMax = to
+      middle {
+        textMod.label(slotMod.stateWithUnit.of(e.entity_id)).cellClass(gaugeBase.LARGE)
+        textMod.label(slotMod.labelSlot(e, null) as String)
+      }
+    }

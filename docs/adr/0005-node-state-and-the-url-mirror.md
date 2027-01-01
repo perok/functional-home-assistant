@@ -1,236 +1,145 @@
 # ADR 0005 — Node-scoped UI state and the URL mirror
 
 - **Status:** Accepted
-- **Date:** 2026-06-30 (consolidated 2026-07-04; persistence tier replaced 2026-07-27)
-- **Scope:** `modules/fh-datastar-view` (the Datastar dashboard)
+- **Date:** 2026-06-30
+- **Scope:** the URL mirror (`data-fh-url`), the page shell, node variables' persistence
 
 ## Context
 
-The module's design pressure has been to keep the Scala backend
-**presentation-agnostic**: no hardcoded HTML, card names, or URL literals (ADR
-0001/0002/0004). A question arose: should there be an abstraction *like slots*
-that creates **interactive state attached to a node** — optionally persisted —
-that templates and actions read and mutate?
-
-Node-scoped interactive state already exists, informally, composed in the
-authoring layer: a tabs group's active index and `_val_<id>` (a slider's bound
-position). Both compose the signal name as `<name>_<id>` from the
-backend-supplied stable node id (`{{id}}`). The backend holds no *authoring*
-signal-name literals — so a state abstraction would not remove backend
-literals; the real questions are *naming discipline* and *persistence*.
-
-### Where the state has to be readable
+Interactive state attached to a node — the open tab, the open popup, a chart's window — has to
+survive a reload, a link and a reconnect. The questions are *naming discipline* and *persistence*:
+where that state lives so that each of them finds it.
 
 | moment | what the server has |
 |---|---|
 | first-paint GET (and a refresh) | the URL, cookies — **no signals** |
-| the FIRST SSE connect | still no signals (see below) — so the URL, forwarded |
-| an SSE RE-connect | signals (Datastar re-serializes the store on every retry) |
-| action POST | signals (the JSON body) |
+| the FIRST SSE connect | still no signals: `data-init` fires before Datastar merges the page's seeds |
+| an SSE re-connect | signals (Datastar re-sends the store on every retry) |
+| an action POST | its payload |
 
-Datastar round-trips the whole signal store on every request it issues, and
-that includes a **retry**, so a reconnecting client's signals are current, not
-page-load stale — the same mechanism the SSE-resume cursor relies on
-(`docs/adr/0011-the-live-connection.md`, proof point 1, verified in a browser). What signals
-cannot do is inform the **first paint**: the initial GET is issued by the
-browser, not by Datastar, and carries no signal payload.
-
-Nor can they inform the **first SSE connect**, which is the trap: `data-init`
-fires from the `<body>` before Datastar has merged the `data-signals` seeds on
-its descendants, so that one request arrives signal-less. The connect then
-repaints the body — computed from the DEFAULT selection — over a first paint
-that was correct, and the `data-effect` mirror dutifully writes the default back
-to the URL. A deep link visibly rewrote itself to `?ui.<id>=0`. So the page shell
-forwards its restore state (`Server.Restore`) on the `data-init` URL as ordinary
-query params; signals still win wherever both name the same fact, which is every
-request after that one. Browser-proven in `UiSmokeSuite` (the assertion is
-ordered after an unrelated state change, so it sees the repaint, not just the
-first paint).
-
-So the state needs a second carrier, and there are three candidates the server
-sees on that GET: a cookie, the URL, and `Referer`.
+So signals cannot inform the first paint or the first connect, and the first connect is the trap:
+it once repainted the body from the DEFAULT selection over a correct first paint, and the mirror
+wrote the default back into the URL — a deep link visibly rewrote itself. The page shell therefore
+forwards its restore state on the first connect's URL; signals win wherever both name a fact.
 
 ## Decisions
 
-### 1. Node-scoped UI state is a recognised concept, and it stays template-owned
+### 1. Node-scoped state is a named concept, and it is the node variable
 
-The concept is named (the read-write twin of slots: slots are static inputs
-filled at render; *state* is a named, node-scoped value mutated by
-interaction) but its realization stays as-is: the signal name is
-`<state>_<id>`, composed in the authoring layer from the backend-derived
-stable id. The backend must not regress into holding *authoring* signal-name
-literals; `conn` and the node variables' signals are framework protocol names.
+The read-write twin of slots: a named, node-scoped value mutated by interaction. **Declared state is
+a node variable** (ADR 0033): declared on the node, namespaced by its id, seeded by the page,
+committed by the server, mirrored as `v.<id>.<name>`. It holds a viewer's CHOICE only — an entity's
+value stays on the server, and mid-gesture state in a `_`-prefixed signal — so it is not a general
+node-state bucket. The backend holds no authoring signal-name literals; framework names (`conn`,
+the variables' signals) are protocol.
 
 ### 2. Signals are the live carrier; the URL is their mirror
 
-- **The signal is the truth.** A tab bar's selection and the open popup are
-  node variables (decision 4): the session holds them, and their committed
-  signals (`_var_<id>__tab`, `_var_root__popups`) ride only the SSE GET, which
-  is all a forgotten session needs to adopt them (ADR 0033).
-- **Only the server writes it** (ADR 0025). A tap records what it ASKED for in
-  a separate pending signal; the committed one moves when the write that serves
-  the tap moves it. That is what makes "the signal is the truth" a fact rather than a
-  hope: the URL below mirrors a value no client ever asserted on its own.
-- **The URL mirrors it**, via `history.replaceState` from the
-  `data-fh-url="['<param>', $signal]"` attribute (`src/js/datastar.ts`, built
-  into the page's Datastar module, `Server.DatastarScript`), as
-  `?v.popups=<id>` or `?v.<id>.tab=<n>`.
-  That is a hand-rolled `data-query-string` — the Pro plugin that would do this
-  for us and which we don't have. The reverse direction needs no script: the
-  page is server-rendered, so the server reads its own GET's query and bakes
-  the value into the `data-signals` seed it already emits.
-- **A variable at its declared value has no param.** A node variable's mirror,
-  on its declarer's `.fh-cell` as `data-fh-url:<name>`, carries the
-  declaration's value as a third element,
-  `['v.<id>.mode', $signal, '0']`, and drops the param at it: no param already
-  means the declared value when the server reads the query, so the param said
-  nothing, and a page with a dozen mode sliders wrote a dozen of them on every
-  load. A URL names only what a viewer changed.
-- **A variable can stay out of the URL** (`v.defaultingTo(x).notInUrl()`): the setting is its
-  declaration's (`Declaration.inUrl`, ADR 0033), never a read site's, and its declarer carries no
-  mirror, so a choice lives as long as the page. Meant for a choice a refresh may forget, such as one light's control in a
-  large set; a link naming it is still read.
-- **A param lives as long as the element that mirrors it** (issue #411).
-  `data-fh-url` is a Datastar attribute, bundled with the vendored Datastar
-  into one module, so its cleanup is Datastar's: when the last element
-  mirroring a param leaves the document, the param goes. Closing a popup takes
-  its inner mirrors with it, and nothing else would ever have cleared what they
-  wrote. Counting per param rather than per element is what lets a morph
-  replace a host in either order. Only the URL forgets: the session
-  still holds a window chosen in the popup, so reopening it shows that window
-  again.
+- **The signal is the truth, and only the server writes it** (ADR 0025): a tap writes a separate
+  pending signal, and the committed one moves when the write that serves the tap moves it. So the
+  URL mirrors a value no client ever asserted on its own.
+- **The URL mirrors it** through a small Datastar attribute of our own (the free bundle has no
+  query-string plugin), which records what its param should say; `settle` (`datastar.ts`) writes it, once
+  per batch and only where the URL says otherwise; the reverse direction needs no script, since the server
+  reads its own GET's query and bakes the value into the first paint.
+- **A variable at its declared value has no param** — a URL names only what a viewer changed.
+- **A variable can stay out of the URL** (`.notInUrl()`): the setting is its declaration's, never a
+  read site's.
+- **A param lives as long as the element that mirrors it**: when the last mirror of a param leaves
+  the document, the param goes (closing a popup takes its inner mirrors with it). Only the URL
+  forgets; the session still holds the value.
 
-The URL earns the job the cookie used to hold because it is the only carrier
-that is **per document**. A cookie is per-origin: two browser tabs on the same
-dashboard would overwrite each other's selection, and one tab's popup would
-land in the other's host on its next reconnect. A URL is also shareable and
-deep-linkable, which a cookie can never be. `Referer` would technically work
-(same-origin fetches send the full URL, and it tracks `replaceState`), but it
-is strippable by policy or extension and the failure is silent — the server
-would bake the default tab and morph the user back to it.
+**The URL earns the job because it is the only carrier that is per document**: a cookie is per
+origin, so two tabs would overwrite each other's selection; the URL is also shareable and
+deep-linkable. `Referer` would work and is strippable, failing silently.
 
-`replaceState` for tabs and windows: this is view state, not navigation. Back
-should leave the dashboard, not step back through tab clicks. (The Datastar tao
-warns against "custom history management"; the target of that warning is faking
-navigation, not keeping a URL honest about the view it names.)
+The entry is rewritten, not added to: Back should leave the dashboard, not step back through tab
+clicks.
 
-**A variable can opt in to history** (`v.defaultingTo(x).inHistory()`,
-`Declaration.inHistory`): its mirror carries `__history`, so each choice is an
-entry. Only a variable in the URL can, since an entry is a URL; Pkl refuses
-`.notInUrl().inHistory()`. The page's `popups` is one: a popup that offers more
-detail opens another, and with one popup at a time (ADR 0002) the only way out
-of the second was out of both, so the browser's history is the stack and the
-server keeps showing one.
+### 3. A variable can opt in to history
 
-- **Closing a popup is going back.** The ✕, Escape, a tap on the backdrop and
-  `c.view.closePopup` are all `history.back()`, to the popup before or to the
-  dashboard. The backdrop also keeps a tap beside the popup from reaching the
-  page under it, which the non-modal dialog alone did not.
-- **A value the URL already names is not pushed.** That is what tells a
-  server-confirmed choice from one that Back or Forward asked for, with no flag.
-  The entry is pushed on the server's commit, not on the tap, so a refused one
-  leaves none.
-- **A page that loads with a history value set** (a shared link, a refresh) gets
-  a dashboard entry inserted beneath it, so a close never leaves the dashboard.
-  A refresh of an entry the mirror pushed keeps its marker in `history.state`
-  and inserts nothing.
-- Nothing resets on a close. The session still holds a window chosen in the
-  popup, and the entry going back to restores the URL it had.
+`.inHistory()` makes a variable part of the **view**: the values of the history variables shown. An
+entry in the browser's history is a view (only a variable in the URL, since an entry is a URL). The
+page's `popups` is one: with one popup at a time, the browser's history is the stack.
 
-- **Back returns the whole previous URL.** On a `popstate` the shell posts the
-  page's query string once (`POST /sse/history/<slug>`), and the server reads
-  every `v.` param again as a page load does: a refused value dropped, an
-  absent param the declared value, and whatever moved re-rendered as a press
-  would. So a choice made since then to a variable in the URL but not in history
-  (a window chooser) goes back too. A variable kept out of the URL is left
-  alone, since its absent param would read as its declared value. A post the
-  server has no session for reloads the page at that URL (ADR 0024).
-- **The mirror marks the entries it made, not by key.** A mark naming one key
-  erased a second history variable's param from that one's own entry, and a link
-  naming two pushed one entry each, so Back reopened one. Now an entry the mirror
-  did not make loses every history param before the first push, which keeps them
-  all, so a link naming two is one entry above the dashboard. That first push
-  waits a microtask, since a mirror applied later in the same Datastar scan is a
-  history param the strip must know.
+- **`settle` brings the entry in line with the page.** `history.state` lists the views from the
+  dashboard's first entry up to this one:
 
-Tiering discipline (do not blur it):
+  | The view the page shows | The entry |
+  |---|---|
+  | is this entry's | is rewritten in place, for the ordinary params |
+  | is in the list | goes back to that entry, the later ones staying ahead |
+  | is not in the list | gets a new one above it |
+  | on an entry with no list (a load, a link) | gets the bare dashboard beneath it |
 
-- **entity truth → server `StateStore`.** Never mirror a value that reflects an
-  entity (a slider's `_val_<id>` follows brightness — not UI state, not
-  mirrored; `_`-prefixed so it does not even ride requests).
-- **ephemeral UI → `_`-prefixed signals.** Mid-drag, this-document-only.
-- **must-survive-and-inform-first-paint UI → an unprefixed signal + its URL
-  param**, and only that.
+- **It runs on the server's commit, not on the tap**, so a refused choice leaves no entry, and at the
+  end of a batch: its element patches bring or take a popup's own mirrors before `popups` itself is
+  committed, and the step between is no view.
+- **It goes back by count** (`history.go(-n)`), which every browser can, so Back means the same in each.
+  A count that does nothing says nothing, so after a second the view gets an entry of its own. This
+  going back is not a viewer's Back: it is not posted, or it would undo a press made meanwhile.
+- **Closing a popup is a choice like any other** (ADR 0002), so where it leaves the browser's history
+  is `settle`'s to say: the dashboard's own entry, unless something else in the view moved
+  meanwhile. Were it `history.back()`, a popup with steps of its own would undo one and stay open.
+- **Back moves the history variables only.** The page posts the entry's query with a token and the
+  server reads the `v.` params of the history variables as a page load does. Every other choice stays,
+  and the entry is rewritten to say so. A history variable the entry does not show has no param there
+  to read, so it keeps its value: a popup reopens as it was left. With no session the stream is down
+  and its reconnect takes the history variables from the URL and the rest from the committed signals;
+  a post the server cannot run otherwise reloads the page at that URL (ADR 0024).
+- **The URL moves first on a Back, and nothing is settled until the server answers its post**: `_back`
+  echoing the post's token, in the history commit or in an opening, which answers a Back whose post or
+  commit no stream carried. An opening echoes both the token its request brought and the last one the
+  session committed, since a Back made while the stream was still connecting is in only one of them.
+  Then `settle` runs from where the Back landed, so the URL ends at what the server committed, also
+  when a press overtook it (#806).
+- **A navigation in place is the URL's other writer**: it pushes the target's URL (unless Back
+  already moved it) and drops what the mirrors recorded, and nothing is settled until the new page has
+  landed, so the old dashboard's params neither linger nor push. The parts both are in go on
+  (the site's bars), so their params stay in the URL. The new dashboard's entries start a list of their own, first the bare one, so Back from a bar's popup carried across closes it. Back across dashboards posts the navigation, carrying the target's query.
 
-- **must-survive-a-load but must NOT be in a link → `sessionStorage`, keyed by
-  slug.** The scroll offset (`fhScroll` in `src/js/shell.ts`, ADR 0002) is the
-  case: it has to cross the document load that navigation is made of, but it is
-  not the view a URL names — mirroring it would rewrite the URL on every scroll
-  frame and make a shared link land somebody else mid-page. Per tab, like the
-  `conn` handoff that already uses this storage. Reach for this tier only when
-  the value fails the URL test on BOTH counts (not shareable, not first-paint
-  input); anything the server must know at render time belongs in the URL.
+### Tiering discipline (do not blur it)
 
-Server in-memory per-connection state is explicitly not this tier: `conn` is
-minted fresh per stream, giving no continuity across a reload.
+- **entity truth → the server's store.** Never mirror a value that reflects an entity.
+- **ephemeral UI → `_`-prefixed signals**, this document only, never on a request.
+- **must survive a reload and inform the first paint → a variable and its URL param**, only that.
+- **must survive a load but must NOT be in a link → `sessionStorage`, per tab and slug**: the
+  scroll offset (ADR 0002) — not shareable, not first-paint input.
 
-### 3. Declared state is a node variable
+A session is not a persistence tier: `conn` is minted per document, giving no continuity across a
+reload.
 
-A component declaring a named, node-scoped choice is a **node variable** (ADR
-0033): declared on the node, namespaced by its id, seeded by the page,
-committed by the server and mirrored as `v.<id>.<name>`. Its third consumer
-(after a tab bar and a window chooser) needs nothing new. It holds a viewer's
-CHOICE only: an entity's value stays on the server and mid-gesture state in a
-`_`-prefixed signal (`_val_<id>`), which is why it is not a general node-state
-bucket.
+### What Back does after a close
 
-### 4. The uses — the active tab, and the open popup
+A close goes back to the dashboard's own entry, beneath the popup and all its steps, so Back then
+leaves for whatever was before that, and Forward opens the popup again. Every way of leaving an entry was weighed, on three questions:
+is it the same in every browser, is it what a viewer expects, and how much code is it.
 
-Both are keyed by the id the server already knows, and both are untrusted
-input, clamped at the boundary:
+| A close … | Same everywhere | Back after it | Cost |
+|---|---|---|---|
+| **goes back by count** (chosen) | yes | leaves for what was before the popup | a flag while it is under way, and a one-second timer for a browser that does not move |
+| goes back by entry (the Navigation API's `traverseTo`), and adds an entry where there is none (iOS before 26.2, Firefox before 147) | no: older browsers reopen the popup | differs | no timer, but two behaviours to explain and test |
+| always adds an entry | yes | reopens the popup | the least code; each open and close is two more Backs out of the dashboard, felt most on a phone |
+| rewrites the popup's entry | yes | seems to do nothing: two entries in a row are the same | little |
 
-- **Active tab.** A node variable (ADR 0033): the bar declares `tab`, the
-  open tab's index, and its panel is a choice picked by it (ADR 0007). A
-  press writes it, as a window choice does; the server
-  swaps the panel and commits `_var_<id>__tab`, which the panel host mirrors to
-  `v.<id>.tab`. A value is untrusted and refused unless a case of every panel it
-  decides takes it (`Renderer.refusals`), so a hand-edited URL can never
-  render a non-existent case; an old `ui.<id>` link is not read and lands on
-  the declared tab. The restore is flash-free because the GET renders the
-  picked case directly, and the SSE connect reads the cases from the
-  session's variables so it streams live from the first paint.
-- **Open popup.** The page's `popups` (ADR 0002), declared on the node `root`,
-  so its parameter is `v.popups`, which no `v.<declarer>.<name>` can be, since
-  a node id has no `.` (`VarKey.urlParam`). It holds no value while closed, an
-  absent parameter. A refresh with a popup open brings it back: on a phone,
-  backgrounding the tab is how you read a notification, not how you dismiss a
-  dialog. An old `ui.popups` link is not read.
+What other tools do decided between the first and the third: SvelteKit's and Next.js's documented
+modals close with a `back()`, and the usual Ionic and Bootstrap fixes take their extra entry away again,
+so a closed modal is not behind Back. They go back one entry, which leaves a popup with steps of its
+own open; hence a count.
 
-## Other candidates this tier serves
+## Rejected
 
-Same shape — node-scoped, client-mutated, survives reload, informs first
-paint, so each is a node variable (decision 3):
-
-- **Collapsible/expanded sections** — nearly identical to tabs.
-- **Dynamic-group client-side filter/sort** — persist the selection.
-- **Theme light/dark override**; **last-viewed dashboard** — page-level, same
-  tier.
-
-Explicit **non-candidate**: slider/value positions (the entity is truth).
+- **Holding a Back until the server answers** (the Navigation API's `precommitHandler`), so a refused one
+  never moves the URL. Not every browser can, so the path that moves first is needed anyway, and
+  `settle` corrects the URL there.
+- **`CloseWatcher`** and a modal `<dialog>`, which Android's Back closes with no history entry: not in
+  Safari, and a popup is in the URL, so it is an entry.
 
 ## Consequences
 
-- **Fewer bytes per request, not more.** The old shape paid twice: an
-  unprefixed `tab_<id>` signal on every Datastar request *and* an `fhui_<id>`
-  cookie on every request to the origin. There is now one carrier; the URL
-  costs nothing per request because it is never sent.
-- The read path is small and bounded to the HTTP layer (`varChoicesOf` for
-  `v.`); the write path is one `data-fh-url` attribute per variable.
-- **Datastar specifics (verified against v1.0.4):** `data-query-string` and
-  `data-persist` are Pro; the free bundle has neither, and `data-persist`
-  targets storage the server never sees anyway. Re-verify on upgrade — if
-  `data-query-string` becomes available, it replaces `data-fh-url`, except for
-  the history entries.
-- The tao's "Restrained Signal Usage" sanctions a tab index as an appropriate
-  signal — `_var_<id>__tab` and `_var_root__popups` are not an anti-pattern; the URL
-  mirror is the orthogonal persistence layer.
+- **One carrier, free per request**: the URL is never sent with a request, where an unprefixed
+  signal or a cookie would ride every one.
+- The read path is small and lives at the HTTP layer; the write path is one attribute per variable.
+- The Datastar behaviours relied on (round-tripping, the absence of the paid query-string and
+  persist plugins) are pinned to the vendored bundle. If a query-string plugin becomes available,
+  it replaces our attribute, except for the history entries.

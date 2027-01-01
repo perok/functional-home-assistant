@@ -1,11 +1,12 @@
 ---
 name: beercss
-description: BeerCSS (Material Design 3 CSS framework) reference for the fh-datastar-view theme — consumption model, verified facts, JS caveats, and how it must coexist with Datastar SSE morphing. Use when writing or reviewing the BeerCSS theme, its token bridge, or BeerCSS classes in card templates.
+description: BeerCSS (Material Design 3 CSS framework) reference for the fh-dashboard-view theme — consumption model, verified facts, JS caveats, and how it must coexist with Datastar SSE morphing. Use when writing or reviewing the BeerCSS theme, its token bridge, or BeerCSS classes in card templates.
 ---
 
 # BeerCSS (Material Design 3)
 
-Pinned version: **4.x** (4.0.23 as of 2026-06-29; re-verify before bumping).
+Pinned version: **5.x** (5.0.4 of 2026-12-24; re-verify before bumping: run the visual suite, and check
+that `body.dark` still holds only variables our palettes set).
 CDN: `https://cdn.jsdelivr.net/npm/beercss@<version>/dist/cdn/beer.min.css`.
 MIT. ~14 KB brotli. Implements **MD3 / M3 Expressive**.
 
@@ -28,8 +29,7 @@ the selector). Blog posts are mostly v3; class names changed across majors.
 
 ## Consumption model (three ingredients)
 
-1. **Settings** — global: `<body class="light|dark">` (no class = follows
-   device `prefers-color-scheme`), CSS custom properties (`--primary`,
+1. **Settings** — global: `<body class="light|dark">` (set by its script, so unused here), CSS custom properties (`--primary`,
    `--on-primary`, `--primary-container`, `--surface`, `--surface-container*`,
    `--on-surface`, `--on-surface-variant`, `--outline`, `--outline-variant`,
    `--error`, `--background`, `--size`, `--font`, `--font-icon`, `--speed1..4`).
@@ -48,24 +48,12 @@ the selector). Blog posts are mostly v3; class names changed across majors.
    (+ `-container`/`-text`/`-border` variants), `responsive`, `s`/`m`/`l`
    breakpoint prefixes, `active`.
 
-## JavaScript: beer.min.js ships for VISUALS only
+## JavaScript: not loaded
 
-`beer.min.js` IS in the theme's `scripts` (`theme-beer.pkl`) — needed for the
-slider's live track-fill during a drag and the auto light/dark `<body>` class.
-It binds via delegated listeners + a MutationObserver, so its bindings survive
-Datastar SSE morphs (spike-verified); the slider fill is ALSO backend-baked
-into the template (`--_start`/`--_end` inline style) so every morph is correct
-without JS.
-
-Two traps in that repaint, both bitten:
-
-- It assigns **`style.cssText`**, so it REPLACES the `.slider` wrapper's whole
-  inline style. Nothing else may live there — the fill colour goes on the inner
-  `<span>`'s own `style` (`background:…`, which beats
-  `.slider.max>span{background:currentcolor}` by being inline).
-- It computes the percentage **unrounded**. A rounded server value therefore
-  twitches into place one frame after load (`39%` → `39.37…%`), so the baked
-  `fill` transform must not `$round`.
+`beer.min.js` is not among the theme's `scripts` (ADR 0026): it repaints sliders by assigning the
+wrapper's whole `style.cssText`, over what the server sent, and the light/dark body class it sets is
+not needed, since the palettes follow the device in CSS. So nothing in BeerCSS's docs that needs
+`ui(...)` works here: snackbars, menus and dialogs it opens, ripples, `updateMode`.
 
 `.button`/`button` is `inline-flex` + **`box-sizing:content-box`**, so it sizes
 to its label and a plain `inline-size:100%` overflows by its 2rem of padding.
@@ -79,20 +67,14 @@ it works on any background. `.chip` is the opposite primitive and is already
 `border-box`, content-sized and pill-shaped. It is what the `pill` card renders,
 on the same surface, paired with an `fh-hug` cell.
 
-`.slider.max` is `position:absolute;inset:0` — the whole card IS the slider, so
-anything drawn over it (`.slider-head`) needs `pointer-events:none` or it
-becomes a dead strip. It also ships `touch-action:none` + `cursor:grab`; the
-slider card overrides both (`pan-y` so a slider card still scrolls, `ew-resize`
-because the control only moves sideways), and its `cardDef.script`
-(`sliderTouchScript` in `components/base/slider.pkl`) decides when a touch is a
-drag rather than a scroll.
+The slider card uses none of BeerCSS's `.slider` (ADR 0020): its track, input and fill are its own.
 
 Dashboard BEHAVIOR stays with Datastar/backend: dialogs are transient
 `<dialog open>` fragments patched into `#popups`, tab switching is our surface
 swap + `data-class` active toggling, theming is our token system. Nothing uses
 `ui(...)` or `material-dynamic-colors` at runtime — don't reach for them.
 
-## Project conventions (fh-datastar-view)
+## Project conventions (fh-dashboard-view)
 
 - `lib/theme-beer.pkl` is the DEFAULT (and only shipped) theme — wired in
   `entry.pkl`; contract class + theme-author guide in `theme.pkl`, and the
@@ -105,10 +87,11 @@ swap + `data-class` active toggling, theming is our token system. Nothing uses
   interpolates into its `styles`. BeerCSS helpers are still fine ON cards
   (via `cellClass`/card templates), but cell sizing rides on `fh-cols-*`.
 - The color variable names are BeerCSS's MD3 roles — **SETTINGS.md via
-  context7 is the authoritative list**. The palettes live ON `BeerTheme`
-  (`theme-beer.pkl`) as amendable `hidden md3Light`/`md3Dark` props (styles
-  recompute late-bound: `(beer.theme) { md3Light { ["primary"] = … } }`);
-  HA-named tokens stay in the shared `tokens.pkl` and win last via the
+  context7 is the authoritative list**. The palettes are
+  `theme-beer-palettes.pkl`, picked by `theme { palette = "dusk" }` and
+  amendable as `BeerTheme`'s `hidden md3Light`/`md3Dark` (styles recompute
+  late-bound); HA-named tokens (the shared `tokens.pkl`, or the palette's own
+  roles under those names) win last via the
   re-pointing layer. Nothing uses `material-dynamic-colors` at runtime.
 - Pin the CDN version in the stylesheet URL; never `@latest` (wire snapshots +
   visual stability).

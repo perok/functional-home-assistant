@@ -1,0 +1,25 @@
+[package]
+name = "minify"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
+oxc_allocator = "=0.164.0"
+oxc_codegen = "=0.164.0"
+oxc_compat = "=0.164.0"
+oxc_minifier = "=0.164.0"
+oxc_parser = "=0.164.0"
+oxc_span = "=0.164.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

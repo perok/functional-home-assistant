@@ -1,12 +1,42 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{
+  Cel,
+  Evaluator,
+  Field,
+  SessionDecisions,
+  Shared,
+  SourceKey,
+  SourceLog,
+  Steps,
+  VarKey,
+  Viewer,
+  Viewing
+}
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  Ingest,
+  StateChange,
+  StateStore,
+  StoreState
+}
+import fh.view.runtime.http.{PageWire, Pages}
+import fh.view.runtime.render.{
+  Patch,
+  Patches,
+  Renderer,
+  Send,
+  Sink,
+  Templates,
+  VarEnv
+}
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
 import fh.view.testkit.Conds
 
 import fh.view.model.{
-  Ix,
   SlotType,
   SortTerm,
   ValueType,
@@ -175,7 +205,7 @@ import java.util.concurrent.TimeUnit
   * [[wireCommon]] vs [[wireCommonShared]] is 10x — but that measures the encode
   * in ISOLATION. One encode is 1.5 us and ~5.8 kB, against that marginal
   * client: about '''10% of the time and 16% of the bytes'''. The rest is the
-  * decision — the changelog read, the visibility narrowing, the byte-slot
+  * decision — the source log read, the visibility narrowing, the byte-slot
   * values compare, the signal diff. Do not quote the 10x as if it were a
   * tick-level number.
   *
@@ -189,9 +219,7 @@ import java.util.concurrent.TimeUnit
   *
   * ==Why it exists==
   *
-  * A page open is uncached by construction: [[Renderer]] never consults
-  * [[RenderCache]] (that cache is applied per live tick, in [[Patches]]), so
-  * opening a dashboard re-walks and re-renders every node. This says where that
+  * Opening a dashboard re-walks and re-renders every node. This says where that
   * time goes, because the three places it can go have different fixes:
   *
   *   - '''Transforms''' ([[simple]] / [[cel]]) — one evaluation per live slot:
@@ -256,8 +284,14 @@ class RenderBench {
   private var narrow: Renderer = null
   private var flat: Renderer = null
   private var set: Renderer = null
+  // [[set]] with every member's name gated on one shared entity:
+  // [[resumeEveryMember]].
+  private var setShared: Renderer = null
+  private var stSun: Map[String, EntityState] = null
+  // [[resumeEveryMemberStepped]]: the step's newest snapshot and its states.
+  private var sunShared: Shared = null
+  private var sunStates: Map[String, EntityState] = null
   private var setOrdered: Renderer = null
-  private var heldOrdered: Vector[Map[Ix, Held]] = null
   private var setPlain: Renderer = null
   private var setGuarded: Renderer = null
   private var setNamedGuard: Renderer = null
@@ -287,7 +321,7 @@ class RenderBench {
     Conds.run(isOn)
   private lazy val isOnInputs =
     Evaluator
-      .named(isOnValue, Evaluator.Scope(""))
+      .named(isOnValue, Evaluator.Scope())
       .fold(
         m => throw AssertionError(m.message),
         n => Evaluator.activation(n.toList)
@@ -300,25 +334,17 @@ class RenderBench {
   // half.
   private var wireNodeIds: List[NodeId] = null
   private var wireRot = 0
-  // The pull benches' fixture: what one client holds after a page open, and
-  // the node each of the tick's entities is shown on.
-  private var heldAfterPaint: Map[Ix, Held] = null
-  // The same for [[set]]: the members the tick's entities are.
-  private var heldAfterSetPaint: Map[Ix, Held] = null
+  // The node each of the tick's entities is shown on, and the members of
+  // [[set]] they are.
   private var tickMemberIds: Vector[NodeId] = null
   private var tickNodeIds: Vector[NodeId] = null
   private var tickEntities: Vector[String] = null
   // The signal-only variant: same dashboard, name held as a literal, so no
-  // slot reads the entity as bytes and the cache key cannot move.
+  // slot reads the entity as bytes.
   private var pure: Renderer = null
-  private var heldPure: Map[Ix, Held] = null
-  private var pureNodeIds: Vector[NodeId] = null
-  // The SLUG's cache, not the op's — see [[pull]].
-  private var liveCache: RenderCache = null
   // The FILL fixture: a state group whose branch a flip re-supplies wholesale.
   private var flipped: Renderer = null
   private var flipStates: Map[String, EntityState] = null
-  private var flipCache: RenderCache = null
   private var flipRot = 0
   // The PUBLISHER fixture. One store to ingest into, and a rotation counter
   // shared by every bench on this path so no two calls present the same frame.
@@ -326,29 +352,53 @@ class RenderBench {
   private var pubRot = 0
   // Built in setup, not per invocation: an alloc profile said building the
   // frame was 37% of what `publish` reported, i.e. the harness pricing itself.
-  // Alternating is a real change on every entity every call. Four maps, not
-  // two: a renderer keeps the two newest versions by their map's identity, and
-  // a frame whose map it still held would read decisions instead of making them.
+  // Alternating is a real change on every entity every call.
   private var pubFrames: Vector[Frame] = null
   private var flipFrames: Vector[Frame] = null
   private var idleFrames: Vector[Frame] = null
+  // [[publishHouse]]: one entity the page reads among the house's others.
+  private var houseFrames: Vector[Frame] = null
+  // [[publishUnreadAttr]]: [[houseFrames]]' shape, moving an attribute.
+  private var unreadAttrFrames: Vector[Frame] = null
   private var pubIngests: Vector[List[Ingest]] = null
   private var dedupBatch: List[Ingest] = null
   // [[publishSetIfs]]: every member holds an If on its own window.
   private var setIfs: Renderer = null
   private var ifStates: Map[String, EntityState] = null
   private var setIfsFrames: Vector[Frame] = null
-  // What the recorder holds between frames, per fixture ([[publishPass]]).
+  // What the dashboard step holds between frames, per fixture
+  // ([[publishPass]]).
   private val heldBy = scala.collection.mutable.Map.empty[Renderer, Shared]
+  // The store's log each fixture's frames write, as the store would: a kept
+  // decision is reused unless it names a key the decision reads. Only the keys
+  // the renderer reads, as the store compares only watched fields: logging the
+  // idle frames' twenty unwatched entities was ~9 KB a pass of the store's
+  // work, not the step's.
+  private val logBy = scala.collection.mutable.Map.empty[Renderer, SourceLog]
+
+  private def logFor(
+      renderer: Renderer,
+      keys: List[SourceKey],
+      version: Long
+  ): SourceLog = {
+    val log = logBy
+      .getOrElse(renderer, SourceLog.empty)
+      .written(keys.filter(k => renderer.reads(k :: Nil)), version)
+    logBy(renderer) = log
+    log
+  }
   // [[memberClauseFlip]]: one member, and two ticks of its subject that switch
   // its clause and two that do not.
   private var clauseSet: Renderer = null
   private var clauseMember: NodeId = compiletime.uninitialized
   private var clauseFlips: Vector[Map[String, EntityState]] = null
   private var clauseSteady: Vector[Map[String, EntityState]] = null
+  // Their snapshots: the step decides a set, so a render only reads it.
+  private var clauseFlipsAt: Vector[Shared] = null
+  private var clauseSteadyAt: Vector[Shared] = null
   private var clauseRot = 0
   // [[publishClauseSwitches]] and [[publishClauseSwitch]]: their own renderers,
-  // since [[publishPass]] carries each one's previous version.
+  // since [[publishPass]] holds each one's previous version.
   private var clauseSetMany: Renderer = null
   private var clauseSetOne: Renderer = null
   private var oneSwitchFrames: Vector[Frame] = null
@@ -357,53 +407,57 @@ class RenderBench {
   private var viewerStates: Map[String, EntityState] = null
   private var viewerPaint: Map[String, EntityState] = null
   private var viewerShared: Shared = null
-  private var viewerCache: RenderCache = null
   private var viewerSessions: Vector[ViewerSession] = null
   private var viewerRot = 0
   // [[popupOpen]], [[popupClose]], [[publishManyPopups]]: the page fixture with
   // a more-info per leaf, none open.
   private var popups: Renderer = null
   private var popupShared: Shared = null
-  private var popupCache: RenderCache = null
-  private var heldPopupPage: Map[Ix, Held] = null
-  private var heldPopupOpen: Map[Ix, Held] = null
   private var popupRot = 0
 
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = states(Leaves)
     stShared = Shared.of(st)
-    heldStore = StoreState(st, 1L)
+    heldStore = StoreState(st, 1L, SourceLog.empty)
     stLights = st.view
       .mapValues(e => e.copy(attributes = LightAttributes ++ e.attributes))
       .toMap
-    plain = Renderer.create(Dashboard(cards, tree(Leaves, 4, signals = false)))
-    signalled =
-      Renderer.create(Dashboard(cards, tree(Leaves, 4, signals = true)))
-    valued = Renderer.create(Dashboard(cards, tree(Leaves, 4, valued = true)))
-    narrow = Renderer.create(Dashboard(cards, tree(Leaves, 2, signals = true)))
-    flat =
-      Renderer.create(Dashboard(cards, tree(Leaves, Leaves, signals = true)))
-    set = Renderer.create(Dashboard(cards, setTree(Leaves)))
-    setOrdered =
-      Renderer.create(Dashboard(cards, setTree(Leaves, orderBy = LitBrightest)))
-    heldOrdered =
-      Vector.fill(WireClients)(setOrdered.renderPageTraced(st).claims)
-    setPlain =
-      Renderer.create(Dashboard(cards, setTree(Leaves, signals = false)))
-    setGuarded = Renderer.create(
+    plain = TestRenderer(Dashboard(cards, tree(Leaves, 4, signals = false)))
+    signalled = TestRenderer(Dashboard(cards, tree(Leaves, 4, signals = true)))
+    valued = TestRenderer(Dashboard(cards, tree(Leaves, 4, valued = true)))
+    narrow = TestRenderer(Dashboard(cards, tree(Leaves, 2, signals = true)))
+    flat = TestRenderer(Dashboard(cards, tree(Leaves, Leaves, signals = true)))
+    set = TestRenderer(Dashboard(cards, setTree(Leaves)))
+    setShared = TestRenderer(
+      Dashboard(
+        cards,
+        setTree(Leaves, nameWhile = Some(availableGuard(Some(SharedEntity))))
+      )
+    )
+    stSun = st.updated(
+      SharedEntity,
+      EntityState(SharedEntity, "above_horizon", Map.empty)
+    )
+    sunStates = stSun
+    sunShared = setShared.shared(StoreState(stSun, 0L, SourceLog.empty))
+    setOrdered = TestRenderer(
+      Dashboard(cards, setTree(Leaves, orderBy = LitBrightest))
+    )
+    setPlain = TestRenderer(Dashboard(cards, setTree(Leaves, signals = false)))
+    setGuarded = TestRenderer(
       Dashboard(cards, setTree(Leaves, guard = Some(availableGuard(None))))
     )
     // Named on a ticked entity, so every frame re-decides the set.
-    setNamedGuard = Renderer.create(
+    setNamedGuard = TestRenderer(
       Dashboard(
         cards,
         setTree(Leaves, guard = Some(availableGuard(Some(entityId(0)))))
       )
     )
-    setTiles = Renderer.create(Dashboard(cards, tileSetTree(Leaves)))
-    manySets = Renderer.create(Dashboard(cards, manySetsTree(Leaves)))
-    shared = Renderer.create(
+    setTiles = TestRenderer(Dashboard(cards, tileSetTree(Leaves)))
+    manySets = TestRenderer(Dashboard(cards, manySetsTree(Leaves)))
+    shared = TestRenderer(
       Dashboard(cards, tree(Leaves, 4, signals = true, distinct = Distinct))
     )
     def cparse(src: String): Cel.Program =
@@ -418,7 +472,7 @@ class RenderBench {
     // The shapes the library ACTUALLY emits, weighted as it emits them: the
     // state lookup is by far the most-used (icons, taps, inert guards, the
     // toggle), then the raw state, then the secondary line's guarded attr read,
-    // then the slider's range pair. An earlier set led with `AttrOrId`, which
+    // then the slider's readout. An earlier set led with `AttrOrId`, which
     // no component has ever called — so the number this produced was for a
     // shape that does not ship.
     simpleProbes = List(
@@ -426,7 +480,6 @@ class RenderBench {
       Probe(Part.State),
       Probe(Part.Attr("brightness")),
       Probe(Part.State, Step.WithUnit(Value.Entity(None, unit))),
-      Probe(Part.Attr("brightness"), Step.Fill(real(1.0), real(255.0))),
       Probe(Part.Attr("brightness"), Step.Percent(real(1.0), real(255.0)))
     )
     engineShapes =
@@ -439,11 +492,9 @@ class RenderBench {
     entityTemplate = Templates.compile("entity", cards("entity").template)
     // Leaf bytes off the live path, for the wire benches below.
     painted = signalled
-      .renderPageTraced(st)
-      .own
-      .keys
+      .ownNodes(signalled.renderPageTraced(st).html, stShared)
       .flatMap(
-        signalled.renderNodeById(
+        signalled.renderIndependently(
           _,
           stShared,
           Viewing(FetchSnapshot.empty)
@@ -457,30 +508,24 @@ class RenderBench {
       .tabulate(3)(i => entityId(i))
       .flatMap(e => signalled.componentsFor(e).toList)
       .take(3)
-    // What a client holds the instant its document finished painting — the
-    // same seed `Server.renderPage` sets, so a pull below starts from a real
-    // client's record rather than an empty one. An empty `holds` reads as
-    // "unknown, send it" and would make every pull a morph, which is exactly
-    // the case the suppression exists to avoid measuring. `claims`, not
-    // `painted`: only it carries each host's list, and without one every
-    // set's first structural change was a whole fill.
-    heldAfterPaint = signalled.renderPageTraced(st).claims
     tickEntities = Vector.tabulate(TickEntities)(entityId)
     tickNodeIds = tickEntities.flatMap(signalled.componentsFor(_).toList)
-    pure = Renderer.create(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
-    heldPure = pure.renderPageTraced(st).claims
-    pureNodeIds = tickEntities.flatMap(pure.componentsFor(_).toList)
-    liveCache = RenderCache.create.unsafeRunSync()
-    flipped = Renderer.create(flipDash())
+    pure = TestRenderer(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
+    flipped = TestRenderer(flipDash())
     // Disarmed, so the `else` branch is the one the fill supplies.
     flipStates =
       st + (FlipEntity -> EntityState(FlipEntity, "disarmed", Map.empty))
     flipShared = Shared.of(flipStates)
-    flipCache = RenderCache.create.unsafeRunSync()
     store = StateStore.inMemory(flipStates).unsafeRunSync()
     pubFrames = Vector.tabulate(4)(i => publishFrame(st, i % 2))
     flipFrames = Vector.tabulate(4)(i => publishFrame(flipStates, i % 2))
     idleFrames = Vector.tabulate(4)(i => idleFrame(st, i % 2))
+    houseFrames = Vector.tabulate(4) { i =>
+      val read = publishFrame(st, i % 2, tickEntities.take(1).toList)
+      val idle = idleFrame(read.states, i % 2)
+      Frame(read.changes ++ idle.changes, idle.states)
+    }
+    unreadAttrFrames = Vector.tabulate(4)(i => unreadAttrFrame(st, i))
     pubIngests = flipFrames.map(f =>
       f.changes.map(c => Ingest.Replace(f.states(c.entityId)): Ingest)
     )
@@ -493,30 +538,36 @@ class RenderBench {
         lastUpdated = Some(BaseInstant)
       )
     }
-    setIfs = Renderer.create(ifSetDash(Leaves))
+    setIfs = TestRenderer(ifSetDash(Leaves))
     setIfsFrames = Vector.tabulate(4)(i => publishFrame(ifStates, i % 2))
+    val (ifBefore, ifAfter) =
+      (Shared.of(ifStates), Shared.of(windowFlip(1)._2))
     if (
-      setIfs.picks
-        .affectedStateGroups(
-          List(windowFlip(1)._1),
-          Shared.of(ifStates),
-          Shared.of(windowFlip(1)._2)
-        )
-        .sizeIs != 1
+      setIfs.picks.statePicks.count(g =>
+        setIfs.picks.decide(g, ifBefore) !=
+          setIfs.picks.decide(g, ifAfter)
+      ) != 1
     )
       sys.error("publishSetIfsFlip flips no member's If")
     checkFillShape()
     checkPublishShape()
-    heldAfterSetPaint = set.renderPageTraced(st).claims
+    reportHouseBytes()
     // After `checkPublishShape`, whose frame left `set`'s membership held.
-    tickMemberIds = tickEntities.flatMap(
-      set.members
-        .binding(_, _ == set.picks.pageRoot, heldBy(set))
+    tickMemberIds = tickEntities.flatMap(e =>
+      set
+        .owedBy(
+          List(SourceKey.Entity(e)),
+          scala.collection.immutable.BitSet.empty,
+          heldBy(set)
+        )
+        .cards
+        .keySet
+        .toArray(Array.empty[NodeId])
         .toList
         .sorted
     )
     checkTickShapes()
-    clauseSet = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseSet = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
     def lit(state: String, brightness: Int) =
       st.updated(
         entityId(0),
@@ -541,79 +592,70 @@ class RenderBench {
       sys.error("memberClauseFlip switches no clause")
     if (clauseSteady.map(clauseAt).distinct.sizeIs != 1)
       sys.error("memberClauseSteady switches a clause")
-    clauseSetMany = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
-    clauseSetOne = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseFlipsAt = clauseFlips.map(stepped(clauseSet, _))
+    clauseSteadyAt = clauseSteady.map(stepped(clauseSet, _))
+    clauseSetMany = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseSetOne = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
     oneSwitchFrames = Vector.tabulate(4)(i =>
       publishFrame(st, i % 2, tickEntities.take(1).toList)
     )
     checkClauseSwitchShape(clauseSetMany, pubFrames, TickEntities)
     checkClauseSwitchShape(clauseSetOne, oneSwitchFrames, 1)
-    viewers = Renderer.create(viewerDash())
+    viewers = TestRenderer(viewerDash())
     viewerPaint = states(ViewerEntities)
     viewerStates = viewerPaint
-    viewerShared = viewers.shared(StoreState(viewerStates, 0L))
-    viewerCache = RenderCache.create.unsafeRunSync()
+    viewerShared = viewers.shared(StoreState(viewerStates, 0L, SourceLog.empty))
     viewerSessions = Vector.tabulate(WireClients)(i =>
       viewerSession(viewers, viewerPaint, if (i % 2 == 0) "a" else "b")
     )
     checkViewerShape()
-    popups = Renderer.create(popupsDash(Leaves))
-    popupShared = popups.shared(StoreState(st, 0L))
-    popupCache = RenderCache.create.unsafeRunSync()
-    heldPopupPage = popups.renderPageTraced(st).claims
-    heldPopupOpen = popupWrite(Some(popupId(0)), heldPopupPage)
-    if (heldPopupOpen.sizeIs <= heldPopupPage.size)
-      sys.error("popupOpen fills nothing")
-    if (popupWrite(None, heldPopupOpen).sizeIs >= heldPopupOpen.size)
-      sys.error("popupClose evicts nothing")
+    popups = TestRenderer(popupsDash(Leaves))
+    popupShared = popups.shared(StoreState(st, 0L, SourceLog.empty))
+    val opens = popupWrite(Some(popupId(0))).html
+    if (
+      !opens.exists { case f: Patch.Fill => f.html.nonEmpty; case _ => false }
+    )
+      sys.error(s"popupOpen fills nothing: $opens")
+    val closes = popupWrite(None).html
+    if (
+      !closes.exists { case f: Patch.Fill => f.html.isEmpty; case _ => false }
+    )
+      sys.error(s"popupClose empties nothing: $closes")
   }
 
-  /** What `Server.commitVars` does with a write of the page's `popups`: the
-    * pick it moves planned against `holds`, patched, and what the session then
-    * holds.
+  /** What `SessionSteps.commitVars` does with a write of the page's `popups`:
+    * the host its pick fills patched.
     */
-  private def popupWrite(
-      value: Option[String],
-      holds: Map[Ix, Held]
-  ): Map[Ix, Held] = {
+  private def popupWrite(value: Option[String]): Send = {
     val env = popups.vars.env(value.fold(Map.empty)(v => Map(PopupsKey -> v)))
-    val at = popupShared.viewing(env)
-    val owing = Patches.written(
-      popups,
-      holds,
-      at,
-      Nil,
-      popups.vars.picksDecidedBy(PopupsKey)
-    )
     Patches
-      .patches(
+      .resume(
         popups,
-        popupCache,
-        holds,
-        at,
-        Viewing(FetchSnapshot.of(Map.empty, env)),
-        owing
+        List(SourceKey.Var(PopupsKey)),
+        popupShared,
+        _ => IO.pure(FetchSnapshot.empty),
+        _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
+        viewerOf(env),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
-      .foldLeft(holds)(Patches.applied(popups.index, _, _))
   }
 
-  /** One viewer opening a more-info over a page that holds [[Leaves]] of them:
-    * the popup's render and what it leaves the session holding.
+  /** One viewer opening a more-info over a page that holds [[Leaves]] of them.
     */
   @Benchmark
   def popupOpen(bh: Blackhole): Unit = {
     popupRot += 1
-    bh.consume(popupWrite(Some(popupId(popupRot % Leaves)), heldPopupPage))
+    bh.consume(popupWrite(Some(popupId(popupRot % Leaves))))
   }
 
-  /** Closing it: what the session stops holding. */
+  /** Closing it: its host emptied. */
   @Benchmark
   def popupClose(bh: Blackhole): Unit =
-    bh.consume(popupWrite(None, heldPopupOpen))
+    bh.consume(popupWrite(None))
 
   /** [[publish]]'s frame against the page with a more-info per leaf, none open:
-    * an unopened popup should cost the recorder nothing.
+    * an unopened popup should cost the step nothing.
     */
   @Benchmark
   def publishManyPopups(bh: Blackhole): Unit = {
@@ -629,12 +671,12 @@ class RenderBench {
   private def checkViewerShape(): Unit = {
     val owed = viewerOp()
     val tag = s"Viewer $viewerRot"
-    def hosts(patches: List[Addressed]) = patches.map(_.patch).filter {
+    def hosts(sent: Send) = sent.html.filter {
       case _: (Patch.Fill | Patch.Place | Patch.Leave) => true
       case _                                           => false
     }
     viewerSessions.zip(owed).foreach { (s, patches) =>
-      val morphs = patches.map(_.patch).collect { case Patch.Morph(html) =>
+      val morphs = patches.html.collect { case Patch.Morph(html) =>
         html
       }
       if (s.tab == "a" && !(morphs.sizeIs == 1 && morphs.head.contains(tag)))
@@ -653,12 +695,10 @@ class RenderBench {
   }
 
   /** One state change of a light in panel `a` ([[ViewerPanelLeaves]] of them,
-    * in turn), as `Server.recordFrame` plans and records it for every watched
-    * session, then each session's `Server.resumed` against its own holds. Holds
-    * stay as the page left them, so every op prices the same work (see
-    * [[pull]]).
+    * in turn), through the dashboard step, then each session's
+    * `SessionSteps.changed` against its own screen.
     */
-  private def viewerOp(): List[List[Addressed]] = {
+  private def viewerOp(): List[Send] = {
     viewerRot += 1
     val id = entityId(viewerRot % ViewerPanelLeaves)
     val was = viewerStates(id)
@@ -686,68 +726,58 @@ class RenderBench {
       .updated(light, lightNow)
       .updated(member, memberNow)
     val version = viewerShared.version + 1
-    val prev = viewerShared
+    // The fields that moved, as the store logs them.
+    val logged =
+      List(was -> moved, lightWas -> lightNow, memberWas -> memberNow)
+        .flatMap((b, now) =>
+          StateStore.moved(viewers.watched, Some(b), now, None)
+        )
+    val log = logFor(viewers, logged, version)
     val next =
-      viewers.advance(
-        prev,
-        fh.view.runtime.Frame(changes, StoreState(states, version)),
-        viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
-      )
-    val req = viewers
-      .decide(_ => IO.pure(FetchSnapshot.empty)) { run =>
-        val (before, now) = (prev.asking(run), next.asking(run))
-        val screens = viewerSessions.map(s =>
-          s.tab -> (
-            s.env,
-            viewers.picks.onScreen(now.viewing(s.env))
-          )
-        )
-        val seen = screens.groupBy(_._1).values.toList.map { same =>
-          PickGraph.Seen(
-            same.head._2._1,
-            same.foldLeft(scala.collection.immutable.BitSet.empty)(_ | _._2._2)
-          )
-        }
-        // A set read per viewer is planned as each values' viewer, as
-        // `Server.recordFrame` does.
-        seen.map(s =>
-          Patches.plan(
-            viewers,
-            before.viewing(s.env),
-            now.viewing(s.env),
+      viewers
+        .step(
+          viewerShared,
+          fh.view.runtime.homeassistant.Frame(
             changes,
-            s.visible,
-            List(s)
+            StoreState(states, version, log),
+            logged
           )
         )
-      }
-      .unsafeRunSync()
-    val log = req.foldLeft(Pulled.log(viewers))(Patches.record(viewers, _, _))
-    val logged = Pulled.from(viewers, log, version)
+        .next
+    val keys = logged ++ next.derived.since(version)
     viewerStates = states
     viewerShared = next
-    viewerSessions.toList
+    // Each session's decisions carried to its next pull, as its owner does.
+    val pulled = viewerSessions.toList
       .traverse { s =>
-        Patches.resume(
-          viewers,
-          viewerCache,
-          log,
-          s.holds,
-          next,
-          _ => IO.pure(FetchSnapshot.empty),
-          _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
+        val viewer = new Viewer(
           s.env,
-          logged
+          viewers.held(s.decisions, SourceLog.empty, next),
+          // Its own changes numbered with the store's: one of each an op.
+          version
         )
+        Patches
+          .resume(
+            viewers,
+            keys,
+            next,
+            _ => IO.pure(FetchSnapshot.empty),
+            _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
+            viewer,
+            Reached(version - 1L, version - 1L)
+          )
+          .map(owed => s.copy(decisions = viewer.result) -> owed)
       }
       .unsafeRunSync()
+    viewerSessions = pulled.map(_._1).toVector
+    pulled.map(_._2)
   }
 
   /** Per-viewer decisions: a tab bar over the plain variable `mode` (two panels
     * of [[ViewerPanelLeaves]] lights) and an If over `mode` and a light, ten
     * sessions half on each tab. One op moves a light in panel `a` and toggles
-    * the If's light: a frame through the recorder and every session's resume,
-    * so the per-viewer decisions are part of every pull here. A set of
+    * the If's light: a frame through the dashboard step and every session's
+    * resume, so the per-viewer decisions are part of every pull here. A set of
     * [[ViewerSetLights]] lights kept by `mode == "a"` or the light being on
     * moves one of them too: tab `b` loses or gains it. A light's name is read
     * only while `mode == "b"`.
@@ -762,7 +792,7 @@ class RenderBench {
   def viewerPage(bh: Blackhole): Unit = {
     val s = viewerSessions(1)
     bh.consume(
-      viewers.renderPageHolds(
+      viewers.renderPageInto(
         Sink.buffer(viewers.pageBytesHint),
         Shared.of(viewerPaint).viewing(s.env),
         Viewing(FetchSnapshot.of(Map.empty, s.env))
@@ -783,22 +813,21 @@ class RenderBench {
   private def checkTickShapes(): Unit = {
     def kinds(
         r: Renderer,
-        held: Map[Ix, Held],
-        ids: Vector[NodeId],
-        tick: Int => Map[String, EntityState]
-    ): List[Patch] = {
+        tick: Int => Map[String, EntityState],
+        keyed: String => List[SourceKey]
+    ): Send = {
       wireRot += 1
-      pull(r, held, ids, tick(wireRot), 1).head.map(_.patch)
+      pull(r, tick(wireRot), 1, keyed = keyed).head
     }
-    val sig = kinds(signalled, heldAfterPaint, tickNodeIds, signalTick)
-    if (sig.exists(_.isInstanceOf[Patch.Morph]))
+    val sig = kinds(signalled, signalTick, signalKeys)
+    if (sig.html.nonEmpty)
       sys.error(
-        s"signalTick must suppress every morph; got ${sig.map(_.getClass.getSimpleName)}"
+        s"signalTick must suppress every morph; got ${sig.html}"
       )
-    if (!sig.exists(_.isInstanceOf[Patch.Signals]))
+    if (sig.signals.isEmpty)
       sys.error("signalTick produced no signals frame — nothing is measured")
-    val bytes = kinds(signalled, heldAfterPaint, tickNodeIds, byteTick)
-    if (!bytes.exists(_.isInstanceOf[Patch.Morph]))
+    val bytes = kinds(signalled, byteTick, id => List(SourceKey.Entity(id)))
+    if (!bytes.html.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         "byteTick must produce morphs; the name slot is not in the bytes"
       )
@@ -806,15 +835,15 @@ class RenderBench {
     // the point of it is that it gets there without re-rendering, not that it
     // sends something different. A divergence here would mean the literal name
     // changed what the tick MEANS, and the comparison would be meaningless.
-    val purest = kinds(pure, heldPure, pureNodeIds, signalTick)
-    if (purest.exists(_.isInstanceOf[Patch.Morph]))
+    val purest = kinds(pure, signalTick, signalKeys)
+    if (purest.html.nonEmpty)
       sys.error("resumeSignalsPure must suppress every morph too")
-    if (!purest.exists(_.isInstanceOf[Patch.Signals]))
+    if (purest.signals.isEmpty)
       sys.error("resumeSignalsPure produced no signals frame")
     if (tickMemberIds.sizeIs != TickEntities)
       sys.error(s"resumeMembers ticks ${tickMemberIds.size} members")
-    val members = kinds(set, heldAfterSetPaint, tickMemberIds, signalTick)
-    if (!members.exists(_.isInstanceOf[Patch.Signals]))
+    val members = kinds(set, signalTick, signalKeys)
+    if (members.signals.isEmpty)
       sys.error("resumeMembers produced no signals frame")
   }
 
@@ -824,7 +853,7 @@ class RenderBench {
     */
   private def checkFillShape(): Unit = {
     val one = pullFlip(1).head
-    val filled = one.collect { case Addressed(Patch.Fill(_, _, html, _), _) =>
+    val filled = one.html.collect { case Patch.Fill(_, html) =>
       html
     }
     if (filled.sizeIs != 1)
@@ -925,7 +954,7 @@ class RenderBench {
     while (i < Leaves) {
       val e = st(entityId(i))
       simpleProbes.foreach(s => bh.consume(runProbe(s, e)))
-      engineShapes.foreach(t => bh.consume(Cel.run(t, e, "dashboard")))
+      engineShapes.foreach(t => bh.consume(Cel.run(t, e)))
       i += 1
     }
   }
@@ -935,17 +964,18 @@ class RenderBench {
     * uses it, but authors are not limited to the shipped shapes, so its cost is
     * what guarding against "someone writes something worse" has to swallow.
     */
-  /** The SHIPPED engine ([[fh.view.runtime.Cel]]) at the same count and shapes:
-    * each compiled once via `Cel.parse` and evaluated per entity through
-    * `Cel.run` — the engine-only baseline the fast tier is measured against.
-    * The gap against [[simple]] is what the catalog saves per evaluation.
+  /** The SHIPPED engine ([[fh.view.runtime.decide.Cel]]) at the same count and
+    * shapes: each compiled once via `Cel.parse` and evaluated per entity
+    * through `Cel.run` — the engine-only baseline the fast tier is measured
+    * against. The gap against [[simple]] is what the catalog saves per
+    * evaluation.
     */
   @Benchmark
   def cel(bh: Blackhole): Unit = {
     var i = 0
     while (i < Leaves) {
       val e = st(entityId(i))
-      celProbes.foreach(p => bh.consume(Cel.run(p, e, "dashboard")))
+      celProbes.foreach(p => bh.consume(Cel.run(p, e)))
       i += 1
     }
   }
@@ -1004,7 +1034,6 @@ class RenderBench {
         Cel.runValue(
           conditionViaCel,
           null,
-          "dashboard",
           isOnInputs(st, Evaluator.unanswered)
         )
       )
@@ -1089,7 +1118,7 @@ class RenderBench {
     var i = 0
     while (i < Leaves) {
       val e = st(entityId(i))
-      bh.consume(Cel.run(celComplex, e, "dashboard"))
+      bh.consume(Cel.run(celComplex, e))
       i += 1
     }
   }
@@ -1135,7 +1164,7 @@ class RenderBench {
 
   /** The WIRE half of a STRUCTURAL tick, fanned to [[WireClients]] open
     * connections, each owed DIFFERENT nodes: three morphs and a signals frame
-    * through [[Patches.encode]] (adjacent-morph merge, the collapse at the
+    * through [[Send.frames]] (adjacent-morph merge, the collapse at the
     * Datastar edge) and the per-connection encode — `renderString` + UTF-8,
     * which is what http4s's SSE encoder does per event per socket.
     *
@@ -1160,23 +1189,15 @@ class RenderBench {
       val h2 = painted((rot + 7) % painted.size)
       val h3 = painted((rot + 13) % painted.size)
       val eid = s"light.tile_${rot % Leaves}"
-      val events = Patches.encode(
-        List(
-          Addressed(Patch.Morph(h1)),
-          Addressed(Patch.Morph(h2)),
-          Addressed(Patch.Morph(h3)),
-          Addressed(
-            Patch.Signals(
-              Map(
-                SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
-                SignalId.derived(s"_e.$eid.style.background") ->
-                  Json.fromString("#ffb46b")
-              )
-            )
-          )
-        )
+      val sent = Send(
+        Map(
+          SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
+          SignalId.derived(s"_e.$eid.style.background") ->
+            Json.fromString("#ffb46b")
+        ),
+        List(Patch.Morph(h1), Patch.Morph(h2), Patch.Morph(h3))
       )
-      events.foreach(e => bh.consume(e.bytes))
+      sent.frames.foreach(e => bh.consume(e.bytes))
       c += 1
     }
     wireRot += 1
@@ -1185,7 +1206,7 @@ class RenderBench {
   /** '''The BUFFERED serve — the path that no longer ships.'''
     *
     * Kept as the comparison point for [[pageWalkStream]], which is what
-    * `Server.renderPage` actually does now. `renderPageTraced` builds the page
+    * `Pages.renderPage` actually does now. `renderPageTraced` builds the page
     * as one `String`; serving it that way then encodes that String to UTF-8 for
     * the response body, which is a full copy of the document.
     *
@@ -1195,8 +1216,6 @@ class RenderBench {
   @Benchmark
   def pageServe(bh: Blackhole): Unit = {
     val t = signalled.renderPageTraced(st)
-    // `holds` is seeded straight from the trace's values.
-    bh.consume(t.own.size)
     bh.consume(t.html.getBytes(UTF_8))
   }
 
@@ -1224,15 +1243,15 @@ class RenderBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Server.PageChunkBytes
+      Pages.PageChunkBytes
     )
-    val own = signalled.renderPageInto(
+    val painted = signalled.renderPageInto(
       Sink.streaming(w),
       stShared,
       Viewing(FetchSnapshot.empty)
     )
     w.flush()
-    bh.consume(own.size)
+    bh.consume(painted)
     bh.consume(sink.count)
   }
 
@@ -1253,18 +1272,18 @@ class RenderBench {
   def pageWalkStreamUnbuffered(bh: Blackhole): Unit = {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.OutputStreamWriter(sink, UTF_8)
-    val own = signalled.renderPageInto(
+    val painted = signalled.renderPageInto(
       Sink.streaming(w),
       stShared,
       Viewing(FetchSnapshot.empty)
     )
     w.flush()
-    bh.consume(own.size)
+    bh.consume(painted)
     bh.consume(sink.count)
   }
 
   /** '''The SHIPPED serve end to end''' — [[pageWalkStream]] plus the fs2 pipe
-    * `Server.renderPage` actually hands to ember.
+    * `Pages.renderPage` actually hands to ember.
     *
     * Kept as the one row that maps onto issue #237's numbers, which are whole
     * page opens. It is NOT the row to read when comparing sinks: the pipe it
@@ -1279,19 +1298,19 @@ class RenderBench {
   @Benchmark
   def pageStreamBuffered(bh: Blackhole): Unit = {
     val n = fs2.io
-      .readOutputStream[cats.effect.IO](Server.PageChunkBytes) { os =>
+      .readOutputStream[cats.effect.IO](Pages.PageChunkBytes) { os =>
         cats.effect.IO.blocking {
           val w = new java.io.BufferedWriter(
             new java.io.OutputStreamWriter(os, UTF_8),
-            Server.PageChunkBytes
+            Pages.PageChunkBytes
           )
-          val own = signalled.renderPageInto(
+          val painted = signalled.renderPageInto(
             Sink.streaming(w),
             stShared,
             Viewing(FetchSnapshot.empty)
           )
           w.flush()
-          own.size
+          painted
         }.void
       }
       .compile
@@ -1300,14 +1319,12 @@ class RenderBench {
     bh.consume(n)
   }
 
-  /** '''One client's real pull''' — [[Patches.resume]], not `renderNodeById`.
+  /** '''One client's real pull''' — [[Patches.resume]], not
+    * `renderIndependently`.
     *
     * [[wireTick]] measures a bare render of nodes someone already decided to
-    * send. The pull is what DECIDES: read the changelog from this client's
-    * cursor, narrow to what it can see, render each candidate through the
-    * slug's [[RenderCache]], and compare against what this client already
-    * holds. That comparison is the whole point of the design and none of it was
-    * benchmarked.
+    * send. The pull is what DECIDES: read the source log from this client's
+    * position, narrow to what it can see, render each candidate.
     *
     * This is the SIGNALS tick, which is the frequent one (ADR 0017): the moved
     * attribute reaches only signal slots, so every node's patch-form bytes are
@@ -1320,11 +1337,78 @@ class RenderBench {
     * which a real tick receives. Subtract it before taking any percentage here
     * as a share of a real tick.
     */
+  /** A key every member of a [[Leaves]]-member set reads alike (each name is
+    * gated on [[SharedEntity]]), whose move leaves every name as it was: the
+    * one gate it dirties comes out the same and logs nothing, so the pull
+    * reaches no member.
+    */
+  @Benchmark
+  def resumeEveryMember(bh: Blackhole): Unit = {
+    wireRot += 1
+    val sun = EntityState(
+      SharedEntity,
+      if (wireRot % 2 == 0) "above_horizon" else "below_horizon",
+      Map.empty
+    )
+    bh.consume(
+      pull(
+        setShared,
+        stSun.updated(SharedEntity, sun),
+        1,
+        changed = Vector(SharedEntity),
+        keyed = id => List(SourceKey.Field(id, Field.State)),
+        // No member is reached, so the set would be decided for nobody.
+        snapshot = (_, states) => Shared.of(states)
+      )
+    )
+  }
+
+  /** [[resumeEveryMember]] as production runs it: the dashboard's step makes
+    * each snapshot from the one before, so only what the move dirties is
+    * decided again, then one pull reads it. Step included.
+    */
+  @Benchmark
+  def resumeEveryMemberStepped(bh: Blackhole): Unit = {
+    wireRot += 1
+    val was = sunStates(SharedEntity)
+    val sun = was.copy(state =
+      if (wireRot % 2 == 0) "above_horizon" else "below_horizon"
+    )
+    val keys = List(SourceKey.Field(SharedEntity, Field.State))
+    val states = sunStates.updated(SharedEntity, sun)
+    val version = sunShared.version + 1
+    val next = setShared
+      .step(
+        sunShared,
+        fh.view.runtime.homeassistant.Frame(
+          List(StateChange.Moved(SharedEntity, Some(was), sun)),
+          StoreState(states, version, logFor(setShared, keys, version)),
+          keys
+        )
+      )
+      .next
+    sunStates = states
+    sunShared = next
+    bh.consume(
+      Patches
+        .resume(
+          setShared,
+          keys ++ next.derived.since(version),
+          next,
+          _ => IO.pure(FetchSnapshot.empty),
+          _ => IO.pure(FetchSnapshot.empty),
+          viewerOf(Map.empty),
+          Reached(version - 1L, 0L)
+        )
+        .unsafeRunSync()
+    )
+  }
+
   @Benchmark
   def resumeSignals(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(signalled, heldAfterPaint, tickNodeIds, signalTick(wireRot), 1)
+      pull(signalled, signalTick(wireRot), 1, keyed = signalKeys)
     )
   }
 
@@ -1337,24 +1421,34 @@ class RenderBench {
     bh.consume(
       pull(
         signalled,
-        heldAfterPaint,
-        tickNodeIds,
         signalTick(wireRot, LightAttributes),
-        1
+        1,
+        keyed = signalKeys
       )
     )
   }
 
   /** [[resumeSignals]] where the ticked nodes are candidate-set MEMBERS, so
-    * every render and cache key first finds the member (`MemberGraph.memberAt`)
-    * — the one reader path a static node never takes.
+    * every render first finds the member (`MemberGraph.memberAt`) — the one
+    * reader path a static node never takes.
     */
   @Benchmark
   def resumeMembers(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(set, heldAfterSetPaint, tickMemberIds, signalTick(wireRot), 1)
+      pull(set, signalTick(wireRot), 1, keyed = signalKeys)
     )
+  }
+
+  /** One session's pull of a frame that logged nothing (the house's other
+    * entities): what each session spent per such frame while every frame rang
+    * the doorbell, and what a frame the slug reads none of no longer costs it.
+    * The owner step around it is `SessionStepBench.ownerStep`.
+    */
+  @Benchmark
+  def resumeIdle(bh: Blackhole): Unit = {
+    wireRot += 1
+    bh.consume(pull(signalled, st, 1, changed = Vector.empty))
   }
 
   /** [[resumeSignals]] on a card with no byte slot reading the entity: every
@@ -1365,17 +1459,16 @@ class RenderBench {
   @Benchmark
   def resumeSignalsPure(bh: Blackhole): Unit = {
     wireRot += 1
-    bh.consume(pull(pure, heldPure, pureNodeIds, signalTick(wireRot), 1))
+    bh.consume(
+      pull(pure, signalTick(wireRot), 1, keyed = signalKeys)
+    )
   }
 
   /** [[resumeSignals]] fanned to [[WireClients]] connections off ONE ring of
-    * the doorbell, through ONE [[RenderCache]] — a house with ten tabs open.
+    * the doorbell — a house with ten tabs open.
     *
     * The gap against [[resumeSignals]] is what a tick actually costs per extra
-    * client, and it is the number the cache exists to hold down: the render is
-    * paid once and every further client should be paying only for its own
-    * decision and its own frame. Ten times [[resumeSignals]] would mean the
-    * cache is buying nothing.
+    * client: its own decision and its own frame.
     */
   @Benchmark
   def resumeSignalsFanout(bh: Blackhole): Unit = {
@@ -1383,10 +1476,9 @@ class RenderBench {
     bh.consume(
       pull(
         signalled,
-        heldAfterPaint,
-        tickNodeIds,
         signalTick(wireRot),
-        WireClients
+        WireClients,
+        keyed = signalKeys
       )
     )
   }
@@ -1394,9 +1486,8 @@ class RenderBench {
   /** '''A flip, pulled by every open connection.''' A state group's branch
     * changed, so each session re-supplies that host wholesale for its own
     * selection — the one path that renders a SUBTREE per connection rather than
-    * a node, and the one that goes through no `RenderCache`
-    * ([[https://github.com/perok/functional-home-assistant/issues/224 issue
-    * #224]]).
+    * a node ([[https://github.com/perok/functional-home-assistant/issues/224
+    * issue #224]]).
     *
     * [[WireClients]] of them, because the waste this prices is per connection:
     * one client's flip is a fair cost, ten clients rendering identical bytes is
@@ -1418,11 +1509,18 @@ class RenderBench {
     encodeFlip(bh, pullFlip(1))
   }
 
-  /** As `Server.resumed` sends a non-empty pull: the cursor last. */
-  private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
+  /** As `SessionSteps.pull` sends a non-empty pull: the cursor last. */
+  private def encodeFlip(bh: Blackhole, pulls: List[Send]): Unit =
     pulls.foreach(patches =>
-      Patches
-        .encode(patches :+ Addressed(Server.versionPatch(flipRot.toLong)))
+      (patches ++ Send(receipt =
+        PageWire.sentNumbers(
+          List(
+            PagePart
+              .on("d")
+              .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
+          )
+        )
+      )).frames
         .foreach(f => bh.consume(f.bytes))
     )
 
@@ -1434,72 +1532,73 @@ class RenderBench {
   @Benchmark
   def memberClauseFlip(bh: Blackhole): Unit = {
     clauseRot += 1
-    bh.consume(memberRender(clauseFlips(clauseRot % 2)))
+    bh.consume(memberRender(clauseFlipsAt(clauseRot % 2)))
   }
 
   /** The same member and the same tick, its clause holding still. */
   @Benchmark
   def memberClauseSteady(bh: Blackhole): Unit = {
     clauseRot += 1
-    bh.consume(memberRender(clauseSteady(clauseRot % 2)))
+    bh.consume(memberRender(clauseSteadyAt(clauseRot % 2)))
   }
 
-  private def memberRender(states: Map[String, EntityState]) =
+  private def memberRender(states: Shared) =
     clauseSet.renderMemberTraced(
       clauseMember,
-      Shared.of(states),
+      states,
       Viewing(FetchSnapshot.empty)
     )
 
   /** One flip, replayed from a cursor before it, for `clients` connections.
     *
-    * The log carries the flip alone: the pick's host and the arriving case's
-    * root, which is the whole of what a resuming client is owed for it. `holds`
-    * is empty because a client that just missed a flip knows nothing about what
-    * is inside the host it is about to be handed.
+    * The logs name the flip's entity and the pick the step logged moving, which
+    * is the whole of what a resuming client is owed for it.
     */
-  private def pullFlip(clients: Int): List[List[Addressed]] = {
-    val at = flipRot.toLong
-    val log = List(FlipContainer, FlipElse)
-      .flatMap(flipped.index.ixsOf)
-      .foldLeft(Pulled.log(flipped))(_.touched(_, at))
-    val logged = Pulled.from(flipped, log, at)
+  private def pullFlip(clients: Int): List[Send] = {
+    val keys = SourceKey.Entity(FlipEntity) :: flipped.picks.statePicks.toList
+      .map(g => SourceKey.Pick(flipped.picks.numberOf(g)))
     (1 to clients).toList
       .traverse(_ =>
         Patches.resume(
           flipped,
-          flipCache,
-          log,
-          Map.empty,
+          keys,
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          viewerOf(Map.empty),
+          Reached(0L, 0L)
         )
       )
       .unsafeRunSync()
   }
 
-  /** '''The publisher half of a frame''' — `Patches.plan` + `Patches.record`,
-    * the pass `Server.recordFrame` runs ONCE PER SLUG however many browsers are
-    * connected.
+  /** '''The dashboard half of a frame''' ([[publishPass]]): the step each
+    * dashboard runs ONCE however many browsers are connected, its sets
+    * included.
     *
     * Everything else on this class prices the SESSION half, which scales with
     * tabs. This one scales with the HA EVENT RATE, so it is what a busy house
-    * pays on a Pi whether anybody is looking or not, and until now nothing
-    * measured it.
+    * pays on a Pi whether anybody is looking or not.
     *
-    * No rendering happens here and none should: the pass decides WHICH nodes a
-    * frame touched (the reverse index), what a candidate set's membership
-    * became, and which state groups flipped. A number that moves with the leaf
-    * count is the reverse index; one that moves with the CANDIDATE count is the
-    * membership rebuild.
+    * No rendering happens here and none should. A number that moves with the
+    * leaf count is the source index; one that moves with the CANDIDATE count is
+    * the membership rebuild.
     */
   @Benchmark
   def publish(bh: Blackhole): Unit = {
     pubRot += 1
     bh.consume(publishPass(signalled, pubFrames(pubRot % 4)))
+  }
+
+  /** The store's share of [[publish]]: the frame's keys written into the log,
+    * which `StateStore.update` does once per frame for every dashboard. The
+    * publish benches pay it too, since their frames carry their log; take it
+    * off to read the step's own cost.
+    */
+  @Benchmark
+  def publishLog(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(logFor(signalled, pubFrames(pubRot % 4).logged, pubRot.toLong))
   }
 
   /** The same frame against a dashboard that is one candidate set, so the frame
@@ -1565,31 +1664,29 @@ class RenderBench {
       sys.error(s"$switched clause switches a frame, not $switches")
   }
 
-  /** [[publishSetOrdered]] and then its pull for [[WireClients]] sessions, each
-    * holding what its previous pulls sent it, as `Server` folds them.
+  /** [[publishSetOrdered]] and then its pull for [[WireClients]] sessions.
     */
   @Benchmark
   def publishSetOrderedFanout(bh: Blackhole): Unit = {
     pubRot += 1
-    val log = publishPass(setOrdered, pubFrames(pubRot % 4))
-    val logged = Pulled.from(setOrdered, log, pubRot.toLong)
+    val frame = pubFrames(pubRot % 4)
+    bh.consume(publishPass(setOrdered, frame))
     val shared = heldBy(setOrdered)
-    heldOrdered = heldOrdered.map { holds =>
+    val keys = frame.changes.map(c => SourceKey.Entity(c.entityId)) ++
+      shared.derived.since(shared.version)
+    (1 to WireClients).foreach { _ =>
       val patches = Patches
         .resume(
           setOrdered,
-          liveCache,
-          log,
-          holds,
+          keys,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          viewerOf(Map.empty),
+          Reached(shared.version - 1L, 0L)
         )
         .unsafeRunSync()
       bh.consume(patches)
-      patches.foldLeft(holds)(Patches.applied(setOrdered.index, _, _))
     }
   }
 
@@ -1622,6 +1719,89 @@ class RenderBench {
     bh.consume(publishPass(signalled, idleFrames(pubRot % 4)))
   }
 
+  /** A house's frame: one entity the page reads among [[TickEntities]] it does
+    * not, which is what the measured floors see most (a changed entity reaches
+    * one node). Each key is looked up once.
+    */
+  @Benchmark
+  def publishHouse(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(publishPass(signalled, houseFrames(pubRot % 4)))
+  }
+
+  /** One session's pull of [[publishHouse]]'s frame, in SSE bytes: what a house
+    * frame costs on the wire. `houseClient` is the signal values the client
+    * has, for [[reportHouseBytes]].
+    */
+  @Benchmark
+  def houseFrameBytes(bh: Blackhole): Unit =
+    bh.consume(housePull().bytes)
+
+  private final case class HousePull(bytes: Int, sent: Int, repeats: Int)
+
+  private var houseClient: Map[SignalId, Json] = Map.empty
+  private var houseRot = 0
+
+  private def housePull(): HousePull = {
+    houseRot += 1
+    val frame = houseFrames(houseRot % 4)
+    val patches = Patches
+      .resume(
+        signalled,
+        // The keys the store logs for what this dashboard reads.
+        frame.changes.flatMap {
+          case StateChange.Moved(_, previous, current) =>
+            StateStore.moved(signalled.watched, previous, current, None)
+          case _: StateChange.Removed => Nil
+        },
+        Shared.of(frame.states),
+        _ => IO.pure(FetchSnapshot.empty),
+        _ => IO.pure(FetchSnapshot.empty),
+        viewerOf(Map.empty),
+        Reached(0L, 0L)
+      )
+      .unsafeRunSync()
+    val values = patches.signals
+    val repeats = values.count((k, j) =>
+      houseClient.get(k).exists(h => Json.eqJson.eqv(h, j))
+    )
+    houseClient = houseClient ++ values
+    HousePull(
+      patches.frames.foldLeft(0)(_ + _.bytes.size),
+      values.size,
+      repeats
+    )
+  }
+
+  /** Setup's one report of [[houseFrameBytes]]: bytes, signals sent, and how
+    * many of those repeat a value the client already had, over two cycles of
+    * the frames.
+    */
+  private def reportHouseBytes(): Unit = {
+    houseClient = signalled
+      .renderBodyTraced(stShared, Viewing(FetchSnapshot.empty))
+      .seeds
+      .flatMap(_.iterator)
+      .map((k, v) => k -> fh.view.model.SlotValue.json(v))
+      .toMap
+    val pulls = List.fill(8)(housePull())
+    System.err.println(
+      s"houseFrameBytes: bytes=${pulls.map(_.bytes)} " +
+        s"signalsSent=${pulls.map(_.sent)} repeats=${pulls.map(_.repeats)}"
+    )
+  }
+
+  /** [[publishHouse]]'s shape, its changes attributes nothing reads: one read
+    * entity's `last_seen` among entities no dashboard names. Its keys are what
+    * the store logs for this dashboard's reads, so a field nothing reads costs
+    * the step no more than the unread entities do.
+    */
+  @Benchmark
+  def publishUnreadAttr(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(publishPass(signalled, unreadAttrFrames(pubRot % 4)))
+  }
+
   /** The same idle frame against the candidate-set dashboard, where no set is
     * touched.
     */
@@ -1642,7 +1822,7 @@ class RenderBench {
   }
 
   /** The same frame plus the entity that CHOOSES a branch, so the pass also
-    * asks the state groups (`affectedStateGroups`, `reaches`).
+    * dirties the state groups it decides.
     *
     * Alternating armed/disarmed means every call really flips, which is the
     * worst case rather than the common one — a condition that holds still
@@ -1659,7 +1839,8 @@ class RenderBench {
         flipped,
         Frame(
           StateChange.Moved(FlipEntity, Some(was), now) :: frame.changes,
-          frame.states.updated(FlipEntity, now)
+          frame.states.updated(FlipEntity, now),
+          Some(SourceKey.Entity(FlipEntity) :: frame.logged)
         )
       )
     )
@@ -1776,6 +1957,31 @@ class RenderBench {
     )
   }
 
+  /** The first tick entity's `last_seen` moves, with the idle entities: the
+    * keys are the store's own for what `signalled` reads.
+    *
+    * Setup-only: see [[pubFrames]].
+    */
+  private def unreadAttrFrame(
+      base: Map[String, EntityState],
+      rot: Int
+  ): Frame = {
+    val id = tickEntities.head
+    val prev = base(id)
+    val next = prev.copy(attributes =
+      prev.attributes.updated("last_seen", Json.fromInt(rot + 1))
+    )
+    val read = StateChange.Moved(id, Some(prev), next)
+    val idle = idleFrame(base, rot)
+    val moved = read :: idle.changes
+    val logged = moved.flatMap {
+      case StateChange.Moved(_, previous, current) =>
+        StateStore.moved(signalled.watched, previous, current, None)
+      case _: StateChange.Removed => Nil
+    }
+    Frame(moved, applied(base, moved), Some(logged))
+  }
+
   private def applied(
       base: Map[String, EntityState],
       changes: List[StateChange]
@@ -1799,35 +2005,46 @@ class RenderBench {
       }
     }
 
-  /** `Server.recordFrame` with the `Ref`s and the nobody-is-watching gate taken
-    * off: the pure steps a frame costs, in their production order.
-    *
-    * A fresh log per call, because `record` is a fold over one and a log that
-    * grew across iterations would price its own history rather than the frame.
-    * The previous version's [[Shared]] is carried over, as the recorder carries
-    * it: a fresh one would price every set's first materialisation.
+  /** `states` as the dashboard's step first publishes them, its sets, picks and
+    * gates decided.
     */
-  private def publishPass(renderer: Renderer, frame: Frame): FragmentLog = {
-    val Frame(changes, states) = frame
+  private def stepped(
+      renderer: Renderer,
+      states: Map[String, EntityState]
+  ): Shared = renderer.shared(StoreState(states, 1L, SourceLog.empty))
+
+  /** What one published frame costs a dashboard: its step ([[Renderer.step]]),
+    * which decides every set, pick and gate of the dashboard's the frame
+    * dirtied. How many decisions it logged, and one if anything read the frame.
+    * The previous version's [[Shared]] is held between passes, as the step
+    * holds it: a fresh renderer would price every set's first materialisation.
+    */
+  private def publishPass(renderer: Renderer, frame: Frame): Int = {
+    val Frame(changes, states, _) = frame
     val prev = heldBy.getOrElse(
       renderer,
       renderer.shared(
-        StoreState(rewound(states, changes), pubRot.toLong - 1L)
+        StoreState(
+          rewound(states, changes),
+          pubRot.toLong - 1L,
+          SourceLog.empty
+        )
       )
     )
-    val next = renderer.advance(
+    val log = logFor(renderer, frame.logged, pubRot.toLong)
+    val stepped = renderer.step(
       prev,
-      fh.view.runtime.Frame(changes, StoreState(states, pubRot.toLong))
+      fh.view.runtime.homeassistant.Frame(
+        changes,
+        StoreState(states, pubRot.toLong, log),
+        frame.logged
+      )
     )
+    val next = stepped.next
     heldBy(renderer) = next
-    val req = Patches.plan(
-      renderer,
-      prev,
-      next,
-      changes,
-      scala.collection.immutable.BitSet.empty
-    )
-    Patches.record(renderer, Pulled.log(renderer), req)
+    next.derived
+      .since(next.version)
+      .size + (if (stepped.read) 1 else 0)
   }
 
   /** The batch [[storeIngestDedup]] replays — the store's own seeded values, so
@@ -1860,18 +2077,17 @@ class RenderBench {
     )
   }
 
-  /** [[publish]] is only a selection bench if the selection selects. A frame
-    * whose entities reach no node records an empty log, which still runs and
-    * still reports a number.
+  /** [[publish]] is only a step bench if the frame reaches the dashboard, and
+    * [[publishSet]] a set bench if it decides a set. A frame reaching nothing
+    * still runs and still reports a number.
     */
   private def checkPublishShape(): Unit = {
     val frame = pubFrames(1)
-    val plain = publishPass(signalled, frame)
-    if (plain.fragments.isEmpty)
-      sys.error("publish selected no nodes — the reverse index found nothing")
-    val members = publishPass(set, frame)
-    if (members.fragments.isEmpty)
-      sys.error("publishSet recorded neither a fragment nor a moved host")
+    if (publishPass(signalled, frame) == 0)
+      sys.error("publish rang nobody: the source index found nothing")
+    val _ = publishPass(set, frame)
+    if (heldBy(set).here.decided.dirtiedBy(frame.logged).sets.isEmpty)
+      sys.error("publishSet decided no set")
   }
 
   /** The same pull when the movement is in the BYTES — a `friendly_name`
@@ -1887,12 +2103,13 @@ class RenderBench {
   def resumeMorphs(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(signalled, heldAfterPaint, tickNodeIds, byteTick(wireRot), 1)
+      pull(signalled, byteTick(wireRot), 1)
     )
   }
 
-  /** [[resumeMorphs]] fanned to [[WireClients]]: the tick the render cache's
-    * sharing is for, since every client really needs the new bytes.
+  /** [[resumeMorphs]] fanned to [[WireClients]]: every client renders the new
+    * bytes for itself (`docs/experiments.md`, "Sharing a node's render between
+    * viewers").
     */
   @Benchmark
   def resumeMorphsFanout(bh: Blackhole): Unit = {
@@ -1900,8 +2117,6 @@ class RenderBench {
     bh.consume(
       pull(
         signalled,
-        heldAfterPaint,
-        tickNodeIds,
         byteTick(wireRot),
         WireClients
       )
@@ -1909,47 +2124,40 @@ class RenderBench {
   }
 
   /** One doorbell ring, `clients` sessions — the real shape of a tick. Each
-    * client resumes from the version before this one against its own `holds`,
-    * which is what makes the suppression decision per client.
-    *
-    * '''The cache is the slug's and OUTLIVES the op''', because in production
-    * it does: `LiveSlug.cache` is created once and every tick reads it. A
-    * `RenderCache.create` per op — which this did at first — makes every node
-    * of every tick a cold miss, so it prices a render the running server would
-    * often not do, and it hides the one thing worth knowing here (whether a
-    * signals tick moves the cache key). It also made `resumeSignals` and
-    * `resumeMorphs` come out the same, which is what sent us looking.
+    * client reads the tick's [[TickEntities]] off the source log.
     */
   private def pull(
       renderer: Renderer,
-      held: Map[Ix, Held],
-      nodeIds: Vector[NodeId],
       moved: Map[String, EntityState],
-      clients: Int
-  ): List[List[Addressed]] = {
-    val at = wireRot.toLong
-    val log = nodeIds
-      .flatMap(renderer.index.ixsOf)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, at))
-    val logged = Pulled.from(renderer, log, at)
-    // One per version, as `Renderer.shared` hands every session.
-    val shared = Shared.of(moved)
+      clients: Int,
+      changed: Vector[String] = tickEntities,
+      keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id)),
+      snapshot: (Renderer, Map[String, EntityState]) => Shared = stepped(_, _)
+  ): List[Send] = {
+    val keys = changed.toList.flatMap(keyed)
+    // One per version, as the step publishes it to every session.
+    val shared = snapshot(renderer, moved)
     (1 to clients).toList
       .traverse { _ =>
         Patches.resume(
           renderer,
-          liveCache,
-          log,
-          held,
+          keys,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          viewerOf(Map.empty),
+          Reached(0L, 0L)
         )
       }
       .unsafeRunSync()
   }
+
+  /** What the store logs for a [[signalTick]]: the fields that moved. */
+  private def signalKeys(id: String): List[SourceKey] =
+    List(
+      SourceKey.Field(id, Field.State),
+      SourceKey.Field(id, Field.Attr("brightness"))
+    )
 
   /** A tick that moves ONLY what signal slots read (`brightness`, and the state
     * word), so the patch form is byte-identical and the morph is suppressed.
@@ -1996,39 +2204,8 @@ class RenderBench {
       )
     }
 
-  /** '''What thread C's pre-check would COST''', for the tick's twenty nodes.
-    *
-    * The check resolves only the slots that travel as BYTES and compares them
-    * to what the cache entry was built from. On the shipped `entityCard` that
-    * is exactly one slot — the name, a guarded attr read through the production
-    * dispatch ([[RenderBench.runProbe]], ADR 0028's fast tier, no engine). The
-    * signal slots are NOT in it: they are resolved on a signals tick
-    * regardless, to fill the frame.
-    *
-    * Against [[tickRender]] — the render this replaces, same twenty nodes —
-    * this is the whole trade, and it is the number that says whether thread C
-    * is worth building. It deliberately does NOT go through the (private)
-    * `Resolved` seam: a pre-check that built the full `Resolved` would resolve
-    * every slot and give most of the saving back, which is exactly the risk
-    * worth pricing before writing any of it.
-    */
-  @Benchmark
-  def byteSlotResolve(bh: Blackhole): Unit = {
-    val moved = signalTick(wireRot)
-    var i = 0
-    while (i < tickEntities.size) {
-      val e = moved(tickEntities(i))
-      bh.consume(runProbe(NameSlot, e))
-      i += 1
-    }
-  }
-
-  /** The render [[byteSlotResolve]] would replace: a cache-missing
-    * `renderNodeById` for the same twenty nodes, which is what a signals tick
-    * pays today per client for every node it then suppresses.
-    *
-    * [[wireTick]] is the same call at three nodes; this one is sized to the
-    * tick so the two halves of the trade are directly comparable.
+  /** The render of a tick's twenty nodes: what a tick that moves their bytes
+    * costs each viewer, before the pull and the frame.
     */
   @Benchmark
   def tickRender(bh: Blackhole): Unit = {
@@ -2036,15 +2213,15 @@ class RenderBench {
     val shared = Shared.of(signalTick(wireRot))
     val viewing = Viewing(FetchSnapshot.empty)
     tickNodeIds.foreach(id =>
-      bh.consume(signalled.renderNodeById(id, shared, viewing))
+      bh.consume(signalled.renderIndependently(id, shared, viewing))
     )
   }
 
   /** '''The tick that decides it, unshared.''' The COMMON value tick on a
     * signal-slot dashboard: one entity moved, its byte-slot values stood still,
     * so no morph goes out — just a `datastar-patch-signals` frame carrying the
-    * two signal entries, with the cursor merged into it by [[Patches.encode]]
-    * (adjacent signal frames join, which is every batch nothing separates).
+    * two signal entries, with the cursor in the same event ([[Send.frames]]: no
+    * HTML is between them).
     *
     * Every client is owed the SAME values, which is the case sharing is about
     * and the case [[wire]] deliberately is not: ten tabs on one dashboard, the
@@ -2073,7 +2250,7 @@ class RenderBench {
     val eid = entityId(wireRot % Leaves)
     var c = 0
     while (c < WireClients) {
-      Patches.encode(commonTick(eid)).foreach(e => bh.consume(e.bytes))
+      commonTick(eid).frames.foreach(e => bh.consume(e.bytes))
       c += 1
     }
     wireRot += 1
@@ -2090,7 +2267,7 @@ class RenderBench {
   @Benchmark
   def wireCommonShared(bh: Blackhole): Unit = {
     val eid = entityId(wireRot % Leaves)
-    val shared = Patches.encode(commonTick(eid))
+    val shared = commonTick(eid).frames
     var c = 0
     while (c < WireClients) {
       shared.foreach(e => bh.consume(e.bytes))
@@ -2103,30 +2280,23 @@ class RenderBench {
     * `Patches.resume` builds them fresh per session and the point of the pair
     * above is which half of that survives sharing.
     */
-  private def commonTick(eid: String): List[Addressed] =
-    List(
-      Addressed(
-        Patch.Signals(
-          Map(
-            SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
-            SignalId.derived(s"_e.$eid.style.background") ->
-              Json.fromString("#ffb46b")
-          )
-        )
+  private def commonTick(eid: String): Send =
+    Send(
+      Map(
+        SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
+        SignalId.derived(s"_e.$eid.style.background") ->
+          Json.fromString("#ffb46b")
       ),
-      Addressed(
-        Patch.Signals(
-          Map(SignalId.derived("_v.store") -> Json.fromLong(wireRot.toLong))
-        )
-      )
+      receipt =
+        Map(SignalId.derived("_v.store") -> Json.fromLong(wireRot.toLong))
     )
 
   /** The RENDER half of the same tick: one node's patch bytes against a state
-    * snapshot the tick just moved — a cache-missing `renderNodeById`, which is
-    * what a live tick renders per slug when the entity actually changed.
+    * snapshot the tick just moved — what a live tick renders per session when
+    * the entity actually changed.
     *
-    * Against [[wire]] this prices the whole per-tick budget: the render is the
-    * slug-shared half, the wire the per-connection half.
+    * Against [[wire]] this prices the whole per-tick budget: the render, then
+    * the frame.
     */
   @Benchmark
   def wireTick(bh: Blackhole): Unit = {
@@ -2146,7 +2316,7 @@ class RenderBench {
     )
     wireNodeIds.foreach { id =>
       bh.consume(
-        signalled.renderNodeById(
+        signalled.renderIndependently(
           id,
           Shared.of(moved),
           Viewing(FetchSnapshot.empty)
@@ -2171,8 +2341,15 @@ object RenderBench {
     */
   final case class Frame(
       changes: List[StateChange],
-      states: Map[String, EntityState]
-  )
+      states: Map[String, EntityState],
+      // What the store would have logged; none: every changed entity.
+      keys: Option[List[SourceKey]] = None
+  ) {
+    // Once per frame, not in the measured call: built per pass it was ~850
+    // B/op of the bench's own.
+    lazy val logged: List[SourceKey] =
+      keys.getOrElse(changes.map(c => SourceKey.Entity(c.entityId)))
+  }
 
   /** A discard that still counts, so the walk's bytes cannot be optimised away.
     *
@@ -2190,6 +2367,9 @@ object RenderBench {
     * to the ones already recorded on issue #130.
     */
   final val Leaves = 200
+
+  /** What every member of [[resumeEveryMember]]'s set reads alike. */
+  final val SharedEntity = "sun.sun"
 
   /** Open connections the [[RenderBench.wire]] tick fans to — a house with ten
     * tabs open. The per-client cost multiplies by exactly this.
@@ -2216,7 +2396,7 @@ object RenderBench {
 
   /** The shipped `entityCard`'s one BYTE slot. Every other slot on it is either
     * a literal or travels as a signal, which is precisely why one slot is what
-    * re-admits the entity to the cache key (ADR 0012).
+    * a change of it re-renders.
     *
     * Modelled as the secondary line's guarded attr read — one attribute lookup,
     * the cost class the pre-check pays. It was `AttrOrId("friendly_name")`,
@@ -2365,15 +2545,9 @@ object RenderBench {
           ),
           "fill" -> TemplateSlot(
             ValueExpr(
-              Value.Entity(subject, part = Part.Attr("brightness")),
-              List(
-                Step.Fill(
-                  Value.Literal(Lit.Real(1.0)),
-                  Value.Literal(Lit.Real(255.0))
-                )
-              )
+              Value.Entity(subject, part = Part.Attr("brightness"))
             ),
-            signal = Option.when(signals)(SignalBind.Style("--_end"))
+            signal = Option.when(signals)(SignalBind.Style("--fh-value"))
           ),
           "fillColor" -> TemplateSlot(
             ValueExpr(
@@ -2440,7 +2614,7 @@ object RenderBench {
   def popupsDash(leaves: Int): Dashboard = {
     val page = TestPage.around(Dashboard(cards, tree(leaves, 4)))
     val host = LayoutNode.Component(
-      "page_popups",
+      "col",
       Map(
         LayoutNode.DefaultRegion -> Slot.Nodes(
           Fill.Nodes(
@@ -2537,7 +2711,8 @@ object RenderBench {
       leaves: Int,
       signals: Boolean = true,
       orderBy: List[SortTerm] = Nil,
-      guard: Option[ValueExpr] = None
+      guard: Option[ValueExpr] = None,
+      nameWhile: Option[ValueExpr] = None
   ): LayoutNode =
     LayoutNode.Component(
       "col",
@@ -2548,7 +2723,9 @@ object RenderBench {
           members = List
             .tabulate(leaves)(i =>
               entityId(i) -> Sets.Member(
-                List(Sets.Clause(guard, leaf(signals)(i)))
+                List(
+                  Sets.Clause(guard, leaf(signals, nameWhile = nameWhile)(i))
+                )
               )
             )
             .toMap
@@ -2662,11 +2839,11 @@ object RenderBench {
 
   val ViewerMode: VarKey = VarKey(NodeId.derived("viewers"), "mode")
 
-  /** One session on a tab: what `Server.renderPage` records for it. */
+  /** One session on a tab. */
   final case class ViewerSession(
       tab: String,
       env: VarEnv,
-      holds: Map[Ix, Held]
+      decisions: SessionDecisions
   )
 
   def viewerSession(
@@ -2675,15 +2852,19 @@ object RenderBench {
       tab: String
   ): ViewerSession = {
     val env = renderer.vars.env(Map(ViewerMode -> tab))
-    ViewerSession(
-      tab,
+    val shared = Shared.of(states)
+    // Under the renderer's stamp, as `Renderer.viewer` makes it: unstamped,
+    // the first pull would drop every decision.
+    val viewer = new Viewer(
       env,
-      renderer.renderPageHolds(
-        Sink.buffer(renderer.pageBytesHint),
-        Shared.of(states).viewing(env),
-        Viewing(FetchSnapshot.of(Map.empty, env))
-      )
+      renderer.held(SessionDecisions.none, SourceLog.empty, shared)
     )
+    val _ = renderer.renderPageInto(
+      Sink.buffer(renderer.pageBytesHint),
+      shared.viewing(viewer),
+      Viewing(FetchSnapshot.of(Map.empty, env))
+    )
+    ViewerSession(tab, env, viewer.result)
   }
 
   /** A tab bar over the node variable `mode`, as `c.chooser(c.select(mode))`

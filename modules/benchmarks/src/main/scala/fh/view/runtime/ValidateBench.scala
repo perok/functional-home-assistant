@@ -7,8 +7,8 @@ import org.openjdk.jmh.infra.Blackhole
 
 import java.util.concurrent.TimeUnit
 
-/** `Dashboard.validated` over each checked-in wire snapshot: what a boot, and a
-  * reload or dump refresh that changes it, pays per dashboard. Read from the
+/** `Dashboard.compiledIn` over each checked-in wire snapshot: what a boot, and
+  * a reload or dump refresh that changes it, pays per dashboard. Read from the
   * branch's own snapshots, so the same file measures a wire change before and
   * after it. Each call validates a freshly decoded dashboard, as a reload does:
   * a node caches its slots' typing, so validating one dashboard twice would
@@ -34,7 +34,7 @@ class ValidateBench {
   def setup(): Unit =
     wire = parse(
       os.read(
-        os.pwd / "modules" / "fh-datastar-view" / "src" / "test" /
+        os.pwd / "modules" / "fh-dashboard-view" / "src" / "test" /
           "resources" / "snapshots" / s"$fixture.json"
       )
     ).fold(throw _, identity)
@@ -43,5 +43,5 @@ class ValidateBench {
   def decode(): Unit = dashboard = wire.as[Dashboard].fold(throw _, identity)
 
   @Benchmark
-  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated())
+  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated)
 }

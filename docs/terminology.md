@@ -42,7 +42,8 @@ its own, `callId` and `seen`. ADR 0017.
 **Display signal** vs **interaction signal** — which of the two a signal is decides how it is NAMED,
 so the distinction is load-bearing rather than descriptive. A *display* signal carries an entity's
 value and is named by what it READS (`_e.<domain>.<object_id>.<transform>`), so every card showing
-that value shares one signal and one frame entry. An *interaction* signal is client state with no
+that value shares one signal and one frame entry; one that reads a variable names its declarer too,
+and is that viewer's alone. An *interaction* signal is client state with no
 server truth to share — a drag position, an optimistic selection, a busy indicator — and stays
 scoped to the node that owns the control (`_<nodeId>__<slotName>`). Sharing an interaction signal
 would let one card's gesture drive another card's readout. ADR 0017, ADR 0025.
@@ -54,11 +55,13 @@ has none unless the HA layer gives it one (`subject`).
 
 **Its button** — a button that names no target: the card holding it fills it in from its
 **subject entity**, and shows nothing where that entity cannot do it. Written through `c.its`
-(`c.its.toggle`), against a **building block** that names its target (`c.tap.toggle(l)`).
+(`c.its.toggle`), against a **building block** that names its target (`c.tap.toggle(l)`). `c.its.percent`
+and `c.its.level` are readings of a slider's own **axis**, which the slider fills in.
 ADR 0015.
 
 **Axis** — one value of an entity a slider can drive (`hass.Axis`): where it is read and written,
-its range, and when the entity is on it (`inUseWhen`). A light's are its `brightness`, `colourTemp`
+its range, step (of a drag, and of a press), unit, and when the entity is on it (`inUseWhen`). `Entity.mainAxis` is the one a
+slider on the entity itself drives. A light's are its `brightness`, `colourTemp`
 and `colour` groups (`l.axes`); each is also a main control, named by it. ADR 0013.
 
 **Main control** — what a light's slider shows, one at a time: brightness, colour temperature or the
@@ -70,7 +73,7 @@ controls are derived from.
 and its steps with no binding yet, which the card it is handed to binds where it belongs. It reads
 its entity (a read may name another), or the node's own inputs (`c.expr("on > 2")`), or
 both. CEL in it reads `value`, what came before it: `value.state` and `value.attr` on a reading of
-the whole entity, as `c.expr` is. `c.isOn(l)` and `c.stateIn(l, states)` are
+the whole entity, as `c.expr` is. `c.isOn(l)` and `l.state.isIn(states)` are
 readings. The card says WHERE a value lands, and the reading says WHAT it reads. Hand a base
 component a reading that names its entity, since a base card has no subject to fall back on.
 What a reading means — typed reads, `null` as the one absent value, every step strict, how a
@@ -78,10 +81,11 @@ comparison picks its meaning, where a value leaves it — is ADR 0035, the value
 evaluator runs every reading, slot and condition alike.
 
 **Condition** — the yes/no thing `c.iff` takes: any `slotMod.Expr` of a bool (the wire's
-`ValueExpr`). The library's are `pred.Predicate`s — like a **Reading** a source and its steps,
-without a reading's slot fields: `q.from(xs).where(…).any()`, `q.entity(e).stateIs("on")` — and a
-reading of a bool is one too, CEL included (`c.exprOf(e, "value.state == 'on'")`). A boolean input
-takes one where it takes a reading. `c.iff` also takes a node variable at a value (`v.valueIs("30d")`),
+`ValueExpr`). The library's are in `core/predicate.pkl` — like a **Reading** a source and its steps,
+without a reading's slot fields: `q.from(xs).where(…).any()`, `e.state.eq("on")` — and a
+reading of a bool is one too, CEL included (`c.exprOf(e, "value.state == 'on'")`). `.and`, `.or` and `.not()`
+combine any of them, a **Term** (a query's `q.stateProp.eq(…)`, about a candidate not yet known)
+included. A boolean input takes one where it takes a reading. `c.iff` also takes a node variable at a value (`v.valueIs("30d")`),
 which is a bool reading but not a condition there: it is a viewer's selection, so it is not shared
 and never flips. The library
 writes one of the fast tier's steps (ADR 0028) — a read and `Compare`, `Not`, `AllOf`/`AnyOf` over a
@@ -114,7 +118,8 @@ the slot and nowhere else (ADR 0034).
 
 **Value while** — a slot's `valueWhile`: a boolean input deciding whether the slot has a value at
 all. While it does not hold the value is `""`, and the slot's steps and fetches are not run. It
-may read a node variable, and is then the viewer's own.
+may read a node variable, and is then the viewer's own, or a fetch. The slot reads it, not its
+keys: one that came out the same moves nothing.
 Not a **guard**, which is a tap's (ADR 0019), and not `c.iff`, which shows or hides a region's
 content, a card's own part included.
 ADR 0034.
@@ -125,7 +130,8 @@ no template places it. A button's `active` is one (`fh-active`).
 
 **Live cell property** — a CSS custom property on a node's cell, set from a reading
 and kept live (`LayoutNode.cellStyle`) — a live cell class's value-carrying twin, read by the
-card's CSS through inheritance. Only `--…` names. ADR 0034.
+card's CSS through inheritance. Only `--…` names. `cellStyle` also takes a plain text, a fixed
+property that is no slot. ADR 0034.
 
 **Input** — a named value a node's or a slot's OWN expressions read as a typed CEL
 variable (`inputs` in Pkl, each a `ValueExpr` in `wireInputs` on the wire): a literal, a **tally** — a
@@ -162,7 +168,8 @@ calls CSS custom properties the same, so a bare "vars" in prose is ambiguous thr
 Three words go with it, and they are not interchangeable:
 
 - **Declarer** — the node whose `vars` a reference resolved to. Resolution is by NAME up the
-  ancestor chain, so a node declaring nothing is transparent and the NEAREST declarer wins.
+  ancestor chain, so a node declaring nothing is transparent and the NEAREST declarer wins. The chain goes on
+  through the islands around, from the `c.islands` each stands in; the declarer's island holds the value.
 - **Reference** (`v.value`, a `Choice.Chosen`'s `by` as `p.history.chosen` writes it) — a read
   of one, as opposed to a value written down (`Choice.Fixed`). The distinction is the access story rather than a convenience:
   only a declared variable is writable, so a value written down has nowhere for a write to land.
@@ -209,18 +216,18 @@ layout classes. Layout is the library's job, not each card's. ADR 0008.
 taps may open it, each a choice of `popups` carrying the popup's node, and `entry.pkl` collects
 every one into the page card's `popups`, a match over the variable with a case per id, so a popup
 is a **case** like a tab panel and a node of the tree (**pick**, below). Equal content under one id
-is one popup. One is on screen at a time; a close is going back (ADR 0005). ADR 0002.
+is one popup. One is on screen at a time; a close is a choice of none. ADR 0002, 0005.
 
 **Tap / tap action** — what a click does, as a value rather than a string: a service call on a
 **target** (an entity, an area, a floor or a query set), a viewer's choice of a node variable, a
-navigation, a popup's close. A tap names its
+navigation. A tap names its
 own target and never borrows the card's subject entity, so one card may show an entity and act on
 another. ADR 0016, 0023, 0024.
 
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
-every entity read named), or a **choice** (`SetVar`: a node variable and the value it chooses, or
-none to clear it). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or none
+to clear it), a **command**, or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -236,7 +243,8 @@ in the call and decoded as its type: the one client input that reaches HA.
 
 **Seen** — what the page last knew of the call a node places: each `service` or `data` field that
 reads live state, and reads no fetch and no posted value. The build adds a `Handler` slot for
-each; the press posts their values and the server refuses one that differs from its own.
+each; the press posts their values and the server refuses one that differs from its own. A later
+step's are named with its place, `2.service`.
 ADR 0016, 0023.
 
 **Guard** — the attribute on a tappable element that refuses a second click while the first is still
@@ -261,8 +269,13 @@ value this client has ASKED for, **committed** is the value the server says is i
 shows the pending one while there is one and the committed one otherwise, so an optimistic update
 never has to be rolled back — nothing wrong was ever committed. Pending is client-written only, and
 clears four ways: the committed value agrees, the server refused, a response came back that the
-page cannot read (not 200), or the stream connects, whose opening block ends every ask. A dead
-stream is not one: the ask waits for the reconnect. ADR 0025.
+page cannot read (not 200), or the stream connects and its opening commits the variable, which moved
+while it was away. A dead stream is not one: the ask waits for the reconnect. ADR 0025. A navigation is the same pair, on the
+page's own variable `page_path`: a press asks for a page, and its receipt commits it (ADR 0002).
+
+**View** — the values of the history variables (`.inHistory()`) a page shows, the open popup among
+them. It is what one entry in the browser's history is for: a view chosen again goes back to its
+entry. ADR 0005.
 
 **Candidate set** — a card position that stands for "whichever entities currently match", with the
 possible entities known at build time from the dump. ADR 0003.
@@ -286,6 +299,13 @@ it, `.present()` hands the ids to CEL, `first()` picks its leader, and a set cal
 Its candidates are entities, or areas or floors (`of`, an `IdKind`); an area or a floor has no
 state, so its guard names every entity it reads, and only those move it.
 
+**Aggregate** — what a value reads of a whole candidate list: the ids **present** under it, or, for
+`first()`, their leader (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
+with the answer. Its owner holds it (the step, or a session where a guard or the order reads a
+variable) and logs its key (`SourceKey.Aggregate`) only when the answer differs, so a light
+ticking under a count wakes nothing. One reading a fetch at a viewer's window is
+held by nobody: each value works it out. Not a rendered **set**, which has members, clauses and a limit of its own.
+
 **Member** — one materialised entity inside a candidate set, or one row inside a grouped slider.
 Members are addressable nodes in their own right, and so is every node below a member, under an id
 below the member's. A set's member is its node's own root, placed straight into the set's card
@@ -308,8 +328,19 @@ card was given: `total`, `percent`, `phase`, `status`, or `ignore` for none. Fou
 given sensor's device by the names in `defaults.progress`, one sensor per role by rank; a tie at
 the top chooses none. A name only narrows the shape a role requires. ADR 0013.
 
-**Entry** — the top-level Pkl module for one dashboard. `site.pkl` names every entry the instance
-serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR 0021.
+**Island** — a card that is self-contained: it and all in it can be swapped without touching what is
+around it, so it is compiled on its own, with its own `access` and its own edits. It is what an author
+writes under a key of a `c.islands`, and `site.pkl` itself, the **root island**, which is on every page
+and has no key. Its **key** is its part of the URL where it stands; its **name** is what the whole site knows it by, the key unless it sets
+one. An island that has a `c.islands` **holds** those in it. `Dashboard` in Scala, whose `slug` is the
+name; older prose says "dashboard" for it. "Dashboard" is the product, never one of these in new
+prose, and `/d/` stays. ADR 0002, 0021.
+
+**Entry** — the Pkl module an island is (`entry.pkl`), amended in place or from a file. ADR 0021.
+
+**Draft** — the site as it would be with one author's unsaved text (`Draft`), shown in the preview of
+the editor page it was typed in and nowhere else. Not a **pushed** island, which is served to whoever
+the site admits. ADR 0037.
 
 ---
 
@@ -317,23 +348,30 @@ serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR
 
 **Template** — the whole card's markup, holes included. There is one per card.
 
-**Chrome** — two senses, and they are unrelated, so always say which:
-
-- **The dashboard's chrome** (`Theme.chrome`) — the frame: the page card's template, placing the
-  dashboard's card and the popup host. Ours, and made of HTML.
-- **The browser's chrome** (`ChromeColors`) — the UI the *device* paints around our page: the URL
-  bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme,
-  which we can only ask for (`<meta name="theme-color">`, the manifest's themeable members).
-  ADR 0014.
+**Chrome** — the browser's (`ChromeColors`): the UI the *device* paints around our page, the URL
+bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme, which
+we can only ask for (`<meta name="theme-color">`, the manifest's themeable members). ADR 0014.
+What we draw around every page is the site's own card, often **the frame card**.
 
 The vendor is a third thing again, and the reason the sentence "Chrome ignores the chrome colour
 in an installed app" needs writing out rather than shortening.
 
+**The frame card** (`c.frame`, `components/base/frame.pkl`) — bars at the screen's edges round a
+site's pages: a column at least the screen's height holding a `header`, `<main>`, where the author puts
+the site's `c.islands`, and a `nav`, the bars outside `<main>`'s padding. An ordinary card. Always "the
+frame card": a bare *frame* is a store's or a stream's batch (below). ADR 0002.
+
+**Part** — a card used on another card's surface (`c.card(new { … })`), where it draws none of its
+own. Any card can be one; `c.icon`, `c.label` and `c.title` have no surface to begin with. ADR 0015.
+
+**Place** — a named spot in a card an author can put more in: `start`, `end`, `bottom`. A hidden
+`Listing` of cards, taps and `c.its` items, which the card shows through a nodes slot. ADR 0015.
+
 **Nodes slot** — a slot whose value is nodes, where a value slot's is a reading or a literal. A card
-module declares the handle (`const local features = slotMod.nodes("features")`), its template
-places it as a raw hole, `\(features)` printing `{{{features}}}`, once and outside every section,
-and each node fills it (`slots { features.of(nodes) }`). The handle is a `NodesSlot`, which has
-only what its kind needs, so `features.bind` is a Pkl error at the line. A value slot and a nodes
+module declares the handle (`const local bottomSlot = slotMod.nodes("bottom")`), its template
+places it as a raw hole, `\(bottomSlot)` printing `{{{bottom}}}`, once and outside every section,
+and each node fills it (`slots { bottomSlot.of(nodes) }`). The handle is a `NodesSlot`, which has
+only what its kind needs, so `bottomSlot.bind` is a Pkl error at the line. A value slot and a nodes
 slot share one namespace, as a template's names do, and one wire map, `slots`, each entry
 carrying its `kind`.
 
@@ -352,10 +390,10 @@ sugar for filling it, and a card whose template places `{{{children}}}` needs no
 the only kind of node a patch ever targets.
 
 **Structural card** — a card with a nodes slot. Its element contains what it holds, so a patch aimed at
-it would carry that content back with it — which is why **structure is never a patch target**. A
-structural card therefore has only what it holds to show: a live slot on one is a build error
-*unless the value travels as a signal*, which never becomes bytes in the element. ADR 0012, ADR
-0017.
+it would carry that content back with it — which is why **structure is not a patch target** (but
+where it has raised, ADR 0012). A structural card therefore has only what it holds to show: a live
+slot on one is a build error *unless the value travels as a signal*, which never becomes bytes in the
+element. ADR 0012, ADR 0017.
 
 A card wanting its OWN markup to move puts that markup in a nodes slot, as a node — a slider's head is
 a leaf card beside the rows for exactly this reason. So the guarantee needs no rule to police it:
@@ -370,10 +408,14 @@ declaration.
 **Pick** — deciding a nodes slot's choice: its `by` is read once and its case looked up, else the
 otherwise, else nothing (`Ready.Pick`, `PickGraph`). A `by` that is a node variable (a tab bar,
 a `c.select`, an If over a variable, the page's `popups`, ADR 0033) is decided per viewer, a lookup of the
-viewer's value (`Shared.viewing`, `PickGraph.decideByVariable`) that nothing keeps; one that
+viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one that
 computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
-**viewer pick**, decided per viewer and kept per values (`PickGraph.decideByViewer`); any
-other reads state alone and is decided once per version, in `Shared`. Each case is a node
+**viewer pick**, the session's decision, kept in its `SessionDecisions`; any
+other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
+dirties it, before the snapshot is published (`PickGraph.derive`; `validate` refuses one chosen
+by a fetch). A kept pick holds its case (`Shared.Picked`), and its owner logs the pick's key
+(`SourceKey.Pick`) only when the case comes out different, so a session fills its host only when
+that key is logged after the session's numbers. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
 the index records which case holds each node below it. Inside a candidate set's clause, a pick is
 that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
@@ -385,6 +427,19 @@ values, for the viewers whose case the change moves and no others. Only a pick s
 and after flips: one inside a set member whose arrival or clause switch places it, or below
 another pick that flips, is in that placement instead. ADR 0007.
 
+**Page** — everything one path shows, from the root island in: never one island. **Page path**
+(`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
+expression is the path of the page an island is on, defaults filled in. ADR 0002.
+
+**Page variable** — one of the two the session sets and no node declares, the same on every island
+of a page (`Dashboard.PageVars`): `page_path`, and who is looking (`Access.Viewer`), which
+only an access rule reads. A rule decides what may be opened as an island's `access`, and what is shown as a
+condition. ADR 0023.
+
+**Hole** — where the next island goes in the one around it: the node of the card `islands`
+(`Renderer.holeNode`), in an element the server writes. What can stand in it, and which by default, is
+the site's to know (`SitePaths.Hole`). Not a template's hole, a `{{name}}` in a card's markup. ADR 0002.
+
 ---
 
 ## Runtime — how a change reaches a browser
@@ -392,14 +447,18 @@ another pick that flips, is in that placement instead. ADR 0007.
 **Node id** — a node's address, derived from its position in the tree (`c_2_0`). Not authored. ADR
 0022.
 
-**Page card** — the card a built dashboard's tree hangs from (`core/page.pkl`): the node `root`,
-its template the theme's **chrome**, its `body` slot the author's card (`c`) and its `popups`
-slot the popup host, the node `popups`, which holds the match over the page's `popups` variable
+**Page card** — the card a part's tree hangs from (`core/page.pkl`): the node `root`, its `body` slot
+the author's card `c` (in the root island, where every id starts `site_`, often the frame card) and its
+`popups` slot the popup host, the node `popups`, which holds the match over the `popups` variable
 the node `root` declares. Library-written, so `root` and `popups` are not an author's ids, nor
 `popups` a variable below the page. A repaint morphs it whole. ADR 0002.
 
 **Index** — what a renderer knows from the tree alone, built once when it is created: ids,
-parents, each node's fetching slots, which nodes an entity wakes, every member a candidate can be.
+parents, each node's fetching slots, every member a candidate can be, and the **source index**
+(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable, a fetch) to the slots
+that read it, each with where its card sits (in the tree, in one member, or alike in every member
+of a set) and what it moves (the card's HTML, a signal, a host's nodes). The decision cache keeps
+its own map of the decisions a key makes stale.
 The second of three layers (build, index, decisions; the pipeline doc's §1a). Not the build's
 **bind** pass, which runs before any renderer exists.
 
@@ -410,104 +469,140 @@ a viewer's open set (`PickGraph.chosen`) is a `BitSet` of them, the cases its va
 page's root, in no pick, is never in it, so a walk over a screen's nodes adds it itself.
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
-which branch a state group shows, whether each `valueWhile` holds. Held in that version's
-**`Shared`**, so the pre-read, the walk and the paint ask rather than decide again, and every
-viewer of that version shares them. A decision may read a fetch; it is then made in **rounds**: a
-walk that lacks its answers reads it as not shown and walks again once they are answered. One that
-reads a variable is made at the viewer's values and kept per values (`Shared.branchAt`, `setAt`, `holdsAt`); a
+which branch a state group shows, whether each `valueWhile` holds, what each aggregate answers. Read through that version's
+**`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
+snapshot (`Decided`), less what each frame dirties; the step works those out again itself before it
+publishes, and logs what changed; readers only read. The pre-read, the walk and the paint agree
+because they read one snapshot. A decision may read a fetch; it is then made in **rounds**: a
+walk that lacks its answers reads it as not shown and walks again once they are answered, unless the
+store has a **held answer**. One that
+reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
+in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it
+reads; a
 viewer's open popup is one such, a lookup of its `popups`.
 
+**Published snapshot** — the snapshot a slug's step made last (`LiveSlug.published`): the store
+version, its log and its decisions. Every pull, page and press reads it, never a newer store
+state.
+
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, carried from the version before or made on demand. `viewing(env)` reads
-it as one viewer, at that viewer's values; a decision that reads a variable raises with none. A
-decision that reads one is a pick (a **viewer pick**) or a candidate set whose guard or order does
-(a **viewer set**): each is kept per values, a set at the values in scope at its own node.
+decisions made from them, carried from the snapshot before or written by the step. `viewing(viewer)` reads
+it as one session's step (a `Viewer`: its values and its decisions); a decision that reads a
+variable raises with none. A decision that reads one is a pick (a **viewer pick**) or a candidate
+set whose guard or order does (a **viewer set**): each is the session's, a set at the values in
+scope at its own node.
 
 **`Viewing`** — one viewer's part of one send, beside the `Shared` it was read against: its slot
 fetches' answers (at its node variables).
 
-**Dirty** — a decision a change touches, found in the index from the changed entity. A dirty
-decision is not carried to the next version; it is made again only when a reader reaches it shown.
-Work happens only where a dirty mark meets something shown.
+**Dirty** — a decision a change touches, found in the index from the changed entity. Its
+owner drops it and works it out again from the one it held and the keys since, one way for both
+owners: the step each of the dashboard's before it publishes, a session's owner its own where its
+screen shows it.
 
 **Plain tick** — a change that moves only what a node shows (a light from 40% to 50%): it dirties
-no decision, or one that comes out the same, and is recorded as `touched`.
+no decision, or one that comes out the same.
 
 **Fragment** — one node's own HTML, as opposed to the composed HTML a parent embeds. What gets sent.
 
 **Patch** — one instruction to the browser: morph these bytes over that element, remove it, insert
 before it.
 
+**Send** — all that one step puts on a page's stream (`render/Send.scala`), always in one order: the
+**signals** its HTML reads, the **HTML**, the **receipt** (the number the page echoes, and what a
+choice commits). A pull, a fill, a repaint and a navigation are each one.
+
 **Morph** — Datastar replacing an element's content in place, keeping focus, scroll and any DOM
 state rather than swapping the node out.
 
-**Recorder / publisher** — the one fiber per dashboard that watches entity state and writes down
-what moved. It renders nothing and sends nothing.
+**Source** — what can change a page: an HA entity, a session's node variable, a fetch. A
+**source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
+or one attribute) where the build knows which field a read takes, the **entity key** where it
+does not, which also means the entity appeared or left; a read of the whole entity hears every
+field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those.
+A fetch's key is the fetch as the dashboard declares it (`SourceKey.Fetch`), logged by its
+provider when an answer may have moved. A dashboard's **marker** (`SourceKey.Dashboard`) is logged
+each time its renderer is installed, so a page echoing an older number repaints. A key is **open** when it holds a variable reference,
+resolved at compile to its declaration (dashboard, declaring node, name) with the value left free;
+a reader's values **close** it into what the source is asked (a fetch's `FetchRequest`). A key
+with no reference is closed already. The **source index**
+(`SourceIndex`, one per renderer) maps it to the slots that read it. A **derivation** is
+anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
-Home Assistant has a component of its own called the recorder — the database behind charts — and
-the two have nothing to do with each other. Unqualified, "the recorder" is ours; HA's is always
-**HA's recorder**.
+**Source log** — `source key -> the number it last changed at`, latest wins. Blind to dashboards
+and screens, and it holds no values: it says what changed, and a session works out what that owes
+its own screen when it reads. A source every session shares is logged in the **store's**, written in
+the same update as the values (`StoreState.log`) for the fields some live renderer reads
+(`StoreState.watched`) and no others; a session's variables, and the fetches only it is answered, in
+its **own** (`PagePart.log`), which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
+and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
+and a session's own in its own log.
 
-**Session** — one browser tab's server-side record: what it holds, how far it has read, the values
-it has chosen.
+**Number** — where a change stands in its owner's log. The store numbers the shared sources'
+changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, HA going
+away, the opening of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
+it was rendered from, and the session's own.
 
-**The log / changelog** — per dashboard, `id -> the version it last moved at`: a node whose bytes
-moved, a host whose decided keys moved, and the root of each key that arrived. It says where to
-look and holds **no HTML** — what a client actually has is that session's business, not a shared
-one.
+**Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
+carries the decision cache to the new version and rings the doorbell when the frame changed a key
+the dashboard reads. It renders, plans and sends nothing.
 
-**Touched** — an id the recorder marked as moved at this version.
+Home Assistant has a component called the recorder — the database behind charts. Here "recorder"
+means only **HA's recorder**.
+
+**Page stream** — a page's one SSE stream, for the page's life (`PageStream`). It carries the
+page's session, and follows the doorbells and the access of the islands the session shows.
+
+**Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another page **starts its state over** on the
+target, but for the outermost parts both are in (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
+"per connection" or "per client": a session outlives its stream (linger) and is resumed by the
+next one.
+
+**Part** — what a session knows of one island its page shows (`PagePart`): which, how far it has
+read, the values the viewer has chosen, what painted it. A session holds a list of them, outermost
+first (the root, then the island each key of the path names), and a part's **place** in it
+names its numbers in the cursor (`p0`). The queue and the stream are the page's. Not the value
+language's `Part`, which is what a reading takes of an entity. ADR 0002, 0012.
+
+**Viewer values** — a part's node-variable values, the viewer's choices over the initial values
+with those of the islands around it that it reads laid over (`PagePart.values`): what a derivation reading a variable is worked out and kept per, so
+sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
-case, so a clause switch is another key. A host's **decided keys** are what it must show now; its
-**held list** (`Held.shows`) is what the session sent it, in order.
+case, so a clause switch is another key. A host's **decided keys** are what it must show now.
 
-**Planner** — `Patches.planHost`: turns a host's held list into its decided keys, as a fill (no
-list held, or nothing kept) or as leaves then places back to front, the moves being everything
-outside a longest increasing run of held positions. A key held and decided is sent **again**,
-whole, when its root was logged while the viewer was away and it has no rendering of its own
-(A → B → A).
-
-**Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
-the node's bytes were rendered from, and its signal values (`Held`). The answer to "does this
-client already have this?", asked per session and nowhere else: equal values, equal bytes, so
-"unchanged" is decided without rendering or keeping the bytes.
+**Member key** — `SourceKey.Member`: logged by a set's owner when that member entered, left, moved
+or switched clause. A pull takes the member out and places it before its current successor. When
+more than half of what a set shows changed, its owner logs the **set key** (`SourceKey.Set`)
+instead, and the host is filled.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
-is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's
-key (`Renderer.byteSlotValues`, ADR 0012).
+is rendered from (`Renderer.valuesOf`, ADR 0012).
 
-**Claims** — what a patch reports about itself: the nodes whose bytes it just wrote, so the session
-can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
-leave drops every record below what it replaced (`Patches.applied`).
+**Position** — the last number a session processed: the version of the last snapshot it read. It
+runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
 
-**Position / cursor** — how far a reader has got through the log. A session's `position` is what the
-server last sent it; a **cursor** is what a reconnecting client claims to have.
+**Cursor** — the numbers a client echoes on reconnect, the last ones it applied of each part, beside
+the reload and patch hashes of the page's one head. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
+with nothing the session holds trusted for it (ADR 0011).
 
-**Doorbell** — the single wake-up signal per dashboard. The recorder rings it once per version, and a
-renderer swap once at the same version; every connected session wakes and pulls for itself. Coalescing is free — two rings before anyone wakes are one wake.
+**Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame
+changed a key the dashboard reads or a renderer swapped. Every connected session wakes on a ring
+and pulls for itself, so a frame the dashboard reads none of wakes nobody. Coalescing is free —
+two rings before anyone wakes are one wake. A session's **send gap** widens that: after a pull
+that sent something, it waits the gap before pulling on the next ring.
 
-**Pull** — a session computing its own updates from its own position. A live tick and a reconnect
-are the same call with a different cursor.
+**Pull** — a session computing its own updates: the keys both source logs name after its position,
+through the source index, to what is on its own screen. A live tick, a variable's change and a
+reconnect are the same call.
 
 **Resume** — the reconnect path: given a cursor, work out what this client missed.
 
-**Repaint** — giving up on deltas and re-sending the whole page. What happens when a cursor is too
-old or the dashboard itself changed.
+**Repaint** — giving up on deltas and re-sending the whole page. What happens when the session is
+gone, its cursor is from before the page was painted, or the dashboard itself changed.
 
 **Linger** — the grace period a session stays alive after its stream drops, so a reconnecting tab
 resumes instead of starting over.
-
-**Render cache** — per dashboard, so N viewers woken by one doorbell render each node once between
-them. Keyed by what the render *read*, not by node id alone.
-
-**Render inputs** — that key: the content version of every entity the node reads, and the values of
-the variables it reads. A node whose bytes carry its children has no sound key and is simply
-not cached.
-
-**Straggler** — a session that renders from an older snapshot than its peers. It is served its own
-render; its install may replace newer bytes in the cache, which costs the next session a render,
-never wrong bytes.
 
 **Traced** — a render that also hands back what every node inside it now holds, so a caller that
 rendered a whole subtree can record what it placed without walking it again.
@@ -528,12 +623,14 @@ but no server.
 that should change nothing can prove it. Distinct from the **visual snapshots**, which are PNG
 baselines behind their own gate.
 
-## History — what a chart is drawn from
+---
+
+## Providers and history — what is fetched, done and served
 
 Separate from the log/cursor vocabulary above, which is also about "history" in the sense of what a
 session has already been sent. Nothing here interacts with the **log** or **position**.
 
-**Series** — a numeric line: every point a provider answered, in time order (the chart stage thins it to draw), carrying no
+**Series** — a numeric line: every point a provider answered, in time order (what draws it thins it), carrying no
 unit and no name (those belong to the entity's live state, and a copy here could disagree with the
 card beside it).
 
@@ -544,28 +641,43 @@ window, so viewers share.
 
 **Bucket** — two unrelated uses, so say which. A **cache bucket** is "now" floored to a window's
 step (its statistics period, or a 720th of a raw span), and is what makes a series expire by time
-moving rather than by a timer. A **statistics bucket** is one pre-aggregated interval in HA's own
+moving rather than by a timer; history's answer holds until it rolls. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
-**Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window.
+**Fetch** — a question to a **provider**: its name, which of its fetches, and what that is asked, its
+**input**, written down or chosen (`FetchTemplate`; closed, a `FetchRequest`). `history`'s of one entity over
+one window, or what the `editor` says of why the text is not built. It **gives** a series or JSON (`Gives`).
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
+
+**Held answer** — the latest answer of a fetch some decision reads, in the store's state
+(`StoreState.answers`), so the step decides from it without waiting. A page's first ask puts it there,
+a roll replaces it while a page shows a reader of it, and otherwise drops it (ADR 0031).
 
 **Fetch slot** — a slot whose value comes from a fetch rather than from live state. It is the
 other half of `SlotShape`, opposite a state slot, and it has no `reads` and no signal: where a value
 comes from and when it is read are not separate questions for one. Its one step, if any, is a
 chart. Only a component author writes a fetch slot.
 
-**Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
-exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
-request. `history` is the only one. A provider FETCHES and answers with an **answer**; it has no
+**Provider** — the named thing that answers a fetch, does a **command** and may serve a **mount**. It is
+declared as a value, apart from what runs, an `Instance` of it. `history`'s is shared by everyone;
+`editor`, for what a viewer has unsaved in the editor, has one of each **session's own** (`Lives`): opened at its first question, closed by its own clock once it is
+neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a
 forecast or a camera.
 
+**Command** — what a provider does once, at a press, where a fetch is asked again whenever the server
+needs to: a kind of declared call (`CallDecl.Command`), with an input the page posts and an **output**
+in the answer to that press, which the card that pressed reads as a signal. ADR 0031.
+
+**Mount** — what a provider serves that is no value, pages or a socket, at an address
+that lives as long as its instance, `/provider/<id>/` (`Mounts`): the editor's preview and its language
+server. ADR 0031.
+
 **Answer** — what a provider answers with: DATA plus a **version**, travelling together so a version
-with no content cannot be written. The version says AS OF WHEN this content became current, must be
+with no content cannot be written, and how long it **holds** (`Holds`), after which its key rolls. The version says AS OF WHEN this content became current, must be
 non-decreasing, and doubles as the caching policy — a stable one is shared by every viewer, one that
 moves every call is uncached by construction.
 
@@ -583,7 +695,8 @@ An **ask** (`SlotAsk`) is what a node statically declares: its parameters may st
 static input set stays enumerable before the walk.
 
 A **read** (`SlotRead`) is the same pair with every reference resolved — what this render actually
-asked for, and what the render key and both caches carry. The pair rather than the fetch alone
+asked for, and what the render key and both caches carry — beside the source key it was closed
+from, which the engine alone reads (`Rolls`). The pair rather than the fetch alone
 because the two deduplicate at different levels: two cards charting one sensor over one window at
 different sizes are ONE fetch and TWO drawings, so they share a version and must not share a cache
 entry.
@@ -591,6 +704,4 @@ entry.
 What a stage produces carries the provider's version unchanged, because a stage is a deterministic
 function of an answer and has no version of its own. The runtime type holding that pair is
 `Staged`, and the collection of them for one render is a `FetchSnapshot` — the fetch counterpart
-of the `Map[String, EntityState]` the state half travels as. Both were called `Fragment`/
-`Fragments`, which collided with the **fragment** defined above (a node's own HTML); the names
-were fixed before any of this merged.
+of the `Map[String, EntityState]` the state half travels as.

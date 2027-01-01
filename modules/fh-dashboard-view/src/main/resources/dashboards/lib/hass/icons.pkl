@@ -1,0 +1,26 @@
+/// Our own icons by domain, where Home Assistant's answer has none or we want
+/// another. One here wins over Home Assistant's, and an entity's own `icon` over
+/// both; [[core.icon.iconOf]] reads the three.
+///
+/// Everything else is Home Assistant's to say, and in the dump
+/// ([[hass.Entity.haIcon]]).
+module hass_icons
+
+/// An icon that may follow the state, in the shape Home Assistant writes it:
+/// the state's, else that of the highest number in [[range]] the state reaches,
+/// else [[default]].
+class EntityIcon {
+  default: String?
+  state: Mapping<String, String> = new {}
+  /// Rising.
+  range: Mapping<Number, String> = new {}
+}
+
+/// Domains whose icon Home Assistant keeps in its frontend's code.
+const ours: Mapping<String, EntityIcon> = new {
+  ["input_number"] { default = "mdi:ray-vertex" }
+  ["input_select"] { default = "mdi:form-select" }
+  ["input_text"] { default = "mdi:form-textbox" }
+  ["sun"] { default = "mdi:white-balance-sunny"; state { ["below_horizon"] = "mdi:weather-night" } }
+  ["zone"] { default = "mdi:map-marker-radius" }
+}

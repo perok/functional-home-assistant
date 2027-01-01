@@ -1,267 +1,255 @@
 # ADR 0031 — A fetch is a second SHAPE of slot, and what its answer becomes is the transform's
 
-A slot whose value comes from a provider is a different SHAPE from a slot that reads state —
-not a state slot with extra fields. And a provider FETCHES: how its answer becomes what the
-card puts in the hole is the slot's step, not the provider's business.
+A slot whose value comes from a provider is a different SHAPE from a slot that reads state — not a
+state slot with extra fields. And a provider FETCHES: how its answer becomes what the card puts in
+the hole is the slot's step, not the provider's business.
+
+A fetch is a source like any other on the live path: its key in the shared log, one path for every
+source, a tick coarser than its answer — the architecture doc's
+[§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (1, 4, 6).
+
+## Principles
+
+1. **Declared apart from running.** What a provider offers is a plain value, read by the build, the tests and
+   the server with nothing started.
+2. **The engine knows no provider by name.** A new one is one Scala object, its Pkl module and a line in the list.
+3. **A provider knows its questions and its data**, never pages or cards. A shared one never knows who asked; a
+   session's own may be started for a person.
+4. **All an instance holds is in its one `Resource`.** When it starts and ends is in the declaration, and its end
+   takes everything with it, its address too.
+5. **A fetch gets and can be asked again at any time; a command does, once, at a press.**
+6. **An answer says how long it holds**, a failed one too.
+7. **Every question is written down and checked at the build.** A viewer's value only picks among them.
+8. **Who may ask is declared with the provider and checked in one place.**
+
+Live state is no provider: Home Assistant pushes every entity's, and each render reads it from the
+store's index (`StateStore`), where a provider is asked a question and answers later.
 
 ## Context
 
-Every slot value was a transform over one entity's current state, held in the `StateStore` and
-free to read. History is not: it lives in HA's recorder, takes a round trip, is parameterised by
-entity and window, and — the part that decides everything else — is **immutable below its newest
-point**.
-
-Two decisions came out of fitting that into the pipeline. They are here together because the
-second only became visible after the first shipped, and reading either alone gives a misleading
-picture of why the types look as they do.
+Every slot value was a transform over one entity's current state, free to read. History is not: it
+lives in HA's recorder, takes a round trip, is parameterised by entity and window, and is
+**immutable below its newest point**.
 
 ## Decision 1 — a fetch is a source; validation produces two shapes
 
-A fetch is a reading's source, `Value.Fetch(FetchTemplate)`. `Dashboard.validate` turns a slot into
+A reading's source may be a fetch, and validation turns a slot into one of two shapes — a state
+slot or a fetch slot — that every site classifying a slot matches on.
 
-```scala
-enum SlotShape:
-  case State(slot: BoundSlot)
-  case Fetch(ask: SlotAsk)
-```
-
-and every site that classifies a slot matches on it.
-
-### Why a shape and not fields
-
-The first attempt hung `series: Option[String]` beside `transform`/`reads`/`signal`. It needed
-**four guards**, which is the tell:
-
-- `series` + `reads = live` puts the entity in `liveEntities`, so a sensor moving every second
-  re-fetches its own history every second — correct output, silent cost;
-- `series` + `reads = once` freezes the first chart in a process-wide memo keyed by entity;
-- `series` + `signal` puts kilobytes of SVG into every action POST and every SSE reconnect;
-- and the `once` memo needed an explicit bypass in `buildPlan` on top of the validation.
-
-Four rejections of combinations that should not have been spellable. **`reads` answers *when is
-this re-read, and does reading it wake the node*; a fetch answers *where does this value come
-from*.** Two axes, and folding them fakes one with the other.
-
-With the split, the guards do not get fixed — they **delete**. A `SlotShape.Fetch` has no `reads`
-and no `signal` to read, so the combinations are unreachable rather than rejected. The property
-that matters most falls out of the same fact: both entity lists are built from STATE slots, so a
-fetch slot has no entity to contribute and **a chart is not a candidate on a state tick**. Nothing
-arranges that; it is a property of the type.
-
-### What is checked rather than made unrepresentable
-
-`reads` is INERT on a fetch slot, which raises what the wire should SAY. It says `onRender`,
-derived by the Pkl default and checked at build time — not because anything acts on it, but
-because `"reads": "live"` beside a fetch is a lie the document tells whoever reads it, a
-third-party tool included.
+**Why a shape and not fields.** Hung beside a state slot's fields, a fetch needed four guards
+against combinations that should not have been spellable: read live, a sensor re-fetched its own
+history every second; read once, the first chart froze forever; carried as a signal, kilobytes of SVG
+rode every request. **When a value is re-read** and **where it comes from** are two axes, and
+folding them fakes one with the other. With the split the guards delete, and a chart is not woken by
+a state tick because a fetch slot has no entity to contribute — a property of the type.
 
 ## Decision 2 — the provider fetches; the transform draws
 
-The first build had the provider answer with markup: `Fragment(version, html)`, with the chart
-style riding in the fetch's params. That put the presentation of a fetched value inside the thing
-that fetches it.
+A provider answers `(version, json)`; how the answer is drawn is the slot's step (`json`, `chart`).
+`entity` and `window` are the question, the rest is presentation. What fell out:
 
-The division was already written down without the types being able to act on it: *`entity` and
-`window` are the question; the rest is how it is drawn.*
-
-So: `FetchResolver.answer` returns `Answer(version, json)`, `FetchRequest.History` is
-`(entityId, window)`, and `width`/`height`/`unit` moved to the slot's chart step.
-
-### Why a step, and not a new field
-
-A step already answers *how does this value become what the card puts in the hole*. What differs
-between the shapes is the SOURCE: an entity, or a provider's answer. A fetch slot's first step is
-a stage the renderer runs: `Step.Json`, the answer as its provider sent it, or `Step.Chart`.
-`SlotShape` keeps each on the shape that can use it. A chart is not a simple step: that tier's
-rule is "a static lookup and TOTAL", evaluated without the engine, and a chart renderer is
-neither. The types say where each goes (ADR 0035): a chart takes a series and gives raw text,
-which only a `textRaw` slot takes, and `json` gives JSON, which no slot takes until `jsonText`
-makes it text.
-
-### What the split bought
-
-None of this was designed separately; all of it fell out.
-
-- **The `json` stage is the third-party contract.** It is the provider's JSON —
-  `{"points": [[epochMillis, value], …]}` — which is what
-  someone using their own chart library reads against, so the shape is the chart libraries':
-  `[x, y]` pairs, ECharts' own data form, where a null value would be a break in the line. How a
-  card gets the payload to its script is the card's business, not the contract's; one that lifts
-  it into a Datastar signal must know that a null object FIELD deletes a signal, which an array
-  entry never is.
-- **The fetch/draw split is structural.** `FetchSnapshot.resolve` deduplicates one call per FETCH and
-  one drawing per `(fetch, stage)` — `SlotRead` is that pair. Two cards charting one sensor over one window at different sizes cost one fetch and two
-  drawings *because the keys say so*.
-- **The staged-value cache needs no expiry, and no provider.** A series has a shelf life — it
-  stops being current when its bucket rolls, which is what decides when a version moves. A staged
-  value has none: it is a function of an answer, and a version names one, so `FetchResolver` keys
-  every stage's output by `(question, stage, version)` and replaces in place. That is the half of
-  the series cache's eviction it does not need (both are a `SharedCache`, told what retires an
-  entry). The ANSWER cache stays the provider's, because when an answer moves is the provider's
-  policy — a bucket, a push, never — and the runtime knows a version only as "same data, never
-  goes back".
-- **The raw-hole rule generalises.** It was "a fetch slot's value is markup, so its hole must be
-  `{{{x}}}`". It is now every slot's: a slot declares its type, the type names its hole (ADR
-  0034), and what the stages make must fit the type. A drawing is raw text, so its slot is
-  `textRaw`; JSON reaches a text slot through `jsonText`, escaped, because it is an attribute
-  payload.
+- **The `json` stage is the third-party contract**: the provider's own JSON, `[x, y]` pairs, which
+  is what someone using their own chart library reads.
+- **One fetch per question, one drawing per (question, stage)**: two cards charting one sensor over
+  one window at two sizes cost one fetch and two drawings, because the keys say so.
+- **A drawn value needs no expiry**: it is a function of an answer, and a version names one. The
+  ANSWER cache stays the provider's, which knows when an answer moves and says so in it
+  (decision 5).
+- **A slot's type names its hole** (ADR 0034): a drawing is raw text, so its slot is `textRaw`; JSON
+  reaches a text slot only through a step that escapes it.
 
 ## Decision 3 — a fetch is also a CEL input
 
-A fetch can be read by name in a STATE slot's CEL, as an input (ADR 0034): the slot
-keeps its entity, its wake and its signal, and its expression gets the answer beside `value`. A
-fetch slot is the case with no entity, its answer staged into the hole; a value fetch is the case
-with one, its answer read as data. One fetch, one provider and one cache serve both. A value fetch
-is a `SlotAsk` with the `json` stage, counted among the node's fetches, so the pre-read and
-the render key need nothing new.
-
-History answers every reading, and the chart stage thins to about 300 before it draws. Thinning
-keeps the shape of a line and drops the single reading a computation wants (a day of minute rows
-thinned to 300 kept 100 where a countdown started at 101), and how many points a drawing needs is
-the drawing's: so a chart and a computation over one window are one fetch. Thinning that is
-cached at the provider, for a data card's payload, would be a stage of its own when one needs it.
+A fetch can be read by name in a STATE slot's CEL (ADR 0034): the slot keeps its entity and its
+wake, and its expression gets the answer as data. One fetch, one provider and one cache serve both.
+History answers every reading; the chart stage thins to what a drawing needs, so a chart and a
+computation over one window are one fetch.
 
 ## Decision 4 — what history reads is the author's, typed on the wire
 
-A history fetch reads a **window**: `Raw(span)`, the recorder's rows, or `Statistics(span, period,
-fallback)`, HA's long-term statistics. The author picks (`p.history.raw(1.h)`,
-`p.history.statistics(7.d, "hour")`, with `providers.pkl` imported as `p`); the server picks
-nothing. The four windows a chart used to be limited to (`1h`/`24h`/`7d`/`30d`) are now only
-more-info's presets (`p.history.presets`). HA takes
-any span, and statistics at `5minute` up to `year`.
+A window is **raw rows** over a span, or **long-term statistics** over a span at a period, picked by
+the author (`p.history.raw(1.h)`, `p.history.statistics(7.d, "hour")`); the server picks nothing.
 
-- **Why statistics are worth asking for.** A power meter's 24 h of raw rows was 23,691 rows and
-  847 KB in 439 ms over WS, all to draw 300 points; its 5-minute statistics were 287 rows and 27 KB
-  in 43 ms. A popup waits for its fetches, so that read was most of a cold popup open.
-- **`fallback` is off unless asked for.** Only an entity with a `state_class` has statistics, so
-  without it such a chart draws nothing. More-info turns it on, because it shows any sensor.
-- **No raw tail.** The newest bucket ends minutes before now (1–5 minutes at `5minute`, measured),
-  and `Series.heldUntil` carries it there. HA's own more-info chart draws statistics the same way.
-  Its cost: a sudden change appears at the next bucket, not at once.
-- **The bucket is derived, not a knob:** the period for statistics, and a 720th of the span (at
-  least a minute) for raw rows, which gives the presets 1 min, 5 min, 1 h and 1 h. Cache entries
-  are the distinct windows on screen, and only an author adds one. A statistics bucket rolls a
-  minute after its period ends (`Window.StatisticsLag`): HA writes the period's row seconds after
-  the boundary, and a fetch in between would miss it for a whole period.
-- **Only the types a line reads.** A statistics call names its `types`
-  (`HomeAssistantApi.LineTypes`: `mean` for a measurement, `state` for a total); HA answers every
-  type when none is named. So `StatisticPoint` holds each type as its own option rather than as a
-  `min`/`mean`/`max` band, which a call asking for a subset would answer half of. A min/max band
-  around the line asks for those two as well.
-- **Typed on the wire, decoded straight into the request.** The fetch's `entity` and `window` are
-  fields, decoded by circe into `FetchTemplate`, as the fast expressions decode
-  (ADR 0028 point 3). The string `params` map parsed by its provider afterwards was dropped: a
-  window would have needed a string grammar (`"7d@hour"`) parsed back out again.
-- **A node variable picks a window by key.** A variable lives in a URL and a signal, so it holds a
-  string; a `Chosen` window carries its cases, each a key and a window, and `Renderer.refusals`
-  refuses a key no case takes (ADR 0033 has the `Choice` and its wire). Simple's `Match` was
-  considered and rejected: it maps a live entity's state, which nobody controls, so it must be
-  total, and its `otherwise` would hide a bad key instead of refusing it. A `Choice` keeps that
-  difference: its `otherwise` is optional, and without one a key no case takes is refused.
-- **A period no shorter than the span is a build error.** HA answers `hour` over one hour with
-  nothing (measured), so the chart would be blank forever.
+- **Statistics are worth asking for**: a power meter's day was 847 KB of raw rows in 439 ms, and
+  27 KB of 5-minute statistics in 43 ms — most of a cold popup open.
+- **The bucket is derived, not a knob**: the period for statistics, a fraction of the span for raw
+  rows; the newest bucket is held up to now, as HA's own chart does.
+- **Typed on the wire** (`HistoryProvider.Question`), with no string grammar parsed back out. The engine
+  carries a question as JSON, and the provider reads it, once for each request.
+- **A node variable picks a window by key** (ADR 0033): a choice over the questions the fetch lists, as
+  any fetch's input can be,
+  with a key no case takes refused, never hidden behind a fallback.
+- A period no shorter than its span is a build error, which the provider gives: HA answers it with nothing, forever.
+
+## Decision 5 — a moved answer is a change to the fetch's key
+
+Only a provider knows when its answer moves, so a moved answer is a change to the fetch's key and
+takes the path every source takes (ADR 0011): a number, an entry in the shared log, the slots that
+read the key, each session's pull. Nothing wakes a page by a path of the provider's own, so a new
+provider touches only itself and its keys.
+
+- **The key is the fetch as the dashboard declares it.** An input written down is **closed**: its
+  key is its one request. A chosen one is **open**: the declaration, with each variable it reads
+  named by its declaration and its value left free; a reader's values close it into a request. Equal
+  declarations are one key however many cards, sessions or dashboards read them, so a variable
+  cannot multiply keys, and the requests under one are bounded by its listed inputs.
+- **The key is shared**, also when a variable picks the input: the variable is the slot's own read.
+- **An answer says how long it holds** (`Holds`): until an instant, as history's until its bucket rolls; while
+  something has not ended, as the editor's until its next build; or always. The provider says that and no
+  more: it is given no key, and has no clock to run. The engine keeps the keys (`Rolls`), one for what is
+  shared and one for each instance of a session's own, which ends with it.
+- **An answer starts its key's rolls, and only another continues them.** A roll tells of every key due at
+  that instant and forgets their requests. A key is shared by dashboards, so what rolls knows neither pages
+  nor nodes.
+- **What is awaited is a version, not the next change**: an answer that moved between being read and being
+  awaited has moved, and its keys roll at once.
+- **An answer whose time was up before it came is asked for once more**: a history answer that took its
+  bucket's last second would roll before the page that asked is there to be told.
+- **A failed answer holds as long as the failure is remembered** (`SharedCache.FailureTtl`, 30 s), so its card
+  asks again then. An instance that could not be opened has answered nothing, and is tried at the next ask.
+- **A roll nothing decides by is logged without fetching.** A session renders a chart only if it
+  shows it, and asks again as it does. Comparing answers before logging would be exact, but
+  history's window slides at every roll, so nearly every roll is a real change; it would pay for a
+  provider whose data is pushed.
+- **A roll a decision reads is fetched first, while a page shows a reader of it.** The step works a
+  set, a `valueWhile` or an aggregate out from the held answer (ADR 0034) and logs only a change, so
+  no pull is left to ask again. The server asks instead, after checking each open page
+  (`Renderer.showsReader`): who reads the key is known from the build, not from who asked, since a
+  second reader is served by the held answer and never asks. Nothing is recorded when a node leaves
+  a page, so no count can drift. The reader is what stays on the page: a card hidden by its own
+  fetch condition is read by its set's host, so it can come back. A page counts until its session is
+  reaped.
+- **An answer nobody shows is dropped, and the drop is logged.** A reveal asks again before it
+  paints, and a page that opened it just as it was dropped is reached by the log.
+- **A held answer always has a roll coming**: the server asks again once it holds one, a cache hit
+  unless the bucket rolled while the answer was on its way. Held with no tick left, it would stay for
+  good, since nobody asks for what is held.
+- **None of this names history**: the check takes a key. A provider whose data is pushed would ask
+  at a push, and unsubscribe where nobody shows it; built with the first one.
+- The standing cost: every open dashboard with a 1 h chart re-renders once a minute — correct,
+  since the chart did change.
+
+Rejected for the rolls: **fetching while any page is open** (a popup opened once on a wall tablet
+asks for ever); **waking every page that shows it** (a pull per page per roll that mostly sends
+nothing); **a list per page kept as nodes leave it** (the check at the roll needs none).
+
+Rejected: **the provider ringing dashboards with a predicate** over its questions (a second way to
+wake a page beside the log); **piggybacking the state tick** (a quiet house never ticks); **letting
+the browser ask on an interval** (a server decision moved into the page, contradicting §0).
+
+## Decision 6 — a provider is shared, or one session's
+
+Its declaration says which (`Lives`): one instance for everyone, from server start to server stop, or one for each
+session. History answers everyone alike. The editor's answers are about text one viewer has not saved
+(ADR 0037), so its provider, `editor`, has an instance for each session that asks (`Instance.whileShown`), and what it
+has to remember between two questions is its own. A session knows nothing of that: its parts carry what
+answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
+the session's.
+
+A fetch says whose it is (`FetchTemplate.ofSession`), and what reads one of the session's is per viewer
+for that alone, as what reads a variable is (`ValueExpr.perViewer`). Not by reading who the viewer is:
+two admins have one role, and a draft each.
+
+- **It opens at the first question and closes by a clock of its own**: every two minutes
+  (`LingerWindow`), unless it was asked since the last time or a card on the page reads its answers. A
+  closed tab and a page left are then one case, and neither has to say so. The next question has a new
+  instance, which remembers nothing: what must outlive one is the page's to send again. It tells of its
+  keys as it closes, since a page slow to draw may be about to show what it answered: that page asks
+  again, and any other reads none of them.
+- **Its moved answers go into the session's own log**, as a variable's change does
+  (`SessionSteps.rolled`), and reach no other page.
+- **A decision may not read one**, nor one that is not for everybody, since it is made once for every viewer: a
+  build error. Its drawn
+  answers are not kept in the stage cache either.
+- **A provider says who is answered** (`Provider.access`), whatever the island's `access`; one place asks it,
+  for fetches and commands both (`Providers.instance`), before anything is opened. The editor's is an
+  admin's: every dashboard's text is not one island's to give away. Anyone else's card has the error its step
+  says.
+- A draft's own preview has no such provider, or it would open a draft of the draft.
+
+A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.
+
+### A provider has commands beside its fetches
+
+A fetch gets something, and the server asks again whenever it needs to. A **command**
+(`CallDecl.Command`, `ProviderCommand`) is done once, at a press, and never repeated. It is a kind of
+declared call, so `.then(…)`, the busy state and a refusal are a tap's (ADR 0019, 0024).
+
+- **It has an output**, in the answer to that press, for the card that pressed: the signal
+  `_<node>__output`, as JSON text. Merged as an object, a second output would keep what the first had and
+  it has not, and a `null` in it would be taken out.
+- **The same instance does it**, so a fetch can see what a command did, and it counts as use for the
+  clock. Its input is one value of any shape (`PostedJson`), which the command reads as its own type.
+- **For whom its provider is for**, as the answers are.
+
+Rejected: **a command as a fetch whose parameter is what to do**. The server asks a fetch again on its own,
+so a change of a text would be given for the text it had changed, and be done twice.
+
+### And it can serve what is no value
+
+A preview is pages and a language server is a socket, which neither a fetch nor a command can carry. An
+instance **serves** such a thing (`Provider.serves`, beside `fetches` and `commands`, nothing unless it says
+so): http4s routes, mounted at one address of its own, `/provider/<id>/` (`Mounts`). What is under it is
+for those routes to say, so `/d/…` is pages of a site and nothing else.
+
+- **It ends with the instance**, being mounted as part of its `Resource`, and is for whom the
+  provider is for, which `Mounts` asks for all of them.
+- **What is served has that address as its base**, the way ingress mounts the whole server, so a site can be
+  served there as it is.
+- **The card is told the address in an answer**, and spells none itself.
+- The id is random: two pages with an editor have an instance each. Whoever is an admin and has the address
+  can open the editor's, while the instance lives.
+
+Rejected: **the language server's messages as a command and a fetch**. A fetch is the newest answer, so of
+two messages between two pulls one would be lost, and a second press ends the first's request.
+
+Rejected: **the session holding the draft** for a provider to find there, since each thing a provider
+remembers would become a member of the session; **closing with the session**, which going to another
+page in the same tab does not end; **one shared provider keyed by session**, whose answers go as soon as
+nobody shows them, which a page swapped and back would do to unsaved text.
+
+### It is declared apart from running
+
+A provider is a value (`Provider`): its name, whom it is for, when it lives, what it can be asked and do,
+what it serves, and how one is started, which is given everything it holds as one `Resource`. `ServerApp` lists
+them and starts them; the engine knows none by name, so a new one is an object, its Pkl module and a line there.
+
+- **The build reads the providers themselves, with nothing started.** A dashboard that asks what none of them has is refused
+  (`Dashboard.undeclared`), on every way in: the site, a push, a draft, `sbt dashboardBuild`.
+- **The decoder does not**: a fetch on the wire is the provider's name, its own, what is asked (`input`), and, both
+  written by its class in Pkl, what it gives and whether its answer is one session's. So an expression is typed
+  by itself, and the build refuses a fetch that is written otherwise than declared. Passing the list to every
+  decoder was rejected, and a pass over the decoded expressions, since a fetch stands at any depth of one.
+- **The input is the provider's to judge**: the declaration reads it as the provider's own type and says what is
+  wrong with it, at the build.
+- **The names are written in Pkl too**, for who writes a card, and `ShippedProvidersSuite` holds the two to each
+  other.
 
 ## Consequences
 
-- **A provider is a case in a closed sum**, not a registration: `FetchRequest`, `FetchTemplate`'s
-  decoder and `FetchResolver`, all pointed at by the compiler. Same for a stage. There is no plugin story
-  to pay for, and one `match` says in code what exists where a name→instance map says only what
-  somebody remembered.
-- **The Pkl core names no provider and no drawing stage.** `core/slot.pkl`'s `Fetch` holds only
-  a `provider` String and `core/simple.pkl` knows only `json` and `jsonText`; the provider's question
-  (`HistoryFetch`) and its windows are typed in the provider's module (`providers/history.pkl`, a
-  tier of its own: ADR 0015), and the chart stage beside the cards
-  that draw with it (`components/base/chart.pkl`). An unknown provider is a decode failure naming the known ones.
-- **A provider is typed in the model, as a stage is.** `FetchTemplate` is history's question, and
-  a second provider makes it a sum, as `FetchRequest` is. `Step.Chart` carries a `ChartStyle`,
-  typed at both ends (`components/base/chart.pkl`'s `ChartParams`). Each is decoded with the wire, so
-  no value is parsed twice.
-- **Decoding and validating are pure and separate from resolving**, which removes the wiring
-  hazard entirely. Checking a chart needs no store, no HA connection and no JavaScript engine, so a
-  bad fetch or a bad chart size fails wherever a dashboard is built (both as the wire is decoded;
-  a window's period against its span, and a chosen window's declared key, in
-  `Dashboard.validate`), rather than wherever somebody remembered to pass a provider in.
-- **Identity is the first component of every cache key**, before any per-user provider exists.
-  Recorder data is permission-scoped, so a key that omits it is a permission leak rather than a
-  performance bug — and retrofitting one is how that leak gets written. Today every read is the
-  add-on's own identity and everyone shares. Whether it should be the person's token is open, and
-  it is the same question issue #198 asked of taps — "what happens if we use the access_token we
-  are given on login?" — which was closed without being answered in the code: every call is still
-  the add-on's. For reads the cost is a second HA connection per user, and whether history is
-  worth that is a judgement about cost, not a technical blocker.
-- **Two viewers on two windows evict each other's cache entry.** The render key is a node's
-  byte-slot values (ADR 0012), a chart's answer among them, so two sessions holding different
-  reads hold different values and each install replaces the other's
-  (`RenderCacheSuite`: a render each, every pull).
+- **The Pkl core names no provider and no drawing stage**: each provider's question is typed in its own module, the chart stage beside
+  the cards that draw with it.
+- **A fetch says what its answer is** (`Gives`), and every reader reads it as that: history's a series, which a
+  chart and an expression take, the editor's JSON, which only a slot of its own shows.
+- **Decoding and validating are pure and separate from resolving**: a bad fetch or chart size fails
+  wherever a dashboard is built, with no store or HA.
+- **Who asked is in no question and no cache key.** A viewer's variable is a plain value before a provider is
+  asked, so two people who pick one window share its answer. What answers each person otherwise has to live
+  with the session, started for its logged-in user, which `start` is not given until a provider needs it.
+  Never by a variable: the browser sets those, and could name somebody else. So a shared provider cannot
+  give one person's answer to another. History reads as the add-on for everyone.
+- **A failure is the chart's, not the page's.** A fetch or drawing that fails or times out answers
+  in its own slot, in the form the slot's step says: the dashboard's error label where a drawing
+  would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear
+  of one read in two places, nor a message over the page, which says nothing about which card failed.
+  Its version is below any real one; it is remembered briefly rather than retried by every render, and
+  recovers at its key's next roll.
 
 ## Open questions
 
-- **Nothing wakes a node because a fetch's VERSION moved.** The live path is driven by
-  `stateStore.changes`; a bucket rolling is not a state change, so a chart on an open page goes
-  stale until something else that node reads happens to move. On a wall tablet — the case this
-  frontend exists for — that is indefinitely. The key is already correct: a render at the new
-  bucket produces new bytes. Nothing asks for that render.
+- **A pushed provider needs INTEREST** (issue #774): a subscription costs an open stream, so it must
+  end when nobody reads its question. Interest is per question, derived from the sessions' reads,
+  acquired on the first reader and released a linger after the last; a first answer is awaited, so
+  the first paint stays complete.
 
-  **The shape is decided; nothing of it is built.** The PROVIDER rings, because only it knows when
-  its answer moves — a bucket rolling, a push arriving, or never — and the runtime knows a version
-  only as "same data, never goes back". So a provider gains one member beside `answer`:
-
-  ```scala
-  def moved: Stream[IO, Question => Boolean] // the questions whose answer just moved
-  ```
-
-  A predicate rather than a list of questions, so history needs no idea who is watching: at a
-  window's bucket boundary it emits `{ case (_, History(_, w)) => w == rolled }`, and a node
-  nobody can see costs nothing, since a pull renders only what its session can see. It fires AFTER the
-  answer has moved — for history, at the boundary by the clock `answer` reads — for the same reason
-  the state doorbell rings after the log is written. A static provider's stream is empty. The wake
-  is the DATA's, not the drawing's: a `json` read of the same question wakes too, and no stage
-  is involved.
-
-  What the recorder does with it, and the one piece of real work:
-
-  - **It needs a version of its own.** The log, the doorbell and every session cursor count in
-    `StateStore` versions, and a bucket rolling mints none, so a session already at the current
-    version would never pull. The store mints one — a batch with no entity in it, publishing no
-    `StateChange` — and the recorder records the frame at it. "One version per HA event-loop tick"
-    becomes "one version per recorded frame", which is what the version was for.
-  - **It touches every node whose ask CAN resolve to a moved question**, not the exact set: with a
-    window chosen by a variable (#209) the exact set is per session. Over-touching is the safe
-    direction — a session whose values resolve elsewhere re-renders to the same key, hits the
-    render cache, and sends nothing.
-  - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
-    since the chart did change, and it is new load on a house where nothing is happening.
-
-  **A pushed provider also needs INTEREST**, which history does not: a subscription costs an open
-  HA stream, so it must end when nobody reads its question. Interest is per question, not per
-  session — a session's reads change while it lives (a tab closed, a variable set), and two
-  sessions on one question share one subscription. It is derived, not stored: a session's held
-  nodes, their asks, and its own values give its questions. A count per question acquires the
-  provider's `watch(question): Resource` on 0 → 1 and releases it one session-linger after
-  1 → 0, so a reconnect or a tab flicker does not churn it. **A first answer is awaited**, bounded
-  by `SharedCache.Timeout` and answered by the error label after it, like any answer — not a
-  placeholder filled in later, which would break §0's complete render (a subscription typically
-  sends its current value first).
-
-  Two alternatives were rejected. **Piggybacking the state tick** is nearly free and does not fix
-  the motivating case: a quiet house never ticks. **Letting the browser ask**
-  (`data-on-interval` on chart nodes) moves a server-truth decision into the page, costs a request
-  per chart per interval, and contradicts §0, where the server decides what a client is owed.
-
-  One consequence to carry: a failed chart recovers only when something next renders it. Its
-  failure is remembered for `FailureTtl` and then retried, but no ring says the retry is due, so
-  on a quiet page it waits for its next bucket.
-
-- **A failure is the chart's, not the page's.** A fetch or drawing that fails, or takes longer
-  than `SharedCache.Timeout`, is answered with `Staged.failed` and a version below any real one,
-  so the next good answer moves the render key. A chart's hole gets the runtime's error LABEL — the
-  same structure as the library's `label`, styled by the base CSS every dashboard carries, so no
-  card has to remember to handle it; a data hole is left empty, since it is escaped. The page and
-  the live stream carry on; only a read that does not resolve — a wiring bug — raises. A failure is
-  remembered for a short window rather than retried by every render, which would otherwise each
-  wait out the timeout again.
-
-## What this does not decide
-
-How a chart is DRAWN — ECharts under GraalJS, and why not a browser chart — is
-[ADR 0032](0032-a-chart-is-bytes.md).
+How a chart is DRAWN is [ADR 0032](0032-a-chart-is-bytes.md).

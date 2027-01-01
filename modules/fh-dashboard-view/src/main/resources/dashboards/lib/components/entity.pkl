@@ -1,0 +1,39 @@
+/// The entity card — HA's familiar icon, label and value tile.
+module components.entity
+
+import "../core/icon.pkl" as icons
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../hass.pkl"
+import "base/tile.pkl" as tileMod
+import "its.pkl" as itsMod
+import "moreinfo.pkl"
+
+/// Icon, label, value (the entity's own [[hass.Entity.reading]]), an optional
+/// second line and an optional tap. Its badge is lit while the entity is on, by
+/// HA's per-domain rule (`slotMod.activeOf`). A thin [[tileMod.Tile]]: it fills
+/// in what the entity says, and each option is still the author's to set, as a
+/// property or as the method of the same name.
+open class EntityCard extends tileMod.Tile {
+  hidden entity: hass.Entity
+  label = slotMod.labelSlot(entity, null)
+  value = entity.reading
+  icon = icons.iconOf(entity)
+  /// The domain's service, else more-info, and more-info for a lock
+  /// ([[moreinfo.defaultTap]]); `null` for no click at all.
+  tapAction = moreinfo.defaultTap(entity)
+  subject = entity.entity_id
+  active = slotMod.activeOf(entity) ?? false
+  local holder: itsMod.Holder = let (e = entity) new { entity = e }
+  shownEnd = itsMod.resolved(end.toList(), holder)
+  shownBottom = itsMod.resolved(bottom.toList(), holder)
+}
+
+function entityCard(e: hass.Entity): EntityCard = new EntityCard { entity = e }
+/// The constructor as a value, for a query's render positions:
+/// `q.from(xs).render(c.entityCard)`.
+hidden entityCard: (hass.Entity) -> EntityCard = (e) -> entityCard(e)
+
+/// Forces `homeassistant/toggle`: `c.entityCard(x) |> c.tappable`. Only for a
+/// domain `hass/actions.pkl` does not know.
+tappable: Mixin<EntityCard> = new { tapAction = tapMod.call("homeassistant/toggle", entity) }

@@ -1,0 +1,18 @@
+/// The Pkl package that IS the `lib/` authoring library — the domain schema
+/// (`hass.pkl`), the card classes (`components.pkl`), the theme contract +
+/// implementations, tokens, and the entry base module. Entries depend on it
+/// under the alias `@fh-dashboard`, so an entry writes
+/// `import "@fh-dashboard/components.pkl"`.
+///
+/// The server packages this directory into the pkl cache under a version taken
+/// from its content (`LibPackage`), which is what a workspace's `PklProject`
+/// binds (ADR 0010). Nothing is published: `baseUri` and `packageZipUrl` are
+/// the package's identity, never fetched.
+amends "pkl:Project"
+
+package {
+  name = "fh-dashboard"
+  baseUri = "package://fh.invalid/fh-dashboard"
+  version = "1.0.0"
+  packageZipUrl = "https://fh.invalid/fh-dashboard@\(version).zip"
+}

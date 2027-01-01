@@ -1,0 +1,63 @@
+/// The frame round a site's pages (ADR 0002): a column at least the screen's
+/// height, `<main>` between a header and a nav, which are outside `<main>`'s
+/// padding and stuck to the screen's edges whether the page scrolls or not.
+module components.base.frame
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+const local headerSlot: slotMod.NodesSlot = slotMod.nodes("header")
+const local mainSlot: slotMod.NodesSlot = slotMod.nodes("main")
+const local navSlot: slotMod.NodesSlot = slotMod.nodes("nav")
+const local navLabelSlot: slotMod.Slot = slotMod.slot("navLabel")
+
+/// The card of a `site.pkl` that has bars, or wants its pages in a `<main>`:
+///
+///     card = (c.frame) {
+///       header = c.title("Home")
+///       main = (c.islands) { islands { … } }
+///       nav = floors
+///     }
+class Frame extends nodeMod.Node {
+  card = "frame"
+  /// A bar that stays at the top of the screen.
+  hidden header: nodeMod.Node? = null
+  /// What the page is about.
+  hidden main: nodeMod.Node? = null
+  /// A bar that stays at the bottom of the screen: a row of `c.view.navigate`
+  /// buttons.
+  hidden nav: nodeMod.Node? = null
+  /// What a screen reader calls [[nav]].
+  hidden navLabel: String = "Pages"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-frame"
+    layoutCell = false
+    // An island's open popup makes the bars `inert` (`src/js/modal.ts`),
+    // which a repaint must keep.
+    template = #"<header class="fh-frame-top" data-preserve-attr="inert">\#(headerSlot)</header><main class="fh-main">\#(mainSlot)</main><nav class="fh-frame-bottom" data-preserve-attr="inert" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
+    // `body` has no margin, or a bar would stop 8 px short of the edge; `main`
+    // pads instead, under any theme's own rule. A bar states its own layout, a
+    // column whose card spans it as `main` is, whatever a theme makes of
+    // `<nav>`: a start-justified row shrank it to the left edge.
+    css = """
+      :where(body){margin:0}
+      .fh-frame{display:flex;flex-direction:column;min-block-size:100vh;min-block-size:100dvh}
+      .fh-frame>.fh-main{flex:1 0 auto;inline-size:100%;box-sizing:border-box;display:flex;flex-direction:column}
+      :where(.fh-main){padding:.5rem}
+      .fh-main>*,.fh-frame-top>*,.fh-frame-bottom>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
+      .fh-frame-top,.fh-frame-bottom{position:sticky;z-index:5;background:var(--fh-page);display:flex;flex-direction:column}
+      .fh-frame-top{top:0}
+      .fh-frame-bottom{bottom:0;padding-block:.5rem}
+      .fh-frame-top:empty,.fh-frame-bottom:empty{display:none}
+      """
+  }
+  slots {
+    headerSlot.of(only(header))
+    mainSlot.of(only(main))
+    navSlot.of(only(nav))
+    navLabelSlot.of(navLabel)
+  }
+}
+
+const local function only(node: nodeMod.Node?): Listing<nodeMod.LayoutNode> =
+  new Listing { when (node != null) { node } }

@@ -1,0 +1,624 @@
+/// Queries over a STATIC candidate set, for what plain composition cannot say:
+/// filtering on live state, and presence. A fixed list is still plain Pkl —
+///
+///     for (light in hass.lights(dump.areas.stue.all)) { c.entitySlider(light) }
+///
+/// — and reaching for `q.from(...)` there buys nothing.
+///
+/// The candidates are decided at build time from the dump (ADR 0003): a
+/// registry fact such as `area_id == "stue"` selects candidates and never
+/// reaches the wire, and only conditions on live state survive, as per-member
+/// guards. The runtime decides presence and order, nothing else.
+///
+///     q.from(hass.lights(dump.areas.stue.all))
+///       .where(q.stateProp.eq("on"))
+///       .render((e) -> c.entitySlider(e))
+///
+/// Not here yet: `min`/`max` over a property.
+module query
+
+import "core/group.pkl" as groupMod
+import "core/predicate.pkl" as pred
+import "core/simple.pkl" as simpleMod
+import "core/slot.pkl" as slotMod
+import "core/node.pkl" as nodeMod
+import "hass.pkl"
+
+typealias Scalar = String|Int|Float|Boolean
+
+// ---- boolean structure -----------------------------------------------------
+//
+// A list is conjunction, so `where` takes one directly; `any`/`all`/`not`
+// nest freely:
+//
+//   .where(q.any(List(q.candidate((e) -> e.dimmable), q.stateProp.eq("on"))))
+//
+// `&&`/`||` do not cross the seam: Pkl rejects `Boolean && Cmp`, which keeps a
+// live condition out of a static position.
+
+/// Everything that can appear where a condition is expected, resolved or not.
+typealias Cond = Boolean|slotMod.Expr|Term
+
+/// A condition about the candidate, which the build has yet to resolve. It
+/// combines as every condition does: `q.stateProp.eq("on").and(…)`.
+abstract class Term {
+  function and(other: Boolean|slotMod.Expr|Term): Term =
+    let (l = this) new Group { gop = "all"; items = List(l, other) }
+  function or(other: Boolean|slotMod.Expr|Term): Term =
+    let (l = this) new Group { gop = "any"; items = List(l, other) }
+  function not(): Term = let (l = this) new Group { gop = "not"; items = List(l) }
+}
+
+/// A comparison whose key is not resolved yet: it folds to a `Boolean` on a
+/// registry fact, or becomes a live `pred.Cmp`.
+class Pending extends Term {
+  key: PropName
+  op: pred.PredicateOp
+  value: Scalar
+}
+
+/// A term computed from the candidate. A term rather than a bare lambda, so it
+/// composes: inside `any`/`all`/`not` a lambda has no candidate in scope.
+class CandidateTerm extends Term {
+  fn: (Member) -> Any
+}
+
+/// A group with an unresolved operand. [[all]]/[[any]]/[[not]] fold
+/// immediately when they can, so an author never picks an eager or lazy form.
+class Group extends Term {
+  gop: "all"|"any"|"not"
+  items: List<Any>
+}
+
+const local function isResolved(xs: List<Cond>): Boolean =
+  xs.every((i) -> i is Boolean || i is slotMod.Expr)
+
+function all(xs: List<Cond>): slotMod.Expr|Term =
+  if (isResolved(xs)) pred.conditionOf(pred.allOf(xs as List<Boolean|slotMod.Expr>))
+  else new Group { gop = "all"; items = xs }
+
+/// A statically-true term short-circuits the whole thing, which is why presence
+/// residuals can differ between members of one set.
+function any(xs: List<Cond>): slotMod.Expr|Term =
+  if (isResolved(xs)) pred.conditionOf(pred.anyOf(xs as List<Boolean|slotMod.Expr>))
+  else new Group { gop = "any"; items = xs }
+
+function not(x: Cond): slotMod.Expr|Term =
+  if (x is Term) x.not() else pred.conditionOf(pred.notOf(x as Boolean|slotMod.Expr))
+
+// ---- property references, shared by predicates and ordering -----------------
+//
+// A property is named, and the BUILD decides where it comes from: a registry
+// fact when every candidate carries it, a live attribute otherwise
+// (`friendly_name` is both).
+
+open class PropName {
+  name: String
+  /// Allow the property to be missing on some candidates (it reads as null).
+  /// Without it, mixed availability is a build error: the name would be a
+  /// registry fact for some members and a live attribute for others.
+  optional: Boolean = false
+
+  // The comparisons: the same terms work in `where` and in `orderBy`.
+  function eq(v: Scalar): Pending = cmp(this, "eq", v)
+  function ne(v: Scalar): Pending = cmp(this, "ne", v)
+  function gt(v: Scalar): Pending = cmp(this, "gt", v)
+  function gte(v: Scalar): Pending = cmp(this, "gte", v)
+  function lt(v: Scalar): Pending = cmp(this, "lt", v)
+  function lte(v: Scalar): Pending = cmp(this, "lte", v)
+}
+
+/// Forces the live reading of a name that is also a registry fact.
+class LiveAttr extends PropName {}
+
+function prop(n: String): PropName = new { name = n }
+
+function attr(n: String): LiveAttr = new { name = n }
+
+function optional(p: PropName): PropName = (p) { optional = true }
+
+const stateProp: PropName = new PropName { name = "state" }
+
+/// A property the build reads off the registry, by name. What [[resolveProp]]
+/// answers otherwise is a live read: the state (null) or an attribute.
+local class RegFact { name: String }
+
+/// A live read of `name`: the state, or that attribute.
+const local function livePart(attrName: String): simpleMod.Attr? =
+  if (attrName == "state") null else new simpleMod.Attr { name = attrName }
+
+/// See [[CandidateTerm]].
+function candidate(f: (Member) -> Cond|List<Cond>): CandidateTerm =
+  new { fn = f }
+
+/// Whether an entity's property is the live attribute of its own name (`icon`), and
+/// not a reading of something else (`reading`).
+const local function readsAttr(v: Any, name: String): Boolean =
+  v is hass.Live && v.source is slotMod.EntityRead && v.source.part is simpleMod.Attr && v.source.part.name == name
+
+/// A live attribute name, checked against what the candidates can report, so a
+/// typo fails the build instead of never matching. Only candidates with a
+/// non-empty schema are checked: empty means the domain is not modelled yet
+/// (ADR 0013).
+const local function checkLive(items: List<Member>, name: String): simpleMod.Attr? =
+  let (modelled = items.filter((e) -> !e.volatileAttrs.isEmpty))
+    if (modelled.isEmpty || modelled.any((e) -> e.volatileAttrs.containsKey(name)))
+      livePart(name)
+    else
+      throw("""
+        No candidate can report a live attribute called '\(name)'.
+
+        The ones that could say what they report list: \(
+          modelled
+            .flatMap((e) -> e.volatileAttrs.keys.toList())
+            .distinct
+            .sort()
+            .join(", ")
+        ).
+
+        If this is a real attribute the schema does not model yet — an
+        integration-specific one such as `off_brightness` — write
+        `q.attr("\(name)")`, which takes any name.
+        """)
+
+/// A registry fact the build can read: a property holding a scalar, or null.
+/// A capability group or a helper (`l.colourTemp`, `l.colourModes`) is the
+/// schema's, and never a fact a query reads.
+const local function carries(e: Member, name: String): Boolean =
+  e.hasProperty(name) && let (v = e.getPropertyOrNull(name)) (v == null || v is Scalar)
+
+/// A name the schema says a candidate reports live is live, whatever the schema
+/// calls its own members. Otherwise
+/// ALL candidates carry it => a registry fact; NONE => a live attribute; SOME
+/// => a build error unless `optional`.
+const local function resolveProp(
+  items: List<Member>, p: PropName
+): (RegFact|simpleMod.Attr)? =
+  if (p.name == "state") null
+  else if (p is LiveAttr) livePart(p.name)
+  else if (items.any((e) ->
+    e.volatileAttrs.containsKey(p.name) || readsAttr(e.getPropertyOrNull(p.name), p.name)
+  )) livePart(p.name)
+  else
+    let (have = items.filter((e) -> carries(e, p.name)).length)
+      if (items.isEmpty || have == 0) checkLive(items, p.name)
+      else if (have == items.length) new RegFact { name = p.name }
+      else if (p.optional) new RegFact { name = p.name }
+      else throw("""
+        Property '\(p.name)' is present on \(have) of \(items.length) candidates.
+        That is ambiguous: it would be a registry fact for some members and a
+        live attribute for others. Either narrow the candidates so every one
+        carries it, or wrap it in `q.optional(...)` to accept a null where it is
+        missing.
+        """)
+
+const local function isBuildReadable(items: List<Member>, p: PropName): Boolean =
+  resolveProp(items, p) is RegFact
+
+const local function applyOp(cmpOp: String, l: Any, r: Any): Boolean =
+  if (cmpOp == "eq") l == r
+  else if (cmpOp == "ne") l != r
+  else if (cmpOp == "gt") l > r
+  else if (cmpOp == "gte") l >= r
+  else if (cmpOp == "lt") l < r
+  else if (cmpOp == "lte") l <= r
+  else throw("unknown comparison operator '\(cmpOp)'")
+
+// ---- comparisons -----------------------------------------------------------
+
+const local function cmp(k: PropName, cmpOp: pred.PredicateOp, v: Scalar): Pending =
+  new { key = k; op = cmpOp; value = v }
+
+// Each is also a method on the name, which the editor completes:
+// `q.stateProp.eq("on")`.
+function eq(k: PropName, v: Scalar): Pending = k.eq(v)
+function ne(k: PropName, v: Scalar): Pending = k.ne(v)
+function gt(k: PropName, v: Scalar): Pending = k.gt(v)
+function gte(k: PropName, v: Scalar): Pending = k.gte(v)
+function lt(k: PropName, v: Scalar): Pending = k.lt(v)
+function lte(k: PropName, v: Scalar): Pending = k.lte(v)
+
+// ---- ordering ---------------------------------------------------------------
+//
+// A list of positions rather than a lambda: an ordering key is the same
+// reference for every member. For a computed ordering, sort the input list
+// before `from`.
+
+/// One ordering position. `by` is a property (sort by its value) or a
+/// comparison (sort by whether it holds).
+class OrderSpec {
+  by: PropName|Pending|slotMod.Expr
+  dir: "asc"|"desc" = "asc"
+}
+
+function asc(k: PropName|Pending|slotMod.Expr): OrderSpec = new { by = k; dir = "asc" }
+function desc(k: PropName|Pending|slotMod.Expr): OrderSpec = new { by = k; dir = "desc" }
+
+// `const` because [[EntitySet.orderBy]] calls it from a class body.
+const local function spec(k: OrderSpec|PropName|Pending|slotMod.Expr): OrderSpec =
+  if (k is OrderSpec) k else new OrderSpec { by = k as (PropName|Pending|slotMod.Expr) }
+
+const local function specKey(s: OrderSpec): PropName =
+  if (s.by is Pending) (s.by as Pending).key else s.by as PropName
+
+// A value expression is read per member, live; a name may be a registry fact.
+const local function readsNow(items: List<Member>, s: OrderSpec): Boolean =
+  !(s.by is slotMod.Expr) && isBuildReadable(items, specKey(s))
+
+const local function specName(s: OrderSpec): String =
+  if (s.by is slotMod.Expr) "an expression" else specKey(s).name
+
+/// What the build sorted, and what the runtime must still compare.
+class Ordering {
+  entities: List<Member>
+  terms: List<pred.SortTerm>
+}
+
+// A build-readable position is sorted now and emits nothing. Registry keys may
+// follow the live ones — pre-sorting supplies the tiebreak, since the runtime's
+// sort is stable — but not precede them: the runtime has no registry.
+const local function foldOrder(
+  items: List<Member>, specs: List<OrderSpec>
+): Ordering =
+  if (specs.isEmpty || items.isEmpty) new Ordering { entities = items; terms = List() }
+  else
+    let (liveAt = specs.findIndexOrNull((s) -> !readsNow(items, s)))
+      if (liveAt == null)
+        new Ordering { entities = sortNow(items, specs); terms = List() }
+      else
+        let (leading = specs.take(liveAt + 1))
+        let (trailing = specs.drop(liveAt + 1))
+          if (leading.any((s) -> readsNow(items, s)))
+            throw("""
+              Cannot order by '\(leading.findOrNull((s) -> readsNow(items, s)).ifNonNull((s) -> specName(s)))'
+              before the live key '\(specName(specs[liveAt]))'. A registry
+              fact that outranks a live value would have to be resolved by the
+              runtime, which holds no registry. Put the registry keys LAST (they
+              are then the tiebreak, and the build supplies it), or sort the
+              input list with ordinary Pkl before `from`.
+              """)
+          else
+            new Ordering {
+              entities = sortNow(items, trailing)
+              terms = specs.take(liveAt + 1).map((s) -> liveTerm(items, s))
+            }
+
+// Stable sorts from the least significant key outwards. `desc` compares the
+// other way rather than reversing, which would also reverse the ties.
+const local function sortNow(
+  items: List<Member>, specs: List<OrderSpec>
+): List<Member> =
+  specs.reverse().fold(items, (acc, s) ->
+    // Outside `sortWith`, or the key resolves O(n log n) times.
+    let (prepared = if (s.by is Pending) ready(items, s.by as Pending) else null)
+      acc.sortWith((x, y) ->
+        let (a = orderValue(prepared, items, s, x))
+          let (b = orderValue(prepared, items, s, y))
+            if (s.dir == "desc") a > b else a < b))
+
+// As the runtime orders: a comparison on its truth, true first under `asc`; a
+// Boolean value as its text, false first. Pkl has no `<` on Booleans.
+const local function orderValue(
+  prepared: Ready?, items: List<Member>, s: OrderSpec, e: Member
+): String|Int|Float =
+  if (prepared != null) (if (decide(prepared, items, e) as Boolean) 0 else 1)
+  else
+    let (v = e.getProperty((s.by as PropName).name))
+      if (v is Boolean) (if (v) 1 else 0) else v as (String|Int|Float)
+
+const local function liveTerm(
+  items: List<Member>, s: OrderSpec
+): pred.SortTerm =
+  new {
+    by =
+      if (s.by is slotMod.Expr) s.by
+      else if (s.by is Pending)
+        let (pd = s.by as Pending)
+          new pred.Cmp { part = resolveProp(items, pd.key) as simpleMod.Attr?; op = pd.op; value = pd.value }
+      else pred.propertyKey(resolveProp(items, s.by as PropName) as simpleMod.Attr?)
+    dir = s.dir
+  }
+
+// ---- the set ----------------------------------------------------------------
+
+class Branch {
+  key: (Member) -> Boolean|slotMod.Expr
+  render: (Member) -> nodeMod.Node
+}
+
+/// What a set holds: entities, areas or floors ([[from]]).
+typealias Member = pred.Addressed
+
+/// What [[EntitySet.where]] and [[EntitySet.caseOf]] accept: a condition, a
+/// [[candidate]] term, a list of either (conjunction), or a lambda over the
+/// candidate.
+typealias Filter = ((Member) -> Cond|List<Cond>)|Cond|List<Cond>
+
+/// A chainable candidate set. Each method returns an amended copy; nothing is
+/// evaluated until [[RenderedSet.build]], which a set has once [[render]] or
+/// [[caseOf]] says what its members look like.
+open class EntitySet extends pred.TallyOf {
+  hidden items: List<Member>
+  /// What the items are ([[pred.Tally.of]]); [[from]] keeps it to one kind.
+  hidden kind: ("area"|"floor")? = if (items.isEmpty) null else pred.kindOf(items.first)
+  hidden filters: List<Filter> = List()
+  hidden branches: List<Branch> = List()
+  hidden specs: List<OrderSpec> = List()
+  hidden cap: Int? = null
+
+  /// Keep the candidates matching `f`. Static terms drop candidates at build
+  /// time; live ones become the member's guard.
+  function where(f: Filter): this =
+    let (l = this) (l) { filters = l.filters.add(f) }
+
+  /// Lexicographic, most significant first.
+  function orderBy(
+    ks: List<OrderSpec|PropName|Pending|slotMod.Expr>|OrderSpec|PropName|Pending|slotMod.Expr
+  ): this =
+    let (l = this)
+      let (asList = if (ks is List) ks as List<OrderSpec|PropName|Pending|slotMod.Expr> else List(ks))
+        (l) { specs = l.specs + asList.map((k) -> spec(k)) }
+
+  /// At most `n` present members, after ordering. Every candidate still ships:
+  /// only the runtime knows which are cut.
+  function limit(n: Int(this > 0)): this = let (l = this) (l) { cap = n }
+
+  /// One guarded rendering; the guard folds like [[where]]'s.
+  function caseOf(g: Filter, r: (Member) -> nodeMod.Node): RenderedSet =
+    let (l = this)
+      rendered(l, List(new Branch { key = holdsFor(l.items, g); render = r }))
+
+  /// Several guarded renderings, in match order.
+  function cases(m: Mapping<Filter, (Member) -> nodeMod.Node>): RenderedSet =
+    let (l = this)
+      rendered(l, m.toMap().entries.map((p) ->
+        new Branch { key = holdsFor(l.items, p.key); render = p.value }))
+
+  /// The unconditional last clause. Optional: a candidate matching no clause is
+  /// not rendered, which is how "show it only while on" is written.
+  function `else`(r: (Member) -> nodeMod.Node): RenderedSet = caseOf(true, r)
+
+  function render(r: (Member) -> nodeMod.Node): RenderedSet = caseOf(true, r)
+
+  /// How many candidates are present: `.count().gt(2)`. Reads only `where`, so
+  /// a set can be counted without a card.
+  function count(): CountRef =
+    let (l = this)
+      new { residuals = presenceOf(l, l.items).filter((p) -> p.second != false); of = l.kind }
+
+  /// The ids of the candidates present now, as a named input: a `list(string)`
+  /// in CEL (`'light.kitchen' in lit`, `size(lit)`). Reads only `where`, as
+  /// [[count]] does.
+  function present(): pred.PresentList =
+    let (n = count()) new pred.PresentList { candidates = n.candidates; `when` = n.`when`; of = n.of }
+
+  function any(): slotMod.Expr = count().gt(0)
+  function none(): slotMod.Expr = count().eq(0)
+  function all(): slotMod.Expr = let (l = this) count().eq(l.count().residuals.length)
+
+  /// The first present member under [[orderBy]], waiting to be compared:
+  /// `.first().eq(s)` holds while `s` leads. Reads `where` and `orderBy`, not
+  /// `limit` or a rendering, so a fixed row can mark the scene activated last:
+  ///
+  ///     local latest = q.from(scenes).orderBy(q.desc(q.stateProp)).first()
+  ///     for (s in scenes) { c.pill(c.tap.activate(s)).active(latest.eq(s)) }
+  ///
+  /// A scene never activated (`unknown`) cannot lead while one has been: no
+  /// value sorts last in either direction.
+  function first(): FirstRef =
+    let (l = this)
+      let (ordering = foldOrder(l.items, l.specs))
+        new FirstRef {
+          residuals = presenceOf(l, ordering.entities)
+          terms = ordering.terms
+          of = l.kind
+        }
+
+  function fill(): pred.SetFill =
+    throw("This set does not say what its members look like: end it with `.render((e) -> …)`.")
+}
+
+/// An [[EntitySet]] that says what its members look like, so it can be placed.
+class RenderedSet extends EntitySet {
+  /// What fills a nodes slot: `slot.of(q.from(…).render(…))` takes the chain
+  /// as it is. The slot must be its card's whole template, since the members
+  /// are placed relative to each other.
+  function fill(): pred.SetFill =
+    let (l = this)
+      let (ordering = foldOrder(l.items, l.specs))
+      let (here = holdsFor(l.items, l.filters))
+      let (shown = ordering.entities
+            .map((e) -> Pair(pred.idOf(e), clausesFor(e, here.apply(e), l.branches)))
+            .filter((p) -> !p.second.isEmpty)
+            .toMap((p) -> p.first, (p) -> pred.memberOf(p.second)))
+        new pred.SetFill {
+          candidates = shown.keys.toListing()
+          orderBy = ordering.terms.toListing()
+          limit = l.cap
+          members = shown.toMapping()
+          of = l.kind
+        }
+
+  /// The layout node, for a set among other content: an element of its own
+  /// (`.fh-group`, which lays its members out as the surrounding box's own
+  /// children) holding the set. Pkl has no implicit conversion, so a chain
+  /// placed as a node ends here.
+  function build(): groupMod.Group = groupMod.group("div", "fh-group", fill())
+}
+
+/// `f` as a question asked of each candidate, its names resolved once.
+const local function holdsFor(items: List<Member>, f: Any): (Member) -> Boolean|slotMod.Expr =
+  let (prepared = ready(items, f)) (e) -> decide(prepared, items, e)
+
+/// Each of `xs` by id, with whether it is present: `false` where the build
+/// dropped it.
+const local function presenceOf(
+  l: EntitySet, xs: List<Member>
+): List<Pair<String, Boolean|slotMod.Expr>> =
+  let (here = holdsFor(l.items, l.filters)) xs.map((e) -> Pair(pred.idOf(e), here.apply(e)))
+
+const local function rendered(l: EntitySet, more: List<Branch>): RenderedSet =
+  if (l is RenderedSet) (l) { branches = l.branches + more }
+  else
+    new RenderedSet {
+      items = l.items
+      filters = l.filters
+      branches = more
+      specs = l.specs
+      cap = l.cap
+    }
+
+/// A set of entities, areas or floors, one kind per set. A set of areas or
+/// floors has no state of its own, so its terms name the entity they read
+/// (`(a) -> e.state.eq("on")`); HA expands an area a call sends.
+function from(xs: List<Member>): EntitySet =
+  let (kinds = xs.map((x) -> pred.kindOf(x) ?? "entity").distinct)
+    if (kinds.length > 1)
+      throw("q.from(…) mixes \(kinds.join(", ")): a set holds one kind, so write one set per kind")
+    else new EntitySet { items = xs }
+
+/// A count waiting to be compared. Comparing it yields a condition, one the
+/// build has settled ([[pred.PConst]]) when no candidate's presence depends on
+/// live state: `.any()` on a room with no lights never holds, and reads nothing.
+class CountRef extends pred.Tally {
+  /// Candidate id -> `true` if the build settled it, else its live predicate.
+  hidden residuals: List<Pair<String, Boolean|slotMod.Expr>>
+  candidates = new Listing { for (p in residuals) { p.first } }
+  `when` = new Mapping {
+    for (p in residuals) {
+      when (p.second is slotMod.Expr) {
+        [p.first] = p.second as slotMod.Expr
+      }
+    }
+  }
+
+  hidden knownCount: Int? =
+    if (residuals.every((p) -> p.second == true)) residuals.length else null
+
+  function gt(v: Int): slotMod.Expr = let (l = this) l.compareTo("gt", v)
+  function gte(v: Int): slotMod.Expr = let (l = this) l.compareTo("gte", v)
+  function lt(v: Int): slotMod.Expr = let (l = this) l.compareTo("lt", v)
+  function lte(v: Int): slotMod.Expr = let (l = this) l.compareTo("lte", v)
+  function eq(v: Int): slotMod.Expr = let (l = this) l.compareTo("eq", v)
+  function ne(v: Int): slotMod.Expr = let (l = this) l.compareTo("ne", v)
+
+  function compareTo(cmpOp: pred.PredicateOp, v: Int): slotMod.Expr =
+    let (l = this)
+      if (l.knownCount != null) pred.conditionOf(applyOp(cmpOp, l.knownCount!!, v))
+      else
+        new slotMod.Expr {
+          source = l
+          steps { new simpleMod.CountStep {}; new simpleMod.CompareStep { op = cmpOp; to = v } }
+        }
+}
+
+/// The leader of an ordered set, waiting to be compared with a member. A
+/// constant when the build can tell: no live ordering and a first present
+/// candidate whose presence is settled.
+class FirstRef {
+  /// Candidate id -> its presence, in the build's order: `false` where the
+  /// build dropped it, which is not the same as not being a candidate.
+  hidden residuals: List<Pair<String, Boolean|slotMod.Expr>>
+  hidden terms: List<pred.SortTerm>
+  hidden of: ("area"|"floor")? = null
+
+  function eq(e: Member): slotMod.Expr =
+    let (l = this)
+      let (id = pred.idOf(e))
+      let (present = new CountRef { residuals = l.residuals.filter((p) -> p.second != false); of = l.of })
+        if (!l.residuals.any((p) -> p.first == id))
+          throw("""
+            first().eq: '\(id)' is not one of the set's candidates, so
+            it could never lead. Compare a member of the list given to `from`.
+            """)
+        else if (!present.residuals.any((p) -> p.first == id)) pred.neverHolds
+        else if (l.terms.isEmpty && present.residuals.first.second == true)
+          pred.conditionOf(present.residuals.first.first == id)
+        else
+          new slotMod.Expr {
+            source = present
+            steps {
+              new pred.FirstStep { orderBy = l.terms.toListing() }
+              new simpleMod.CompareStep { op = "eq"; to = id }
+            }
+          }
+
+  function ne(e: Member): slotMod.Expr = eq(e).not()
+}
+
+// ---- the fold ---------------------------------------------------------------
+//
+// Two steps: [[ready]] resolves each name against the candidates ONCE per set,
+// and [[decide]] then folds per candidate. Fused, a `where` on a named property
+// was O(n²) — 1 s for 2000 candidates.
+
+abstract class Ready
+
+/// A settled term, or a live [[pred.Cmp]], whose wire form is the same for
+/// every candidate.
+class ReadyConst extends Ready { value: Boolean|slotMod.Expr }
+
+/// A comparison on a registry fact, read off each candidate by the build.
+class ReadyReg extends Ready {
+  name: String
+  op: pred.PredicateOp
+  value: Scalar
+}
+
+class ReadyGroup extends Ready {
+  gop: "all"|"any"|"not"
+  terms: List<Ready>
+}
+
+/// A term the candidate produces, so it can only resolve per candidate — the
+/// reason to prefer the data form when a term does not read the candidate.
+class ReadyFn extends Ready { fn: (Member) -> Any }
+
+const local function ready(items: List<Member>, f: Any): Ready =
+  if (f is Function) new ReadyFn { fn = f as ((Member) -> Any) }
+  else if (f is CandidateTerm) new ReadyFn { fn = (f as CandidateTerm).fn }
+  else if (f is List)
+    new ReadyGroup {
+      gop = "all"
+      terms = (f as List<Any>).map((x) -> ready(items, x))
+    }
+  else if (f is Group)
+    let (g = f as Group)
+      new ReadyGroup { gop = g.gop; terms = g.items.map((x) -> ready(items, x)) }
+  else if (f is Pending)
+    let (pd = f as Pending)
+      let (from = resolveProp(items, pd.key))
+        if (from is RegFact)
+          new ReadyReg { name = pd.key.name; op = pd.op; value = pd.value }
+        else
+          new ReadyConst {
+            value = new pred.Cmp { part = from as simpleMod.Attr?; op = pd.op; value = pd.value }
+          }
+  else new ReadyConst { value = pred.settled(f as (Boolean|slotMod.Expr)) }
+
+// `items` travels only to re-enter [[ready]] for a [[ReadyFn]].
+const local function decide(
+  r: Ready, items: List<Member>, e: Member
+): Boolean|slotMod.Expr =
+  if (r is ReadyConst) r.value
+  else if (r is ReadyReg) applyOp(r.op, e.getPropertyOrNull(r.name), r.value)
+  else if (r is ReadyFn) decide(ready(items, r.fn.apply(e)), items, e)
+  else
+    let (g = r as ReadyGroup)
+      let (kids = g.terms.map((x) -> decide(x, items, e)))
+        if (g.gop == "all") pred.allOf(kids)
+        else if (g.gop == "any") pred.anyOf(kids)
+        else pred.notOf(kids.first)
+
+// What one candidate renders, none if it is not `here`. A branch that always
+// holds ends the list: nothing after it can win. Presence is folded into each
+// guard, where one equal to the branch's own collapses.
+const local function clausesFor(
+  e: Member, here: Boolean|slotMod.Expr, branches: List<Branch>
+): List<Pair<slotMod.Expr|Boolean, nodeMod.Node>> =
+  if (here == false) List()
+  else
+    let (possible = branches.map((b) -> Pair(b.key.apply(e), b)).filter((p) -> p.first != false))
+    let (last = possible.findIndexOrNull((p) -> p.first == true))
+      (if (last == null) possible else possible.take(last + 1))
+        .map((p) -> Pair(pred.allOf(List(here, p.first)), p.second.render.apply(e)))

@@ -1,0 +1,329 @@
+/// The shipped components. A workspace's own `components.pkl` amends this
+/// module with its [[defaults]], and every dashboard file imports that one as
+/// `c`; importing this one directly gets the library's defaults.
+///
+/// A facade: every card lives in a family module beside it
+/// (`components/entity.pkl`, …), which is also importable directly. The
+/// component-author kit (`core/node.pkl`, `core/slot.pkl`,
+/// `core/predicate.pkl`) is deliberately not re-exported. Your own card
+/// classes need no registering: a dashboard registers what it uses.
+///
+/// A re-export must carry an explicit type (`hidden tap: tapMod = tapMod`): an
+/// untyped one evaluates and then completes to nothing in the editor. This
+/// module must never use `extends` either
+/// (`docs/issue-report-2-pkl-lsp-extends-completion.md`).
+module components
+
+import "hass.pkl"
+import "core/editor.pkl" as editorMod
+import "core/node.pkl" as nodeMod
+import "core/slot.pkl" as slotMod
+import "core/simple.pkl" as simpleMod
+import "core/text.pkl" as coreTextMod
+import "core/icon.pkl" as icons
+import "core/tap.pkl" as tapMod
+import "core/predicate.pkl" as pred
+import "core/access.pkl" as accessMod
+import "core/image.pkl" as coreImageMod
+import "core/layout.pkl" as layoutMod
+import "components/base/text.pkl" as textMod
+import "components/base/card.pkl" as cardMod
+import "components/base/icon.pkl" as iconMod
+import "components/base/image.pkl" as imageMod
+import "components/entity.pkl" as entityMod
+import "components/control.pkl" as control
+import "components/base/button.pkl" as buttonMod
+import "components/bar.pkl" as barMod
+import "components/base/slider.pkl" as sliderBaseMod
+import "components/axis.pkl" as axisMod
+import "components/slider.pkl" as sliderMod
+import "components/stepper.pkl" as stepperMod
+import "components/base/gauge.pkl" as gaugeBase
+import "components/gauge.pkl" as gaugeMod
+import "components/base/tabs.pkl" as tabsMod
+import "components/base/iff.pkl" as iffMod
+import "components/base/popup.pkl" as popupBase
+import "components/base/frame.pkl" as frameMod
+import "components/history.pkl" as historyMod
+import "components/islands.pkl" as islandsMod
+import "components/its.pkl" as itsMod
+import "components/light.pkl" as lightMod
+import "components/lock.pkl" as lockMod
+import "components/climate.pkl" as climateMod
+import "components/moreinfo.pkl" as moreinfo
+import "components/progress.pkl" as progressMod
+import "components/tap.pkl" as tapVerbs
+import "components/view.pkl" as viewVerbs
+import "components/select.pkl" as selectMod
+import "core/variable.pkl" as varMod
+import "recipes.pkl" as recipesMod
+import "components/defaults.pkl" as defaultsMod
+import "components/examples.pkl" as examplesMod
+import "components/admin.pkl" as adminMod
+
+// ---- namespaces ----
+
+/// What a click does in Home Assistant, each verb naming what it acts on:
+/// `c.tap.toggle(l)`, `c.tap.lights.off(dump.areas.stue)`,
+/// `c.tap.activate(scene)`. `c.tap(e)` is the method beside it: what a tap on
+/// `e`'s own card does.
+hidden tap: tapVerbs = tapVerbs
+
+/// What a click shows, touching nothing in Home Assistant: `c.view.moreInfo(l)`,
+/// `c.view.popup("detail", body)`, `c.view.navigate("under")`.
+hidden view: viewVerbs = viewVerbs
+
+/// What the card's OWN entity offers, for its places: `c.its.toggle`,
+/// `c.its.mainControl`, `c.its.colourWheel`. Each names no target and shows
+/// nothing where the entity cannot do it (ADR 0015).
+hidden its: itsMod = itsMod
+
+/// What a tap on `e` means, from its domain: a scene activates, a light
+/// toggles, a lock or a sensor opens more-info (`c.tap.default`).
+@editorMod.InEditor { title = "What suits the entity" }
+function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
+
+/// Values worked out from what is read, without an expression:
+/// `c.value.percent("brightness", 1, 255)`, `c.value.valueWhen(…)`. The plain
+/// reads are [[state]] and [[attr]], and an expression is [[expr]].
+hidden value: simpleMod = simpleMod
+
+/// `c.light.controls(l)`.
+hidden light: lightMod = lightMod
+
+/// `c.lock.controls(l)`, `c.lock.openLatch(l)`.
+hidden lock: lockMod = lockMod
+
+/// A heater or a thermostat: `c.climate.controls(h)`, and `c.climate.tint(h)`
+/// for a card of your own. `c.climate.thermostat(h)` is the round one.
+hidden climate: climateMod = climateMod
+
+/// Progress bars, for a card's `bottom`: `c.bar.percent(e)`,
+/// `c.bar.remaining(left, total)`.
+hidden bar: barMod = barMod
+
+/// History cards: `c.history.chart(s)`, and a window bar over charts,
+/// `c.history.chooser(new { c.history.chart(s).fromChooser() })`.
+/// What a chart reads is a provider's (`providers.pkl`).
+hidden history: historyMod = historyMod
+
+/// Cards to use as they are, or to copy and change:
+/// `c.examples.historyReadings(s)`, the lowest and highest of the last day.
+hidden examples: examplesMod = examplesMod
+
+/// For whoever looks after the dashboards: `c.admin.editor`, on an island with
+/// `access = c.access.admin`.
+hidden admin: adminMod = adminMod
+
+/// Whole sections: `c.recipes.floorView(floor)`.
+hidden recipes: recipesMod.Recipes = new { defaults = module.defaults }
+
+/// What the cards start from. A workspace's own `components.pkl` amends this
+/// module and sets them, and every dashboard file imports that one as `c`:
+/// `defaults { light { opensOn = List("colourTemp", "colour") } }`. One card
+/// still overrides a default with its builder. Importing this module directly
+/// gets the library's.
+hidden defaults: defaultsMod.Defaults = new {}
+
+/// Who may see an island: `c.access.admin`, `c.access.public`,
+/// `c.access.users(List(dump.users.peri))`. On its `access`, or on
+/// `site.pkl`'s for every page (#89).
+hidden access: accessMod = accessMod
+
+// ---- classes an author names ----
+
+typealias LayoutNode = nodeMod.LayoutNode
+typealias Node = nodeMod.Node
+/// For the rare `cell = new c.Cell { … }` the builders do not cover.
+typealias Cell = nodeMod.Cell
+typealias Row = layoutMod.Row
+typealias Column = layoutMod.Column
+typealias Grid = layoutMod.Grid
+/// `"top"` or `"bottom"`: where `.stick(…)` keeps a card.
+typealias Edge = nodeMod.Edge
+typealias Popup = popupBase.Popup
+typealias TapAction = tapMod.TapAction
+/// What a card's `start`, `end` or `bottom` takes: a tap, a card or a `c.its` button.
+typealias Placed = buttonMod.Placed
+/// A value expression: a reading, a condition, or CEL (`c.expr`).
+typealias Expr = slotMod.Expr
+typealias SectionTitle = textMod.SectionTitle
+typealias Label = textMod.Label
+typealias Card = cardMod.Card
+typealias Icon = iconMod.Icon
+/// `"normal"`, `"dim"`, `"error"` or `"warning"`.
+typealias Tone = coreTextMod.Tone
+typealias EntityCard = entityMod.EntityCard
+typealias ProgressCard = progressMod.ProgressCard
+typealias EntityInfo = moreinfo.EntityInfo
+typealias Button = buttonMod.Button
+typealias EntityButton = control.EntityButton
+typealias Pill = buttonMod.Pill
+typealias EntitySwitch = control.EntitySwitch
+typealias Toggle = control.Toggle
+typealias Tabs = tabsMod.Tabs
+typealias Islands = islandsMod.Islands
+typealias Frame = frameMod.Frame
+typealias If = iffMod.If
+typealias Slider = sliderBaseMod.Slider
+typealias EntitySlider = sliderMod.EntitySlider
+typealias SlideAxis = axisMod.SlideAxis
+typealias EntityStepper = stepperMod.EntityStepper
+typealias Gauge = gaugeBase.Gauge
+/// `"wrap"`, `"clip"` or `"scroll"`: an entry's `textOverflow` for the whole
+/// dashboard, `.textOverflow(…)` for one card.
+typealias TextOverflow = coreTextMod.Overflow
+
+// ---- containers: `c.row(new { … })`, and to amend, `(c.row) { … }` ----
+
+hidden row: layoutMod.Row = layoutMod.row
+hidden column: layoutMod.Column = layoutMod.column
+/// The 12-column grid, the default top-level container.
+hidden grid: layoutMod.Grid = layoutMod.grid
+/// Cards side by side: `c.row(new { a; b })`.
+@editorMod.InEditor { title = "Row" }
+function row(xs: Listing<nodeMod.LayoutNode>): layoutMod.Row = layoutMod.row(xs)
+/// Cards under each other: `c.column(new { a; b })`.
+@editorMod.InEditor { title = "Column" }
+function column(xs: Listing<nodeMod.LayoutNode>): layoutMod.Column = layoutMod.column(xs)
+/// Cards on the 12-column grid: `c.grid(new { a; b })`.
+@editorMod.InEditor { title = "Grid" }
+function grid(xs: Listing<nodeMod.LayoutNode>): layoutMod.Grid = layoutMod.grid(xs)
+/// A card of your own, a column on a card's surface:
+/// `c.card(new { c.title("Heating"); c.label("Away") })`.
+@editorMod.InEditor { title = "Group on a surface" }
+function card(xs: Listing<nodeMod.LayoutNode>): cardMod.Card = cardMod.card(xs)
+/// Space that takes what its row or column leaves: `c.row(new { a; c.spacer; b })`.
+hidden spacer: nodeMod.LayoutNode = layoutMod.spacer
+/// `(c.tabs) { tabs { ["Lights"] { ... } } }`.
+hidden tabs: tabsMod.Tabs = tabsMod.tabs
+
+/// Islands inside this one, shown one at a time by the page's URL:
+/// `(c.islands) { islands { ["bedroom"] { card = ... } } }` in the island
+/// `upstairs` shows it at `/d/upstairs/bedroom`. A tap goes there with
+/// `c.view.navigate("upstairs/bedroom")`.
+hidden islands: Islands = new {}
+
+/// Bars at the screen's edges with the pages between them, for `site.pkl`'s
+/// `card`: `(c.frame) { header = …; main = (c.islands) { … }; nav = … }`.
+hidden frame: Frame = new {}
+
+// ---- mixins ----
+
+/// `c.entityCard(x) |> c.tappable`.
+hidden tappable: Mixin<entityMod.EntityCard> = entityMod.tappable
+/// `c.entityCard(x) |> c.informative`.
+hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
+
+// ---- the cards, as calls ----
+// Real methods, since a function-valued property cannot be called as `c.f(x)`.
+
+/// `c.title("Active now")`, or live: `c.title(c.exprOf(e, "value.state"))`.
+@editorMod.InEditor { title = "Heading" }
+function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(t)
+/// A line of text in a tone: `c.label("Away until Monday")`, or live, as [[title]].
+@editorMod.InEditor { title = "Text" }
+function label(t: String|slotMod.Reading): textMod.Label = textMod.label(t)
+/// An icon in its round seat: `c.icon("mdi:fan").active(c.isOn(fan))`.
+@editorMod.InEditor { title = "Icon" }
+function icon(i: icons.Icon): iconMod.Icon = iconMod.icon(i)
+/// A picture from a link: `c.image("https://…/plan.svg").label("The ground floor")`.
+@editorMod.InEditor { title = "Picture" }
+function image(a: coreImageMod.Address): imageMod.Image = imageMod.image(a)
+/// HA-like entity card: icon, label and value.
+@editorMod.InEditor { title = "Entity" }
+function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
+/// An entity's id and every attribute it reports.
+@editorMod.InEditor { title = "All about an entity" }
+function entityInfo(e: hass.Entity): moreinfo.EntityInfo = moreinfo.entityInfo(e)
+/// An entity card with its switch in its `end`. The row itself is not pressed
+/// until given a tap: `c.toggle(l).tapAction(c.view.moreInfo(l))`.
+@editorMod.InEditor { title = "Entity with a switch" }
+function toggle(e: hass.Entity): control.Toggle = control.toggle(e)
+/// An entity's switch alone, for a card's `end`:
+/// `(c.entityCard(l)) { end { c.entitySwitch(l) } }`.
+@editorMod.InEditor { title = "Switch alone" }
+function entitySwitch(e: hass.Entity): control.EntitySwitch = control.entitySwitch(e)
+/// `c.button("Close", c.view.closePopup())`, `c.button("Kjøkken", c.tap.toggle(l))`.
+@editorMod.InEditor { title = "Button" }
+function button(l: String, a: tapMod.TapAction): buttonMod.Button = buttonMod.button(l, a)
+/// A button about an entity — its name, its icon and its domain's tap:
+/// `c.entityButton(l).active(c.isOn(l))`.
+@editorMod.InEditor { title = "Entity button" }
+function entityButton(e: hass.Entity): control.EntityButton = control.entityButton(e)
+/// A small button in its tap's look: `c.pill(c.tap.toggle(l))`, or
+/// `c.pill(c.view.navigate("under")).label("⬇️ Under")`.
+@editorMod.InEditor { title = "Small button" }
+function pill(a: tapMod.TapAction): buttonMod.Pill = buttonMod.pill(a)
+/// An entity for its domain's default axis, or a capability group for that
+/// axis: `c.entitySlider(l.colourTemp)`.
+@editorMod.InEditor { title = "Slider" }
+function entitySlider(a: axisMod.SlideAxis): sliderMod.EntitySlider =
+  let (d = defaults) (sliderMod.entitySlider(a)) { defaults = d }
+/// The slider's track alone, for a card's `bottom`:
+/// `(c.entityCard(l)) { bottom { c.thinSlider(l) } }`.
+@editorMod.InEditor { title = "Thin slider" }
+function thinSlider(a: axisMod.SlideAxis): sliderMod.EntitySlider = sliderMod.thinSlider(a)
+/// A minus and a plus around what it is set to, one button for a card's `end`,
+/// or the width of its `bottom`: `(c.entityCard(h)) { end { c.stepper(h) } }`.
+@editorMod.InEditor { title = "Minus and plus" }
+function stepper(a: axisMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
+/// A ring filled to a number, from one end of its range to the other:
+/// `c.gauge(dump.entities.sensor_co2, 400, 2000)`. What stands in it is its
+/// `middle`.
+@editorMod.InEditor { title = "Gauge" }
+function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gaugeBase.Gauge = gaugeMod.gauge(of, from, to)
+/// An appliance mid-cycle, from its countdown or its percentage: the time left,
+/// what it is doing, and a bar. The rest is found beside the sensor on its
+/// device, by `defaults.progress`; `.percent`, `.total` and `.status` override
+/// one part.
+@editorMod.InEditor { title = "Appliance progress" }
+function progress(sensor: hass.SensorEntity): progressMod.ProgressCard =
+  let (d = defaults) (progressMod.progress(sensor)) { defaults = d }
+/// One main-control switch over the light sliders beneath it:
+/// `c.controlChooser(new { c.entitySlider(l).fromChooser() })`.
+hidden controlChooser: selectMod.Chooser = sliderMod.controlChooser
+@editorMod.InEditor { title = "Light control chooser" }
+function controlChooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = sliderMod.controlChooser(xs)
+/// A node variable named `name`, for a node's `vars` and a [[select]] below
+/// it: `local shade = c.variable("shade")`.
+function variable(name: String): varMod.Variable =
+  let (n = name) new varMod.Variable { name = n }
+/// One value for `t` — a node variable something above declares, a select
+/// entity, or a light's `effects` — as buttons until `.style("dropdown")` or
+/// `.style("cycle")`; `.options(…)` picks, orders and relabels them.
+@editorMod.InEditor { title = "Choice of options" }
+function select(t: selectMod.Target): selectMod.Select = selectMod.select(t)
+/// A select of a node variable over the cards beneath it, declaring the
+/// variable at its first option or `.defaultingTo(…)`:
+/// `c.chooser(c.select(view).options(List("simple", "detail")), new { … })`.
+function chooser(s: selectMod.Select, xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = selectMod.chooser(s, xs)
+/// A section shown while `p` holds over live state.
+function iff(p: slotMod.Expr|Boolean|varMod.ValueIs): iffMod.If = iffMod.iff(p)
+/// `c.expr(#"str(math.round(num(value.state) * 10.0) / 10.0) + ' V'"#)`.
+function expr(s: String): slotMod.Reading = slotMod.expr(s)
+/// [[expr]] over another entity than the card's.
+function exprOf(eo: hass.Entity, s: String): slotMod.Reading = slotMod.exprOf(eo, s)
+/// The state of the card's entity, live: `c.entityCard(l).secondary(c.state)`, and
+/// `c.state.withUnit()`.
+hidden state: slotMod.Reading = simpleMod.state()
+/// One live attribute of the card's entity, blank when absent:
+/// `c.entityCard(tv).secondary(c.attr("media_title"))`, with its unit as
+/// `c.attr("current_temperature").withUnit()`. A bare text is the text itself.
+/// Another entity's, or offered as you type: `tv.attrs.media_title`.
+function attr(attrName: String): slotMod.Reading = slotMod.attr(attrName)
+/// Whether `e` is `on`, live: `c.entityButton(l).active(c.isOn(l))`. Any other
+/// state is `e.state.isIn(List("open"))`.
+function isOn(e: hass.Entity): slotMod.Reading = e.state.isIn(List("on"))
+/// What `c.view.moreInfo(e)`'s popup holds.
+@editorMod.InEditor { title = "More about an entity" }
+function moreInfoBody(e: hass.Entity): layoutMod.Column = moreinfo.moreInfoBody(e)
+
+// ---- constructors as values, for a query's render positions ----
+
+hidden entityCard: (pred.Addressed) -> entityMod.EntityCard = (e) -> entityCard(e as hass.Entity)
+hidden toggle: (pred.Addressed) -> control.Toggle = (e) -> toggle(e as hass.Entity)
+// Through the method, which hands over `defaults`.
+hidden entitySlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> entitySlider(e as hass.Entity)
+hidden thinSlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> thinSlider(e as hass.Entity)
+hidden stepper: (pred.Addressed) -> stepperMod.EntityStepper = (e) -> stepper(e as hass.Entity)

@@ -1,0 +1,230 @@
+/// The value slider ABOUT an entity. The card itself is `base/slider.pkl`'s
+/// [[sliderBase.Slider]]; this fills its inputs from the [[hass.Axis]] it drives.
+module components.slider
+
+import "../core/icon.pkl" as icons
+import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "axis.pkl" as axisMod
+import "base/slider.pkl" as sliderBase
+import "controls.pkl" as controlsMod
+import "its.pkl" as itsMod
+import "select.pkl" as selectMod
+import "../hass.pkl"
+import "defaults.pkl" as defaultsMod
+
+// A colour light's fill is its own colour. The presence guard: capability is a
+// build-time fact but a live state may drop the attribute, and in CEL a missing
+// key throws.
+const local sliderFillColourRgb: String =
+  #"""
+  value.attr[?'rgb_color'].optMap(rgb,
+    size(rgb) == 3
+      ? 'rgb(' + str(rgb[0]) + ',' + str(rgb[1]) + ',' + str(rgb[2]) + ')'
+      : '').orValue('')
+  """#.trim()
+
+/// A slider on an axis of any entity, or on an entity with a
+/// [[hass.Entity.mainAxis]]; any other is a build error. The card is
+/// [[sliderBase.Slider]].
+class EntitySlider extends sliderBase.Slider {
+  /// What this slider drives. `on` and `entity` default to each other, so
+  /// either one is enough.
+  hidden on: axisMod.SlideAxis = entity
+  hidden entity: hass.Entity = axisMod.entityOf(on)
+  local ownAxis: hass.Axis = axisMod.axisOf(on, "c.entitySlider")
+  hidden min: Number = ownAxis.min
+  hidden max: Number = ownAxis.max
+  /// The axis it sets. Amend it where the entity's own is not the one to drive:
+  ///
+  ///     (c.entitySlider(blind)) {
+  ///       axis { attr = "current_tilt_position"; service = "cover/set_cover_tilt_position"; key = "tilt_position" }
+  ///     }
+  hidden axis: hass.Axis =
+    let (lo = min) let (hi = max) (ownAxis) { min = lo; max = hi }
+  /// Its readings and its call.
+  hidden control: axisMod.AxisControl = let (e = entity) let (a = axis) new { entity = e; axis = a }
+  /// The hue's track and marker, a look of this card's.
+  hidden hue: Boolean = on is hass.Colour
+  /// The hue's full saturation, as Mushroom's hue slider: a pastel is a colour
+  /// wheel's job, and white is the kelvin axis'.
+  valueRest = axis.sentWith
+  hidden reportsRgb: Boolean =
+    if (entity is hass.LightEntity) entity.reportsRgbColour else false
+  hidden reportsKelvin: Boolean =
+    if (entity is hass.LightEntity)
+      entity.colourModes.toList().contains("color_temp")
+    else false
+  rangeMin = axis.min
+  rangeMax = axis.max
+  rangeStep = axis.step
+  unit = axis.unit
+  /// A light whose only colour mode is `onoff` has no brightness to set, so the
+  /// row becomes a toggle — same pill, filled all-or-nothing, tapped rather than
+  /// dragged — and a group's rows still match. HA's positive `onoff`, not "no
+  /// dimmable mode": a light the dump caught unavailable reports none.
+  hidden toggleOnly: Boolean =
+    if (on is hass.LightEntity) on.colourModes.toList() == List("onoff") else false
+  /// What a tap on a [[toggleOnly]] row does; every domain with a slider row has
+  /// a toggle.
+  hidden toggleTap: tapMod.TapAction = tapMod.toggle(entity)
+  icon = icons.iconOf(entity)
+  /// What the line reads out: text or a reading, null for nothing.
+  /// `c.its.level` is the number it sets and `c.its.percent` that as a share of
+  /// the range.
+  ///
+  ///   c.entitySlider(l).value(c.exprOf(power, #"value.state + ' W'"#))
+  ///
+  /// A head with member rows reads out nothing; the rows carry their own.
+  value =
+    if (!members.isEmpty) null
+    else if (axis.shown == "state") simpleMod.state()
+    else if (axis.shown == "percent") itsMod.percent
+    else itsMod.level
+  dragShows = if (value is itsMod.ControlReading && !toggleOnly) value.shows else null
+  subject = entity.entity_id
+  active = slotMod.activeOf(entity) ?? false
+  label = slotMod.labelSlot(entity, null)
+  position =
+    if (toggleOnly) (simpleMod.enumOf("on", rangeMax.toString(), rangeMin.toString())) { steps { new simpleMod.NumberStep {} }; default = rangeMin.toString() }
+    // No hue or kelvin (a light that is off, or in another mode) is no marker.
+    else if (hueTrack || kelvinTrack) (control.level) { default = (rangeMin - 1).toString() }
+    else control.position
+  // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one
+  // between states) is painted as an assumed warm white, `--fh-default-color`,
+  // not the theme's accent, which read as a blue lamp.
+  fillColor =
+    if (hueTrack || kelvinTrack) null
+    else if (reportsRgb) (slotMod.celReading(sliderFillColourRgb)) { default = "var(--fh-default-color)" }
+    else if (entity is hass.LightEntity) "var(--fh-default-color)"
+    else "var(--fh-accent)"
+  hueTrack = hue
+  kelvinTrack = on is hass.ColourTemp && reportsKelvin
+  shownValue =
+    if (dragShows != null) control.shown(dragShows!!)
+    // A toggle-only row would read a permanent "0 %", and a group's rows usually
+    // get `percent` in one loop.
+    else if (value is itsMod.ControlReading) simpleMod.state()
+    else if (value is slotMod.Reading) slotMod.textReading(value)
+    else value
+  commit = control.commit
+  press = if (toggleOnly) toggleTap else null
+
+  /// Starts with the main control switch: `end { c.its.colourWheel }` keeps it
+  /// and adds after it, `end = new Listing { c.its.toggle }` leaves it out, and
+  /// the slider is then its first control's plain row. On a light with main
+  /// controls they are on the pill over its track.
+  end { itsMod.mainControl }
+
+  /// Which main controls it switches between.
+  hidden lightControls: controlsMod.LightControls =
+    let (o = on) let (ps = end.toList() + bottom.toList()) let (os = opensOnAxes)
+      new { on = o; placed = ps; opensOn = os }
+  hidden offeredControls: List<itsMod.MainControl> = lightControls.offered
+  /// [[fromChooser]]: the control is the nearest chooser's, not this slider's.
+  hidden chosenAbove: Boolean = false
+  /// This slider's own head as the given control's axis, dimmed and disabled
+  /// for a control a group's row lacks. On a slider with a pill, [[end]] is the
+  /// pill's.
+  function controlHead(m: itsMod.MainControl, dim: Boolean, keepEnd: Boolean): sliderBase.SliderHead =
+    let (self = this)
+    let (a = (on as hass.LightEntity).axes.find((x) -> x.name == m))
+      (self) {
+        on = a
+        chosenAbove = false
+        members = new {}
+        bottom = new {}
+        value = self.value
+        greyed = dim
+        disabled = if (dim) true else self.disabled
+        // Without its switch, so the head is one axis.
+        end =
+          if (keepEnd) self.end.toList().filter((x) -> !(x is itsMod.MainControlSwitch)).toListing()
+          else new Listing {}
+      }.headNode
+  hidden following: Boolean = chosenAbove && !lightControls.available.isEmpty
+  controls =
+    if (following)
+      itsMod.allControls.map((m) ->
+        new sliderBase.ControlHead {
+          value = m
+          head =
+            if (m == "brightness" || lightControls.available.contains(m)) controlHead(m, false, true)
+            else controlHead("brightness", true, true)
+        })
+    else if (offeredControls.length > 1)
+      offeredControls.map((m) -> new sliderBase.ControlHead { value = m; head = controlHead(m, false, false) })
+    else List()
+  declaresControl = !following && controls.length > 1
+  /// What this slider starts from ([[defaultsMod.Defaults]]).
+  hidden defaults: defaultsMod.Defaults = new {}
+  /// What the slider opens on, tried in order as the page opens: the first axis
+  /// the light is on then wins, else its first control. Empty is the first
+  /// control alone: brightness, where the light dims. From
+  /// `defaults.light.opensOn` unless [[opensOn]] says otherwise.
+  hidden opensOnAxes: List<hass.Axis> =
+    if (on is hass.LightEntity)
+      let (l = on)
+        defaults.light.opensOn.map((n) -> l.axes.findOrNull((a) -> a.name == n)).filterNonNull() as List<hass.Axis>
+    else List()
+  controlDeclaration =
+    if (!declaresControl || lightControls.opening == null) super.controlDeclaration
+    else super.controlDeclaration.withInitialTransform(entity, lightControls.opening!!)
+  /// What this slider hands its `c.its` buttons: a row reading its head's
+  /// controls has no switch of its own, so it hands none.
+  hidden holder: itsMod.Holder =
+    let (e = entity) let (cs = if (declaresControl) offeredControls else List())
+      new itsMod.Holder { entity = e; mainControls = cs }
+  shownEnd = itsMod.resolved(end.toList(), holder)
+  shownBottom = itsMod.resolved(bottom.toList(), holder)
+  /// One control left by the switch that is not brightness: the slider is that axis.
+  headNode =
+    if (!following && offeredControls.length == 1 && offeredControls[0] != "brightness")
+      controlHead(offeredControls[0], false, true)
+    else super.headNode
+
+  function min(m: Number): this = (this) { min = m }
+  function max(m: Number): this = (this) { max = m }
+  /// No switch of its own: it shows the control chosen by the nearest switch
+  /// above it, a group head's or [[controlChooser]]'s, greyed on one its light
+  /// lacks. One press, the whole group on colour. A light with no main
+  /// controls keeps its plain row.
+  function fromChooser(): this = (this) { chosenAbove = true }
+  /// The order to try as the page opens: the first axis the light is on then,
+  /// else the first control. Read once; an open page does not follow the
+  /// light. Without it the slider follows `defaults.light.opensOn`, which
+  /// opens on brightness unless your `components.pkl` sets it; this opens on
+  /// the mode the light is in:
+  ///
+  ///   c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
+  function opensOn(xs: List<hass.Axis?>): this =
+    let (self = this) let (axs = xs.filterNonNull() as List<hass.Axis>) (self) { opensOnAxes = axs }
+}
+
+/// One switch over the light sliders beneath it that are
+/// [[EntitySlider.fromChooser]]: press colour and each shows its colour head.
+///
+///     c.controlChooser(new { c.entitySlider(l).fromChooser() })
+function controlChooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = (controlChooser) { children = xs }
+hidden controlChooser: selectMod.Chooser =
+  selectMod.chooser(itsMod.controlSelect(itsMod.allControls, "buttons"), new {})
+
+/// `c.entitySlider(l)` switches between the main controls the light has, opening
+/// on brightness unless `defaults.light.opensOn` or [[EntitySlider.opensOn]]
+/// says otherwise; `c.entitySlider(l.brightness)`
+/// is brightness alone, `c.entitySlider(l.colourTemp)` colour temperature,
+/// `c.entitySlider(l.colour)` the hue.
+function entitySlider(a: axisMod.SlideAxis): EntitySlider = sliderOf(a, "c.entitySlider")
+/// The constructor as a value, for a query's render positions.
+hidden entitySlider: (hass.Entity) -> EntitySlider = (e) -> entitySlider(e)
+
+/// [[entitySlider]] as its track alone. A light's is its brightness.
+function thinSlider(a: axisMod.SlideAxis): EntitySlider =
+  (sliderOf(a, "c.thinSlider")) { bare = true; value = null; end = new Listing {} }
+
+// Checked before the slider is made: a trace names the author's line only while
+// the function they called is still running.
+const local function sliderOf(a: axisMod.SlideAxis, ctor: String): EntitySlider =
+  let (_ = axisMod.axisOf(a, ctor)) new EntitySlider { on = a }

@@ -1,0 +1,69 @@
+/// Cards for whoever looks after the dashboards, as `c.admin`. What they do is
+/// an admin's alone, on whatever island they stand: put them on one with
+/// `access = c.access.admin`, or others get a card that can do nothing.
+module components.admin
+
+import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../providers/editor.pkl" as editorMod
+
+/// The editor of the dashboards' files, with its preview. It fills what the page
+/// has left, and wants a page of its own:
+///
+///     access = c.access.admin
+///     card = c.admin.editor
+hidden editor: Editor = new Editor {}.grow()
+
+const local told: slotMod.Slot = slotMod.slot("told")
+const local files: slotMod.Slot = slotMod.slot("files")
+
+const local function answer(f: slotMod.Fetch): slotMod.Reading = new {
+  source = new slotMod.FetchRead { fetch = f }
+  steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
+}
+
+/// What the element asks for by an event `fh-<name>`, whose detail is the input.
+const local commands: Map<String, slotMod.Command> = Map(
+  "open", editorMod.`open`,
+  "save", editorMod.save,
+  "cards", editorMod.cards,
+  "write", editorMod.write,
+  "pick", editorMod.pick,
+  "find", editorMod.find,
+  "look", editorMod.look,
+  "move", editorMod.move,
+  "add", editorMod.add,
+  "set", editorMod.set,
+  "option", editorMod.option)
+
+const local posted: slotMod.PostedJson = new { key = "input"; js = "evt.detail" }
+
+const local calls: Map<String, slotMod.CallSlot> =
+  commands.map((n, c) -> Pair(n, new slotMod.CallSlot {
+    name = n
+    declares = new slotMod.CommandCall { command = c; input = posted }
+  }))
+
+const local presses: String =
+  calls.values.map((s) -> #" data-on:fh-\#(s.name)="$\#(tapMod.outputSig) = ''; \#(tapMod.post(s, List(posted)))""#).join("")
+
+class Editor extends nodeMod.Node {
+  card = "editor"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-editor-card"
+    jsModules { "classpath:/web/editor.js" }
+    template = #"<fh-editor told="\#(told)" files="\#(files)" data-signals:\#(tapMod.outputSig)="''" data-attr:output="$\#(tapMod.outputSig)"\#(presses)></fh-editor>"#
+    css = """
+      .fh-editor-card{position:relative;min-block-size:28rem}
+      .fh-editor-card>fh-editor{position:absolute;inset:0}
+      .fh-frame>.fh-main:has(fh-editor){max-inline-size:none;margin:0;padding:0}
+      """
+  }
+  slots {
+    ...calls.values
+    told.of(answer(editorMod.build))
+    files.of(answer(editorMod.files))
+  }
+}

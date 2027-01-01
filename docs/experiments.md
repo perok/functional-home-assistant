@@ -223,7 +223,7 @@ more.
 - **Truffle:** on OpenJDK 25, which the add-on runs (a jlinked Temurin 25), the optimizing Truffle
   runtime is available only through a polyglot isolate (GraalVM's runtime support table);
   in-heap it is the fallback interpreter. Its DSL is a Java annotation processor, so the nodes
-  would be Java. An isolate costs hundreds of MB on a Pi (ADR 0032).
+  would be Java. An isolate cost hundreds of MB on a Pi when the add-on shipped one.
 - **A class per reading:** fits a standard JVM and a hot path, and removes the one real cost
   closures leave: a closure class per step kind is shared by every reading, so HotSpot cannot
   inline across steps. Bounded by the 2–4% above, about half of it realistically, for a hidden
@@ -413,7 +413,7 @@ one dashboard), or a profile of a real tick shows `signalFrame` above the render
 
 ## A compiled card shared across dashboards and reloads
 
-Each `Dashboard.validated` compiles every card it uses (`Templates.card`: mustache.java's compile,
+Each `Dashboard.compiledIn` compiles every card it uses (`Templates.card`: mustache.java's compile,
 then what the template reads off its tree, `readCodes` and `inExpression`). Nothing is shared
 between two dashboards on the same theme, or with the serving dashboard on a reload. Is a cache
 of compiled cards worth it?
@@ -508,7 +508,7 @@ lookups. Check `gc.time` before reading a time regression with equal B/op as cpu
 
 2026-11-27, `perf-later` at 60b0dc2a. **Not built.**
 
-**Question.** `plan-after-regions-perf.md` 12 wanted one path for every `elements` line: the
+**Question.** The one-frame-writer work (#742) wanted one path for every `elements` line: the
 fragment through `Sink.Folding` into a frame writer that encodes UTF-8 itself, so the regex
 `collapse` and `getBytes` leave the frame path and a fragment is never copied on its way to bytes.
 
@@ -529,3 +529,548 @@ per-character path had none, and is still under the old writer in both B/op and 
 **Worth asking again if** a JDK gives a public bulk encode into a caller's array (a
 `String.getBytes` into an offset, for UTF-8), which would remove `getBytes`'s array too.
 
+## `collapse` as a newline scan instead of a regex
+
+2026-11-30, `signal-writer` at 595709b9. **Not built.**
+
+**Question.** The entry above left the per-character fold losing to the regex's and `getBytes`'s
+intrinsics. Would a scan that stays in intrinsics beat the regex (`\s*\r?\n\s*` through
+`replaceAll`) in `Datastar.collapse`: trim by index, `indexOf('\n')` from newline to newline,
+extend each side over the regex's `\s` set, append the spans between in bulk
+(`StringBuilder.append(s, start, end)`)?
+
+**How.** Built with no `Matcher` and one copy out (`toString`). 500,000 random strings from an
+alphabet of every blank, control and non-ASCII-space character matched the regex's output
+exactly, and `FoldingSinkPropertySuite` stayed green unchanged. `-f 3 -wi 3 -i 5 -w 2s -r 2s
+-prof gc`, `.*(RenderBench.(wire|wireCommon)|VarWriteBench.(tabFlip|chartWindow))$` against
+595709b9, then `wire` and `wireCommon` again on both sides.
+
+**Numbers.** Base to scan, time in µs and B/op, first run:
+
+| | time | B/op |
+|---|---|---|
+| `wire` | 32.27±2.57 → 29.68±1.03 | 96,924 → 98,930 (+2.1%) |
+| `wireCommon` | 11.36±0.64 → 11.52±0.34 | 27,945 → 27,092 (-3.1%) |
+| `chartWindow` | 48.21±1.95 → 47.58±0.98 | 111,064 → 111,263 (+0.2%) |
+| `tabFlip` | 102.83±4.94 → 104.49±6.34 | 143,924 → 143,356 (-0.4%) |
+
+Rerun: `wire` 30.33±0.86 → 31.89±1.72 µs (+5.2%) and 96,044 → 98,977 B/op (+3.1%);
+`wireCommon` 11.48±0.54 → 11.40±0.34 µs and 28,799±1,335 → 27,892±1,379 B/op (-3.1%). `wire`'s
+time moved the opposite way between runs, inside the error each time; its B/op was worse both
+times, by more than its error; `wireCommon`'s -3.1% twice is inside its ±1,335.
+
+**Verdict.** A tie on time and a loss on `wire`'s B/op, so it misses the gate (not worse on all
+four, better on one beyond error). Dropping the regex bought no measurable time, and why `wire`
+allocates about 2-3 kB more per call was not chased.
+
+**Worth asking again if** a cpu profile of `RenderBench.wire` puts `collapse` itself high with
+`gc.time` small, or fragments carry long runs of blanks with no newline, where the regex
+backtracks and the scan would pass them in one go.
+
+## Conflating the frames the recorder has waiting
+
+2026-11-30, `signal-writer` at dcd49a6c. **Not built.**
+
+**Question.** The recorder writes one log entry per store frame, so an entity changing an
+attribute on every frame is recorded each time even when the next frame overwrites it. Per
+client such an entity already collapses (the log keeps each place's latest and a pull reads
+from its position). Would merging the frames waiting for the recorder (the union of what
+changed, at the latest version) save enough to build?
+
+**How.** A bench of `Server.recordFrame`'s pure steps (the carry `advance`, `decide`, `plan`,
+`record`) for one entity whose `brightness` attribute changes on every frame, nothing else
+moving, on the page fixture with one watched session, and on `viewerDash` with ten sessions on
+two tabs. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`. Not kept: it is a copy of
+`RenderBench.publishPass` with the carry, the decisions and the per-viewer screens added, so
+rebuild it from `recordFrame` if this is reopened.
+
+**Numbers.** Per store frame:
+
+| | time | B/op |
+|---|---|---|
+| one session, page fixture | 11.12 ± 0.41 µs | 4,809 |
+| ten sessions on two tabs, viewer fixture | 14.74 ± 0.50 µs | 9,865 |
+
+At 10 frames/s that is 0.011% and 0.015% of one core and 0.05 and 0.10 MB/s allocated; at 50 frames/s
+0.056% and 0.074% of a core and 0.24 and 0.49 MB/s; at 1,000 frames/s (far past any HA entity)
+1.1% and 1.5% of a core. The cost follows the distinct values the sessions hold, not their count:
+the ten sessions share two sets of values.
+
+**Verdict.** The recorder's cost under a spamming entity is a few hundredths of a percent of a
+core, so conflating buys nothing worth the risk. The risk is real: the recorder's step
+(`Renderer.advance`) and the logged version numbers are per frame, `KeptDecisionsPropertySuite`
+pins a fold over frames, and a merged frame would need its own equivalence argument. Nothing
+reads a frame between two pulls (`StateStore.frames` is read only by `Server.publisherFor`; a
+`StateChange`'s `previous` is read by nothing outside tests), so it would be correct, only
+pointless. What a spamming entity costs is its sessions' pulls, which already coalesce on the
+doorbell.
+
+**Worth asking again if** the recorder shows in a cpu profile of a real house (the bench omits
+`Sessions.watching`, the log's `Ref`, the doorbell and the topic's delivery), or a dashboard reads
+enough distinct viewer values that the plan per distinct values multiplies the 10 to 15 µs.
+
+## jsoniter-scala against circe on the per-frame paths
+
+2026-11-30, spike branch `jsoniter-spike` (3c084ff1) off `signal-writer` at beed67db. **Not
+built.**
+
+**Question.** Every JSON the runtime reads or writes is circe. jsoniter-scala codecs read and
+write bytes with no `Json` tree between. What would a switch buy on the paths that pay per
+frame (the WS decode of a frame, the signals frame), and what would it cost?
+
+**How.** A `JsonBench` in the `benchmarks` module with jsoniter-scala 2.43.0 (core, and the
+macros at `Provided`). Decode: a `subscribe_entities` delta (two entities, one with four
+attributes, a context) and a `state_changed` event (10 attributes each side), from the text as
+`receiveStreamDecode` gets it (parse to `Json`, the payload, `parsedPayload`, `event.as[..]`),
+against `readFromString` into the same ha-api types by derived codecs (a field-name mapper for
+`EntitiesEvent`'s short keys; attribute leaves kept as circe `Json` through a hand-written
+codec). Signals: ten entries through `Datastar.patchSignals(Map)`, against a derived codec of
+the fixed shape and a writer over the same sorted dotted paths. Decoded values and signals bytes
+were asserted equal in setup. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`.
+
+**Numbers.**
+
+| | circe | jsoniter-scala |
+|---|---|---|
+| decode `subscribe_entities` delta | 2.75 ± 0.37 µs, 9,269 B/op | 0.73 ± 0.02 µs, 2,336 B/op |
+| decode `state_changed` | 6.56 ± 0.26 µs, 18,688 B/op | 3.17 ± 1.37 µs, 9,240 B/op |
+| signals frame, ten entries | 2.00 ± 0.10 µs, 4,824 B/op | fixed shape 0.23 µs, 1,432 B/op; path writer 1.77 µs, 5,264 B/op |
+
+**Verdict.** The decode is 2 to 4x faster and allocates a quarter to a half, which is about 2 µs
+a frame: 0.01% of a core at 50 frames/s. The signals writer that handles the runtime's dynamic
+shapes saves 11% of time and allocates 9% more; only a shape known at compile time (not what
+the nodes produce) gets 8x. Against that, `Json` is a value type in the model
+(`EntityState.attributes`, `Patch.Signals`, the CEL bindings, the dump and chart builders: 441
+lines in `fh-dashboard-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
+circe for everything else: two stacks and two error types. Its defaults need care on HA's
+traffic: `mapMaxInsertNumber` is 1,024 and the first `subscribe_entities` frame holds every
+entity, the discriminator must be the first key, and `BigDecimal` is capped at 34 digits.
+
+**Worth asking again if** a frame rate in the hundreds a second is measured on a real house with
+the decode visible in a cpu profile, or the first full-state frame (not measured here) shows as
+a connect or reconnect stall.
+
+## A disposable classloader for pkl, and another collector for the build's heap
+
+2026-11-28, main at f199adbf. **Both rejected on measurement.**
+
+**Question.** Two ways to stop the add-on's figure rising after a build, without a second JVM or
+a `System.gc()`. (a) pkl-core's stdlib is a JVM-wide static whose Truffle inline caches keep the
+evaluated site reachable; `evaluateOutputText` returns a `String`, so evaluating pkl-core in a
+child-first classloader and dropping the loader would make the whole graph collectable. (b) Does a
+collector other than SerialGC return a build's committed heap by itself, so the heap-ratio flags
+and the explicit GC are unnecessary?
+
+**How.** (a) A spike: pkl-core 0.33.0 in a `URLClassLoader` with the platform loader as parent,
+`Class.forName` on a `Function<String,String>` wrapper, one evaluation per loader, loader dropped,
+`System.gc()` three times, `WeakReference` on the loader. Bisected over the evaluation steps
+(nothing / `preconfigured()` / `build()` / eval / eval + close), and repeated with a bare
+`org.graalvm.polyglot.Engine` and no pkl on the loader, on Truffle 25.2.4 and the shipped
+25.4.4.1.1. (b) `scripts/memory/heap-return.java`: `-Xms64M -Xmx512M -XX:ActiveProcessorCount=4`,
+a 120 MB build transient held live and dropped to a 60 MB live set, 90 s of true idle, no explicit
+GC, one reading a second.
+
+**Numbers.** (a) a loader that only loads a class, or only calls `preconfigured()`, is collected.
+`build()` — with no evaluation — keeps it ALIVE at +7 MB metaspace; a full eval at +12 MB per run,
+~13 MB of metaspace never unloaded across runs. A bare `Engine.create()` + `close()` pins its
+loader too, with no pkl and no languages on it. (b) committed after the burst / after 90 s idle:
+Serial 136 / 136, G1 250 / 252, G1 with `G1PeriodicGCInterval=10s` 250 / 252, Shenandoah satb
+190 / 191, generational 189 / 191 MiB. G1's periodic GC collects the garbage (used 248 → 127) but
+does not uncommit. Shenandoah's worst pause was 0.3 ms against Serial's 10 ms, at ~40 MiB more RSS.
+
+**Verdict.** The retention itself has since been removed without a loader (`PklBuild.unpinned`, ADR 0036).
+A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
+when the engine is created, before any guest code runs, and `LogManager.reset()` does not release
+it. And no collector uncommits on its own at this heap size, so the only ways to a smaller resting
+figure are a smaller `-Xmx` or the explicit GC — the first is [ADR 0036](adr/0036-memory-is-a-size-not-a-sweep.md)'s answer. Serial stays.
+
+**Worth asking again if** pkl-core or Truffle stop registering at engine creation (the classloader
+route becomes real, and cheap), or a collector gains idle uncommit for a committed-but-empty heap.
+
+## An evaluation worker: a second JVM kept across edits
+
+2026-11-28, main at f199adbf. **Built, measured, removed.**
+
+**Question.** pkl's evaluated site stays reachable through its static stdlib caches (~85 MB per
+evaluation, up to three; the Pi held 285 MiB of tenured after a build). A child JVM per edit was
+rejected on latency (1.2 s per edit, #710). Would one worker JVM, kept across an editing session
+and exited after 60 s idle, move that pin out of the server while keeping the edits fast?
+
+**How.** `PklEvalWorker` + `PklEvalClient` (deleted with this entry): one process for the server, a
+NUL-separated request line and a length-prefixed reply, its own `-Xmx256M`, C1-only,
+`FH_PKL_WORKER_IDLE_MS` 60 s and `FH_PKL_WORKER_EVALS` 20, selected by `FH_PKL_EVAL=worker`. Five
+edits on the live house with `scripts/memory/scenario.sh`, which reports the whole process tree.
+
+**Numbers.** Tree RSS MiB, 320M cap. In process + trim: boot 621, peak 660, idle 622. Worker +
+trim: boot 748, peak 939, idle 562 once it had exited. Edits 2269/2765 ms against 1549/1719, and
+1053 against 502 once warm (the worker is C1-only to keep its start cheap).
+
+**Verdict.** (The pin has since been removed in process, `PklBuild.unpinned`, ADR 0036, so a worker
+has nothing left to save.) The pin moves rather than disappearing: the worker evaluates in process too, so it
+carries the same ~three pinned evaluations plus a second JVM's metaspace, code and threads. 1.5
+points of idle for +279 MiB through an edit and half the speed is not a trade on a Pi, so the code
+was removed rather than kept behind an off-by-default flag.
+
+**Worth asking again if** the evaluator stops pinning in process (then a worker has nothing to
+isolate), or on a host where the burst cost is irrelevant and only the idle figure is metered.
+
+## A whole send as one event, and "add this member" after a lost send
+
+2026-12-04, `live-sources-signals` at 1a85ecdc. **Not built.**
+
+**Question.** After a send the page missed, a list a change decides is sent whole (ADR 0011,
+statement 4: a send is one update, and every part of it must survive being sent again). Could it be
+the usual leaves and places instead? The decision is ADR 0011's; this entry keeps the spike.
+
+**How.** "Add this member" is right only if the server plans from the list the page has, so it needs
+two things. (a) A send applied whole or not at all: one event of our own, unpacked by a small
+handler on the bundle's exported `watcher`, run on the vendored Datastar over a stream that dies
+mid-send. (b) The session's `holds` as each recent send left it, in `OracleSuite`.
+
+**Numbers.** A three-part send cut short: 2 of 3 parts applied as separate events, 0 of 3 as one
+event, 3 of 3 when it arrived. With (b) alone, a lamp that changed and changed back over a half-applied
+send left a member on the page twice. With both, two runs of the suite found no wrong page.
+
+**Verdict.** It works, for bytes on a rare path: a tab switch loses no send, so only a stream that
+broke unnoticed pays, and only for lists a change since decides. The price is an event format and
+page code of our own, and the per-send records step 1 of the live-sources plan deleted (`Kept`). A
+position on every `holds` entry was tried too; it also passes, still fills the list, and is the
+stamp step 10 deleted.
+
+**Worth asking again if** streams are seen to break often on real tablets, with large lists in them.
+
+## A node's digest from its render inputs, not its bytes
+
+2026-08-30, main of then, issue #230 (was ADR 0029). **Not built.**
+
+**Question.** A page load sent the document form but recorded a digest of the patch form in
+`holds`, so the walk rendered each node a second time only to hash it. Would hashing the render's
+inputs instead (`Digest.of(cardName, shownVars, cellClasses, id, childDigests)`) remove that
+second render?
+
+**How.** Built in full: an input digest per leaf and per member (recursive for members), `Painted`
+carrying the digest instead of bytes, gated by a hedgehog suite holding equal digest ⟺ equal bytes.
+`RenderBench`, `-f 1 -wi 4 -i 3 -prof gc`, interleaved against main.
+
+**Numbers.** B/op, main → input digest: `page` 2,223,937 → 2,622,634 (+17.9%), `pageFlat`
+4,666,644 → 5,261,698 (+12.7%), `pageNarrow` 5,302,695 → 6,033,703 (+13.8%), `pageSet`
+4,889,556 → 5,671,944 (+16.0%). Input digests only on signalled nodes: still +12.8% to +16.0%. The
+top allocation site was the canonical input string itself.
+
+**Verdict.** A card's patch fragment is the smallest rendering in the system, so its canonical
+inputs are about as large as its bytes and cost more to build than the bytes cost to hash. The
+question has since gone: ADR 0012 keeps a node's byte-slot values in `holds` and compares them as
+they are, so nothing is hashed and the walk renders no second form.
+
+**Worth asking again if** something must be fingerprinted whose rendering is large next to its
+inputs.
+
+## One shared lookup helper in `placesOf`
+
+2026-12-18, branch `changes-as-events` (#776). **Not built.**
+
+**Question.** `MemberGraph.placesOf` dedups the touched candidates and finds each one's place in
+two near-copies (a few, scanned; many, through a table). Would one helper for both read better at
+no cost?
+
+**How.** Built as `placeIn` (f5fd2af1). `RenderBench` lean A/B against 50c7600b, `-f 2 -prof gc`,
+three runs, then escape analysis off for bytes.
+
+**Numbers.** `publishSet` (20 touched, the table case): +15%, +23%, +8% time; bytes equal with
+escape analysis off. The helper did a `get` and a `put` per candidate where the original did one
+operation; with `putIfAbsent` still +4% and +16% over two runs, against a base that itself moved
+between 5.0 and 6.9 µs.
+
+**Verdict.** Tidiness only, and slower in every run, if within this machine's noise for the last
+two. Reverted to the two copies (f327c5b3).
+
+**Worth asking again if** `placesOf` changes for another reason, or a profile puts it near the top.
+
+## Sharing per-candidate values between sets and aggregates
+
+2026-12-19, branch `share-per-candidate` (#787, draft PR #795). **Not built.**
+
+**Question.** A set's guard and an aggregate's `where` over the same candidates decide the same
+conjuncts (a "term": one guard operand or one order term) once each. Would evaluating each term
+once per candidate, shared by every set and aggregate that reads it, make a step cheaper? And
+would `first()` holding its candidates in order, folded per change like a set, beat re-reading
+every present candidate's order keys on each change?
+
+**How.** `SharedTermsBench` (PR #795, cb0bb79e): 100 candidates, 10 sessions, a two-clause set
+ordered by an attribute, with a count, an `any` and a `first(order)` over the same `where`;
+`toggled` flips one candidate's presence, `dimmed` moves one's order key. JFR CPU shares on main
+for it, `AggregateBench` and `RenderBench.publishSetGuarded`. Then the `first()` fold was built
+(`Aggregate.Ordered`, the present places and keys in two vectors, placed through the set's
+binary-search insert; the leader its head; 03a620b5, reverted in a00bd674) and A/B'd,
+`-f 2 -prof gc`.
+
+**Numbers.** Terms: duplicated guard evaluation 3.8% (`toggled`) and 3.7% (`dimmed`) of a frame,
+aggregate presence checks ~6% and ~1%; `publishSetGuarded` duplicates nothing. The `first()`
+re-read was the big item: 19.6% / 14.2% of `SharedTermsBench`, 33.6% of `AggregateBench.toggled`.
+The fold, against that:
+
+| bench | before | after |
+|---|---|---|
+| `AggregateBench.steps` | 1.44 µs, 3,224 B | 2.30 µs, 5,248 B |
+| `AggregateBench.dimmed` | 14.9 µs | 18.2 µs (+26% B) |
+| `AggregateBench.toggled` | 25.5 µs | 27.5 µs |
+| `SharedTermsBench.toggled` / `dimmed` | 43.8 / 35.7 µs | 41.8 / 36.2 µs |
+
+`RenderBench.publishSet*` and `BulkFoldBench` equal. In the fold's profile, rebuilding the two
+vectors (`SetChanges.merged`, `VectorBuilder`) was 60% of it, plus comparing every key to decide
+whether the order changed.
+
+**Verdict.** Neither built. Terms save under 4%. The fold swaps an O(n) key read for an O(n)
+copy: a set pays that copy because it needs positions to place elements, `first()` reads only
+the head. At house sizes (tens of candidates) the re-read is about a microsecond per change.
+
+**Worth asking again if** a `first()` runs over hundreds of candidates, an aggregate needs more
+than the head (a `take(n)`), or terms get expensive (a CEL guard over a fetch). For `first()`, the
+shape to try is a sorted tree keyed by (order key, place), O(log n) per change, not the set's
+list.
+
+## The converted attribute map, carried across a tick
+
+`EntityState.javaAttributes`, the attributes as CEL reads them, is rebuilt at every state change,
+also when no attribute moved. Carry it over?
+
+**Numbers.** 3.4% of a signals tick's allocation (`RenderBench.resumeSignals`, async-profiler). The
+same profile named items worth three and six times as much.
+
+**Verdict.** Not built. It needs an `Attributes` type owning the JSON map and its derived view, a
+hand-written `equals` on the core state type, and about 45 call sites changed.
+
+**Worth asking again if** a profile puts it well above that.
+
+## The starvation warning at boot
+
+**Question (2026-12-23).** On a Pi, cats-effect logs "Your CPU is probably starving" a few seconds
+after `site.pkl evaluated`. What runs on a compute thread that should not?
+
+**How measured.** The add-on jar booted against a real house on one core, with GC logged and the
+starvation checker tightened to 200 ms / 50 ms.
+
+**The numbers.** Pkl and file work is already on the blocking pool. The warning just before
+`dashboard … compiled in` lands at the end of a stop-the-world `Pause Full (Metadata GC
+Threshold)` in all three boots that warned there (164, 177 and 208 ms); a fourth had a 167 ms pause
+and no warning. A pause stops every thread, so no pool avoids it. One or two earlier warnings per
+boot, while the server starts, match no pause and are unexplained.
+
+| boot (two runs each) | full GCs | late timers | RSS, settled |
+|---|---|---|---|
+| as shipped | 4, 4 | 2, 1 | 560, 640 MiB |
+| `-XX:MetaspaceSize=192M` | 1, 1 | 2, 3 | 813, 763 MiB |
+
+**Verdict: no flag.** Raising the threshold removes three of the four full collections and no
+warnings, and costs about 190 MiB, because those collections are also what keeps the heap small.
+
+Decoding and compiling do hold a compute thread: 2.3 s and 3.6 s cold on one core. Alone in a probe
+(40 one-second timers beside 1 s steps of CPU, one core) that made timers 84-125 ms late, and at
+most 8 ms late under `IO.blocking`, so they run there. On the real boot it changed no warning.
+
+**Reopen if** the warning shows up while the server is serving, not booting.
+
+## jsoniter-scala for decoding the evaluated site
+
+**Question (2026-12-23).** Is circe the cost when the evaluated site is decoded?
+
+**The numbers.** A real 733 KB site on one core: parse 173 ms and decode 710 ms the first time, 17
+and 125 ms the second, 2.3 and 11.6 ms after 60 rounds.
+
+**Verdict: no.** 98 % of the first decode is the cold JVM, which another library would pay too, and
+it happens beside an evaluation of several seconds. The per-frame paths are a separate entry above.
+
+## A language server for CEL
+
+2026-12-30. **Not worth doing.**
+
+**Question.** The editor colours the CEL in a Pkl string. Would a CEL language server complete in it too?
+
+**How.** Read the packages and their repositories; nothing was built. The one that runs in a browser is
+`codemirror-cel` 0.1.1, a fork of `celsp` (Rust) as WASM in a worker.
+
+**Verdict.** It takes a whole document per expression and variables of primitive, list or map types, so
+it would know nothing of `value.state`, an entity's attributes or our own functions, which is what an
+author would want completed; the string inside Pkl would be ours to map both ways. It is ~720 kB, has
+had two releases, both in March 2026, and nobody else uses it.
+
+**Reopen if** it takes typed declarations as cel-java does, or one is made by the CEL project itself.
+
+## A class archive kept across restarts (AppCDS)
+
+**Question (2026-12-23).** Class metadata is the largest part of the add-on outside the heap (144 MB
+on the Pi). Does `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=…`, which maps the classes from
+a file the previous run wrote, lower the resident memory?
+
+**How measured.** The add-on jar on a real house, one core, 512M heap, site and minifier caches empty,
+33 s after serving, two boots each; the archive written by an earlier boot.
+
+| | settled RSS, MiB | private part | full GCs | first log to serving |
+|---|---|---|---|---|
+| no archive | 470, 475 | 438, 443 | 4, 4 | 20.8, 18.6 s |
+| archive | 509, 512 | 466, 469 | 1, 1 | 15.9, 21.2 s |
+
+**Verdict: no.** The full collections it saves are the ones the metaspace threshold triggers, and
+those keep the heap small, so the process ends larger. It also costs a 110 MB file, about 3 s at the
+exit that writes it, and an error line per boot, since the archive refuses
+`--enable-native-access`. An earlier measurement (2026-11-15) had it 21 MiB smaller and booting 30 %
+faster, on a build that forced full collections itself.
+
+**Reopen if** boot time matters more than memory: measure more boots than two.
+
+## Other ways to stop pkl keeping a site
+
+2026-12-25, `pkl-unpinned` (#899), pkl 0.33.2. **None built; `unpin.pkl` stays.**
+
+**Question.** `PklBuild.unpinned` works around pkl from outside: it evaluates a module that calls every
+standard library method taking a function, four times. Is there a cleaner way, and does it slow a boot?
+
+**What pkl does.** Its standard library is loaded once per JVM, on purpose (`StdLibModule`: "statically
+shared singletons when running on JVM"). Each call of a passed function there goes through an
+`ApplyVmFunction*Node`, whose `evalDirect` remembers the function's call target, three of them being
+Truffle's default limit; the fourth replaces them all with `eval`, which remembers nothing. A call
+target leads to the function's code, from there to the classes it used, and so to the whole evaluated
+site. `Evaluator.close()` does not reach the shared part. pkl's main branch is the same, and five
+searches of its issues found no report.
+
+**How.** The reference house on a 22-core laptop, JVMs with `-XX:ActiveProcessorCount=4`.
+`scripts/memory/pkl-live.java` for the live set; the holder was found in a heap dump's dominator tree.
+The native binary is pkl's own release for linux-amd64, run as `pkl eval -f json site.pkl`. The loader
+spike is one `URLClassLoader` per evaluation holding only `org.pkl`, with Truffle in its parent (the
+earlier classloader entry had Truffle inside). Startup: ten fresh JVMs, alternating.
+
+**Numbers.**
+
+| | a build | memory |
+|---|---|---|
+| nothing | 0.7–1.2 s once warm | live 103, 177, 248, 31, 32, 46 MB after each of six |
+| `unpin.pkl` | 0.9–1.0 s once warm | live 29–31 MB, once 45; server 502 MB at boot, 256M heap |
+| native binary per build | 1.3 s, 3.6 s of CPU, same JSON | server 384 MB at boot, 128M heap, the site read from the eval cache; the child peaks at ~445 MB |
+| a loader per build | 1.2–1.9 s | live 100 to 407 MB over five, every loader still alive |
+
+First evaluation in a fresh process, mean of five: 1.92 s without `unpin.pkl`; 1.95 s with it, 0.57 of
+that being the unpinning. The difference is inside the spread. Not timed on the Pi.
+
+**Verdict.** The native binary is the cleanest shape, but its command line refuses a heap limit, so
+every build adds ~445 MB beside the server, and it adds 88 MB to the image; its arm64 build was not
+tried. A loader cannot work: Truffle keeps each loader it found a language through in a static map
+(`LanguageCache.runtimeCaches`). Not tried: resetting the library's nodes by reflection, or a patched
+pkl-core, both of which lean harder on pkl's insides than calling its public methods does.
+
+If the workaround stops working the output stays right and the memory comes back, which at 256M can
+run out. `PklUnpinnedSuite` fails first: when a finished evaluation is still held, and when pkl has a
+method taking a function that `unpin.pkl` does not call.
+
+**Worth asking again if** pkl clears or scopes its shared library (then delete `unpin.pkl`), or its
+native binary takes a heap limit.
+
+## Inlining the framework's stylesheet
+
+2026-12-28, at 8e6ad3ef. **Not worth doing.**
+
+**Question.** Lighthouse lists BeerCSS as the longest request the first paint waits for. Would
+inlining it, and the text font's sheet, paint sooner?
+
+**How.** A test page behind a proxy that gzipped and made the change, in Chromium on a first visit
+with nothing cached. Slow is 1.6 Mbit/s, 150 ms and a quarter of the CPU speed (2 loads each);
+Wi-Fi is 30 Mbit/s, 5 ms and half the CPU speed (4 loads each).
+
+| First paint, gzipped | Linked | Inlined |
+|---|---|---|
+| No chart, slow | 708-716 ms | 620-640 ms |
+| No chart, Wi-Fi | 76-100 ms | 80-100 ms |
+| A chart shown, slow | 2048-2056 ms | 2052-2104 ms |
+
+**Verdict.** At most 0.1 s, once per device, for some 17 KB more in every page. Whether the answers
+are compressed at all is what counts: without gzip the first row is 1.9 s and the last 6.6 s.
+
+**Reopen if** the sheet grows by a lot, or pages stop being served compressed.
+
+## Sharing a node's render between viewers
+
+2026-12-29, at 10f7c66c8. **Not worth keeping:** it was built, and is taken out.
+
+**Question.** A cache per dashboard held each node's last HTML, keyed by its byte slots' values, so
+that viewers woken by one change shared a card's render. What does it save?
+
+**How.** What uses it was counted on a real site. The cost is `RenderBench`'s `resumeMorphs` and
+`resumeMorphsFanout`: one and ten viewers pulling a tick that moves the HTML of 20 cards, with and
+without the cache, taking turns.
+
+**Numbers.** 2,048 of the site's 2,147 live values are signals, which never touched the cache. The
+other 99 are in more-info popups, so it helped only when two browsers had the same popup open.
+
+| 20 cards' HTML moved | With | Without |
+|---|---|---|
+| One viewer | noisy, 85 KB | 65 µs, 85-87 KB |
+| Ten viewers | 213 µs, 384 KB | 301 µs, 522 KB |
+
+**Verdict.** About 4.4 µs a card, for ten viewers together. Against it stood a key, eviction by viewers
+on two windows, emptying on a swap, two suites, and a rule for every reader. The page's own walk and a
+host's fill never went through it (#130, #224): a flip's fill is about 730 µs at ten viewers, once in
+a while.
+
+**Worth asking again if** cards' HTML moves often with many viewers on the same page. One render per
+change set, handed to every session at that version, would then be the simpler shape to try.
+
+## A shared base for cards that are a row
+
+2026-12-29. **Not worth doing.**
+
+**Question.** The tile and the slider both lay out an icon, a label and a reading in a row. Would one
+base class for them make the library smaller?
+
+**How.** Built on both cards; every golden stayed the same.
+
+**Verdict.** 58 lines added and 64 removed, for a `row.` prefix throughout both cards and a special
+case in `ActiveNode`.
+
+**Worth asking again if** a third card needs the same row with the same options.
+
+## A typed expression tree
+
+2026-12-29. **Not worth doing.**
+
+**Question.** The build types each expression and the compile types the nested ones again. Would typing
+that answers a tree, which the compile then lowers, be less code or make a failing compile
+impossible?
+
+**How.** Read through, not built. The times were measured on a real site's 11,049 expressions.
+
+**Numbers.** About 25 lines would go (the CEL iterator through `Evaluator.build`, `read` and `step`),
+and a typed copy of every source and step that holds an expression is at least as many. Typing the
+whole site takes 2-3 ms warm. Picking each comparison at build saves 3-4 ns each time it runs.
+
+**Verdict.** Every expression is already type-checked and its CEL compiled before a dashboard is
+served, so there is no safety to gain. The compile could still fail: a posted value read outside a
+call is found there, not by the types. `StepsSuite` holds that every chain of three steps answers its
+declared type.
+
+**Worth asking again if** typing shows in a site's build time, or the build and the compile disagree
+about a type.
+
+## Cards written as `row { cardA { … } cardB { … } }`
+
+2026-12-31. **Pkl cannot say it.**
+
+**Question.** Could a page be nested blocks, a card's name and its body, with no call, no `new` and no
+parentheses?
+
+**How.** Each shape evaluated against a real home (Pkl 0.33.2), beside the same row written as today, and
+both language servers asked what they complete in it.
+
+**Answer.** In a body, `cardA { … }` is the property `cardA`, and a property is there once:
+
+| Shape | |
+|---|---|
+| `row { entityCard { … } entityCard { … } }` | `Duplicate definition of member` |
+| `c.entityCard(e) { … }` | a syntax error: an amended call needs its parentheses |
+| `new c.Row { c.title("a") }` | `cannot have an element`: a typed object takes properties alone |
+| `c.row(new { new { entity = e } })` | nothing says which card it is |
+| `tiles(new { [e] { icon = "…" } })`, a `Mixin` of a `Mapping` | the same page as today, and completed; an entity is there once, and all are one kind of card |
+
+Pkl's maintainers find `{}` alone
+[too hidden, and ambiguous](https://github.com/apple/pkl/discussions/419).
+
+**Worth asking again if** Pkl drops the parentheses of an amended call, or lets a typed object have
+elements. [`foo.bar { }`](https://github.com/apple/pkl/issues/423), planned for 0.34, does neither.

@@ -1,0 +1,107 @@
+/// A tile that knows nothing about Home Assistant: an icon, a label, a value,
+/// an optional secondary line, an optional tap, and places beside it and under it. HA's
+/// entity card is `components/entity.pkl`'s `EntityCard`, which only fills these.
+module components.base.tile
+
+import "../../core/badge.pkl" as badgeMod
+import "../../core/icon.pkl" as icons
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+import "../../core/text.pkl" as textMod
+import "button.pkl" as buttonMod
+
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+const local valueSlot: slotMod.Slot = slotMod.slot("value")
+const local secondarySlot: slotMod.Slot = slotMod.slot("secondary")
+const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
+const local bottomSlot: slotMod.NodesSlot = slotMod.nodes("bottom")
+
+/// The tile. `label`, `value`, `secondary` and `icon` each take a literal or
+/// a reading; the card decides how each is carried.
+open class Tile extends nodeMod.ActiveNode {
+  card = "tile"
+  cardDef = new nodeMod.CardDef {
+    // What is in the places are nodes, so the tile is structure and everything
+    // on it that moves is a signal. The tap, its guard and its dimming are the
+    // ROW's, which holds neither place, so a press there never also posts the
+    // tile's and a refused tile does not dim its latch.
+    // The icon in the shared badge, which is also the spinner's host, then the
+    // label with its value and second line under it.
+    tag = "article"
+    classes = "fh-card fh-entity fh-tile-card"
+    template = """
+        <div class="fh-tile \(tapMod.tappable.ifSet("fh-tappable")) \(tapMod.refusedNow("fh-disabled"))"\(tapMod.tappable.ifSet("\n  " + tapMod.clickAttr))\(tapMod.guard)>\(badgeMod.seat("", "\(badgeMod.icon)", badgeMod.tapSpin))<span class="fh-lines"><span class="\(textMod.BOX)">\(textMod.liveRun(labelSlot))</span>
+        \(valueSlot.ifSet(#"<span class="fh-reading \#(textMod.BOX)">\#(textMod.liveRun(valueSlot))</span>"#))\(secondarySlot.ifSet("\n  " + #"<span class="fh-sub \#(textMod.BOX)">\#(textMod.liveRun(secondarySlot))</span>"#))</span></div><div class="fh-tile-end">\(endSlot)</div><div class="fh-tile-bottom">\(bottomSlot)</div>
+      """
+    // The row and its on look are `core/css.pkl`'s. The
+    // card's padding is on the row, so the whole card still answers a press;
+    // each card in `bottom` is a full-width cell under it. Its place, like
+    // `end`'s, is the tile's own box, so what it spaces by is the tile's inset
+    // and never that of a card in it.
+    css = """
+      .fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}
+      .fh-tile-end{display:flex;align-items:center;gap:.25rem;margin-inline-start:var(--fh-inset)}
+      .fh-tile-bottom{display:flex;flex-direction:column;gap:1rem;grid-column:1/-1;margin-block:calc(1rem - var(--fh-inset-block)) 1rem}
+      .fh-tile-bottom>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
+      :is(.fh-tile-end,.fh-tile-bottom):empty{display:none}
+      .fh-tile-end>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
+      .fh-tile .fh-reading{font-size:.875em}
+      """
+  }
+  hidden label: String|slotMod.Reading = ""
+  /// What the tile reads out, null for nothing. A reading is carried as a signal
+  /// (ADR 0017): a temperature ticking costs a few bytes instead of the tile.
+  hidden value: (String|slotMod.Reading)? = null
+  hidden secondary: slotMod.Secondary? = null
+  /// An MDI name (`mdi:lock`) or a reading of one, null for no badge.
+  hidden icon: icons.Icon? = null
+  /// Null opts the card out of clicks entirely.
+  hidden tapAction: tapMod.TapAction? = null
+  /// See `Button.subject`.
+  hidden subject: String? = null
+  /// Right of the text: `end { c.tap.toggle(l) }`. Each its own tap, outside
+  /// the tile's.
+  hidden end: Listing<buttonMod.Placed?> = new {}
+  /// Under the text, at the tile's full width, HA's card features:
+  /// `bottom { c.bar.percent(e) }`.
+  hidden bottom: Listing<buttonMod.Placed?> = new {}
+  /// The places as shown, their [[nodeMod.SubjectButton]]s filled in by a
+  /// subclass that knows an entity.
+  hidden shownEnd: List<buttonMod.Placed?> = end.toList()
+  hidden shownBottom: List<buttonMod.Placed?> = bottom.toList()
+  /// Refuses the tap and wears `fh-disabled` while it holds, ORed with the
+  /// tap's own refusal, as `Button.disabled`.
+  hidden disabled: nodeMod.BooleanInput? = null
+  slots {
+    endSlot.of(buttonMod.placed(shownEnd))
+    bottomSlot.of(buttonMod.placed(shownBottom))
+    slotMod.subject.of(subject)
+    slotMod.liveText(labelSlot, label)
+    when (value != null) {
+      slotMod.liveText(valueSlot, if (value is slotMod.Reading) slotMod.textReading(value) else value)
+    }
+    badgeMod.iconOf(icon)
+    slotMod.secondary(secondarySlot, secondary)
+    // A class and a click guard, not `disabled`: an `<article>` cannot be
+    // disabled.
+    ...tapMod.tapSlots(tapAction)
+    ...badgeMod.slots(active)
+    nodeMod.disabledSlot(disabled)
+  }
+  function label(l: String|slotMod.Reading): this = (this) { label = l }
+  /// `.value(null)` reads out nothing.
+  function value(v: (String|slotMod.Reading)?): this = (this) { value = v }
+  function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
+  /// `mdi:thermometer`, or the `mdi-thermometer` class spelling; or read,
+  /// `.icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))`.
+  /// `.icon(null)` for no badge.
+  function icon(i: icons.Icon?): this = (this) { icon = i }
+  /// `.tapAction(null)` for no click at all.
+  function tapAction(t: tapMod.TapAction?): this = (this) { tapAction = t }
+  function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+  /// Adds to [[end]]: `.end(c.tap.toggle(l))`, or several, `.end(new { a; b })`.
+  function end(xs: buttonMod.Placing): this = (this) { end { ...buttonMod.several(xs) } }
+  /// Adds to [[bottom]], as `.end(…)`.
+  function bottom(xs: buttonMod.Placing): this = (this) { bottom { ...buttonMod.several(xs) } }
+}

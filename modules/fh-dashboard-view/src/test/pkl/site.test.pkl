@@ -1,0 +1,165 @@
+/// The ENTRYPOINT's shape (ADR 0021): one module, an island itself, holding every
+/// other the instance serves, by key.
+///
+/// Worth pinning because the whole authoring story rests on two Pkl properties
+/// that are easy to break by accident and silent when broken: the mapping's
+/// default must be an `entry`, so a key amends into existence without `new`,
+/// and an imported module that amends `entry.pkl` must satisfy the same type,
+/// so a big dashboard can live in its own file.
+///
+/// Outside `lib/` for the usual reason — see `components.test.pkl`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/site.pkl" as siteMod
+import "../../main/resources/dashboards/lib/components.pkl" as c
+import "../../main/resources/dashboards/lib/hass.pkl"
+import "../../main/resources/dashboards/lib/theme.pkl" as themeMod
+import "../../main/resources/dashboards/lib/theme-beer-palettes.pkl" as palettes
+
+// A stand-in for a dump user: this suite has no `@fh-home`, and what it pins is
+// the SHAPE an access rule takes, not where the users came from.
+local const function u(id: String): hass.User = new {
+  user_id = id
+  user_name = id
+  is_admin = false
+  is_owner = false
+}
+
+// An inline island: no `new`, just a key amended into existence.
+local inlineSite = (siteMod) {
+  card = (c.islands) {
+    default = "home"
+    islands {
+      ["home"] {
+        title = "Home"
+        card = c.title("hi")
+      }
+    }
+  }
+}
+
+// An island living in its own module, pointed at by a key. Note the CALL
+// form of `import` — the declaration form does not parse in a value position.
+local importedSite = (siteMod) {
+  card = (c.islands) {
+    islands {
+      ["kitchen"] = import("site-kitchen.pkl")
+    }
+  }
+}
+
+// A site whose islands do not all share one access rule (issue #89): the
+// site sets the strict default and individual islands step out of it.
+local accessSite = (siteMod) {
+  access = c.access.admin
+  card = (c.islands) {
+    islands {
+      ["wall"] { access = c.access.public; card = c.title("hall") }
+      ["secret"] { access = c.access.admin; card = c.title("shh") }
+      ["mine"] { access = c.access.users(List(u("u1"), u("u2"))); card = c.title("mine") }
+      ["home"] { card = c.title("hi") }
+    }
+  }
+}
+
+// Every `*.dashboard.pkl` beside this module, keyed by its filename — the
+// glob-import recipe, which needs no support from the library: an entrypoint
+// can name its islands by CONVENTION rather than one line each, and pkl's
+// analyzer resolves the glob, so the server watches each matched file.
+local globbedSite = (siteMod) {
+  card = (c.islands) {
+    islands {
+      for (path, dash in import*("*.dashboard.pkl")) {
+        [path.replaceAll(".dashboard.pkl", "")] = dash
+      }
+    }
+  }
+}
+
+local themedSite = (siteMod) {
+  theme { palette = "dusk"; tokens { ["divider-color"] = "#444444" } }
+  card = c.title("x")
+}
+
+local const function dusk(k: String): String = palettes.byName["dusk"].tokens[k]
+
+facts {
+  ["a key amends into existence, no `new` needed"] {
+    inlineSite.every.keys == Set("_site", "home")
+    inlineSite.every["home"].title == "Home"
+    inlineSite.output.value.inside["_site"].default == "home"
+  }
+
+  ["the key is the slug, and an imported module is the same type"] {
+    importedSite.every.keys == Set("_site", "kitchen")
+    importedSite.every["kitchen"].title == "Kitchen"
+  }
+
+  ["a glob import names dashboards by filename convention"] {
+    globbedSite.every.keys == Set("_site", "site-attic")
+    globbedSite.every["site-attic"].title == "Attic"
+  }
+
+  ["a theme's class rules keep the classes the runtime selects on"] {
+    (new themeMod.Theme { classes { ["fh-cell"] = "fh-cell s12"; ["fh-group"] = "g fh-group" } }).classes.length == 2
+    module.catch(() -> (new themeMod.Theme { classes { ["fh-cell"] = "s12" } }).classes).contains("keepsFhCellAndFhGroup")
+    module.catch(() -> (new themeMod.Theme { classes { ["fh-group"] = "" } }).classes).contains("keepsFhCellAndFhGroup")
+    module.catch(() -> (new themeMod.Theme { classes { ["chip"] = "x" } }).classes).contains("startsWith")
+  }
+  ["only the site has a theme, and only its island carries one"] {
+    !inlineSite.every["home"].cards.isEmpty
+    !inlineSite.every["home"].hasProperty("theme")
+    inlineSite.every["_site"].theme == siteMod.theme
+  }
+
+  ["the site's theme is fjord unless it says otherwise"] {
+    siteMod.theme.tokens["primary-color"] == palettes.byName["fjord"].tokens["primary-color"]
+    themedSite.theme.tokens["primary-color"] == dusk("primary-color")
+    themedSite.theme.tokensDark["primary-color"] == palettes.byName["dusk"].md3Dark["primary"]
+    themedSite.theme.styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
+  }
+
+  ["a slider's fill is the theme's to choose, on every slider, beside its other class rules"] {
+    !siteMod.theme.classes.containsKey("fh-slider-body")
+    local solid = (siteMod) { theme { sliderFill = "solid"; classes { ["fh-chip"] = "fh-chip mine" } } }.theme
+    solid.classes["fh-slider-body"] == "fh-slider-body fh-slider-solid"
+    solid.classes["fh-chip"] == "fh-chip mine"
+    solid.classes.toMap().filter((k, _) -> !List("fh-slider-body", "fh-chip").contains(k)) ==
+      siteMod.theme.classes.toMap().filter((k, _) -> k != "fh-chip")
+    (new themeMod.Theme { sliderFill = "solid" }).classes["fh-slider-body"] == "fh-slider-body fh-slider-solid"
+    module.catch(() -> (siteMod) { theme { sliderFill = "sold" } }.theme.classes).contains("\"solid\"")
+  }
+
+  ["a palette nobody has fails the build, naming the ones there are"] {
+    module.catch(() -> (siteMod) { theme { palette = "dsk" } }.theme.styles).contains("\"dusk\"")
+  }
+
+  // A role left out would fall back to BeerCSS's own purple.
+  ["every palette names the same roles, light and dark"] {
+    for (_, p in palettes.byName) {
+      p.md3Light.keys == palettes.byName["ha"].md3Light.keys
+      p.md3Dark.keys == palettes.byName["ha"].md3Light.keys
+    }
+  }
+
+  // Access (issue #89). The two halves that matter are the DEFAULT (a site that
+  // says nothing still demands a login — the rule must not fail open) and the
+  // null-means-inherit shape, which is what lets the backend tell "this
+  // dashboard has no opinion" apart from "this dashboard chose the default".
+  ["a site requires a logged-in user unless it says otherwise"] {
+    inlineSite.access.rule.kind == "Authenticated"
+  }
+
+  ["a dashboard that names no rule inherits — it does not pick one"] {
+    inlineSite.every["home"].access == null
+  }
+
+  ["a dashboard can override its site, in both directions"] {
+    accessSite.every["wall"].access.rule.kind == "Public"
+    accessSite.every["secret"].access.rule.kind == "Admin"
+    accessSite.every["mine"].access.rule.kind == "Users"
+    accessSite.every["mine"].access.rule.ids!!.toList() == List("u1", "u2")
+    // The site's own rule is still the one the others inherit.
+    accessSite.access.rule.kind == "Admin"
+  }
+}

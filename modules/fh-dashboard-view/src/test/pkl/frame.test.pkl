@@ -1,0 +1,31 @@
+/// The frame card (`components/base/frame.pkl`): bars at the screen's edges
+/// around the `<main>` a site's pages are in.
+///
+/// Outside `lib/` for the usual reason — see `components.test.pkl`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/components.pkl" as c
+import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
+
+local barred = (c.frame) {
+  header = c.title("Top")
+  main = c.islands
+  nav = c.label("Bottom")
+}
+
+facts {
+  ["no part set: all are empty"] {
+    c.frame.regions.toMap().values.every((r) -> r.isEmpty)
+  }
+  ["the bars sit outside main, the nav a labelled landmark"] {
+    let (t = c.frame.cardDef.template)
+      t.indexOf("{{{header}}}") < t.indexOf("<main") && t.indexOf("{{{nav}}}") > t.indexOf("</main>")
+    c.frame.cardDef.template.contains(#"aria-label="{{navLabel}}">"#)
+    c.frame.slotsByName["navLabel"].value == "Pages"
+  }
+  ["each part is in its own place"] {
+    barred.regions["header"].toList() == List(c.title("Top"))
+    barred.regions["nav"].toList() == List(c.label("Bottom"))
+    (barred.regions["main"][0] as nodeMod.Node).cardDef.template == "{{{inner}}}"
+  }
+}

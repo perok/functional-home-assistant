@@ -1,5 +1,9 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
+import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
+import fh.view.runtime.render.{Patches, Renderer, Send}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import fh.view.testkit.DashboardBuilders.chosenBy
 import cats.effect.IO
@@ -10,7 +14,7 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   NodeId,
-  FetchTemplate,
+  SlotRead,
   Value,
   ValueExpr,
   TemplateSlot
@@ -45,16 +49,19 @@ class VarEnvBench {
 
   private var renderer: Renderer = null
   private var st: Shared = null
-  private var cache: RenderCache = null
-  private var rot = 0L
   private val window = VarKey(NodeId.derived("root"), "window")
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
-    cache = RenderCache.create.unsafeRunSync()
+    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
+    renderer = TestRenderer(dashboard)
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
+    val asked = List.newBuilder[SlotRead]
+    val sent = pull(asked ++= _).html
+    if (FetchBench.morphs(sent) != 1 || asked.result().nonEmpty)
+      sys.error(
+        s"pullPlain is not one card and no read: $sent, ${asked.result()}"
+      )
   }
 
   @Benchmark
@@ -69,27 +76,22 @@ class VarEnvBench {
     * rides on.
     */
   @Benchmark
-  def pullPlain(bh: Blackhole): Unit = {
-    rot += 1
-    val log = renderer.index
-      .ixsOf(FetchBench.PlainId)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, rot))
-    bh.consume(
-      Patches
-        .resume(
-          renderer,
-          cache,
-          log,
-          Map.empty,
-          st,
-          _ => IO.pure(FetchSnapshot.empty),
-          _ => IO.pure(FetchSnapshot.of(Map.empty)),
-          renderer.vars.env(Map(window -> "7d")),
-          Pulled.from(renderer, log, rot)
-        )
-        .unsafeRunSync()
-    )
-  }
+  def pullPlain(bh: Blackhole): Unit = bh.consume(pull(_ => ()))
+
+  private def pull(asked: List[SlotRead] => Unit): Send =
+    Patches
+      .resume(
+        renderer,
+        renderer
+          .entitiesForNode(FetchBench.PlainId, st)
+          .map(SourceKey.Entity(_)),
+        st,
+        reads => { asked(reads.toList); IO.pure(FetchSnapshot.empty) },
+        reads => { asked(reads); IO.pure(FetchSnapshot.of(Map.empty)) },
+        viewerOf(renderer.vars.env(Map(window -> "7d"))),
+        Reached(0L, 0L)
+      )
+      .unsafeRunSync()
 }
 
 object VarEnvBench {
@@ -102,7 +104,7 @@ object VarEnvBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate(entity, chosenBy("window", Windows.presets))
+                HistoryFetch(entity, chosenBy("window", Windows.presets))
               ),
               List(Step.Json, Step.JsonText)
             )
@@ -118,7 +120,7 @@ object VarEnvBench {
     card = LayoutNode.Component(
       "col",
       slots = Slots.kids(
-        (RenderBench.leaf(signals = true)(0).copy(id = Some("plain")) ::
+        (FetchBench.plain ::
           RenderBench.tree(RenderBench.Leaves, 4) ::
           List.tabulate(4)(i => chart(s"sensor.main_$i")))*
       ),

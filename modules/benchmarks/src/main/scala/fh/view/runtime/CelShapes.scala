@@ -2,7 +2,7 @@ package fh.view.runtime
 
 /** The six shipped transform shapes + the hostile ceiling, as the SHIPPED CEL
   * bytes — what the Pkl library bakes today, not a parallel translation. The
-  * shipped runtime ([[fh.view.runtime.Cel]]) compiles exactly these via
+  * shipped runtime ([[fh.view.runtime.decide.Cel]]) compiles exactly these via
   * `str`/`num` (its two registered helpers) plus cel-java's bundled
   * string/list/math/bindings/comprehensions extensions.
   *
@@ -34,8 +34,7 @@ object CelShapes {
   final val TransformUnit =
     """value.state + ('unit_of_measurement' in value.attr ? ' ' + value.attr['unit_of_measurement'] : '')"""
 
-  // The slider's fill, as slider.pkl bakes it for a light (min 1, max 255) —
-  // unrounded on purpose (beer.min.js recomputes the same percentage on load),
+  // The slider's fill, as slider.pkl bakes it for a light (min 1, max 255),
   // wrapped as a "%"-suffixed string.
   final val TransformFill =
     """str(cel.bind(v, 'brightness' in value.attr ? value.attr['brightness'] : null, v != null ? 100.0 - ((double(v) - 1.0) * 100.0 / (255.0 - 1.0)) : 100.0)) + '%'"""

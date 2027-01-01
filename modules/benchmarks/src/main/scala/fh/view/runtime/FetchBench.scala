@@ -1,25 +1,29 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
+import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
+import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink, VarEnv}
+import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import fh.view.history.{History, SeriesSource}
+import fh.view.history.{Histories, SeriesSource}
 import fh.view.model.{
   SlotType,
   CardDef,
   Dashboard,
   LayoutNode,
   NodeId,
-  FetchTemplate,
   Choice,
+  SlotAsk,
   SlotRead,
   Step,
   Value,
   ValueExpr,
   TemplateSlot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.history.Windows
 import fh.view.testkit.Slots
@@ -39,12 +43,11 @@ import java.util.concurrent.TimeUnit
   *
   *   - `pullPlain` — a live pull that moves one card, nothing open: asks
   *     nothing.
-  *   - `reconnectTabOpen` — that card's resume on a reconnect, the chart tab
-  *     open and nothing held: the sweep re-checks every shown node, so the
-  *     tab's four charts are asked.
   *   - `pullChart` — a pull that renders one body chart.
   *   - `pagePrepass` — resolving a page's eight reads.
   *   - `pageWithCharts` — that, plus the page walk.
+  *   - `shown` — whether a page shows a reader of a fetch, as a roll asks per
+  *     open page: one in the selected tab.
   */
 @State(Scope.Benchmark)
 @BenchmarkMode(Array(Mode.AverageTime))
@@ -56,95 +59,99 @@ class FetchBench {
   import FetchBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
   // `st` as a viewer on the declared tab sees it: its panel is open.
   private var tabOpen: (Shared, VarEnv) = null
-  private var cache: RenderCache = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
-  private var rot = 0L
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
+    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
+    renderer = TestRenderer(dashboard)
     val tabEnv = renderer.vars.env(Map.empty)
     tabOpen = (st.viewing(tabEnv), tabEnv)
     resolver = (for {
-      history <- History.create(
-        new SeriesSource {
-          def raw(start: Instant, end: Instant, entityId: String) =
-            IO.pure(
-              List.tabulate(200)(i =>
-                HistoryPoint("1.0", start.plusSeconds(i * 60L))
+      history <- IO(
+        Histories.over(
+          new SeriesSource {
+            def raw(start: Instant, end: Instant, entityId: String) =
+              IO.pure(
+                List.tabulate(200)(i =>
+                  HistoryPoint("1.0", start.plusSeconds(i * 60L))
+                )
               )
-            )
-          def statistics(
-              start: Instant,
-              end: Instant,
-              entityId: String,
-              period: StatisticsPeriod
-          ) = IO.pure(Nil)
-        },
-        // Fixed, so a bucket never rolls mid-run and the warm stays warm.
-        now = IO.pure(asOf)
+            def statistics(
+                start: Instant,
+                end: Instant,
+                entityId: String,
+                period: StatisticsPeriod
+            ) = IO.pure(Nil)
+          },
+          // Fixed, so a bucket never rolls mid-run and the warm stays warm.
+          now = IO.pure(asOf)
+        )
       )
-      r <- FetchResolver.create(history, IO.pure((_, _) => IO.pure(Svg)))
+      r <- Providers
+        .create(List(history), (_, _) => IO.pure(Svg))
+        .allocated
+        .map(_._1)
     } yield r).unsafeRunSync()
-    cache = RenderCache.create.unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
       .unsafeRunSync()
+    checkPremises()
   }
 
-  // Server.answer's shape: an empty set asks nothing.
+  private def checkPremises(): Unit = {
+    def pulled(keys: List[SourceKey]) = {
+      val asked = List.newBuilder[SlotRead]
+      val sent = pull(keys, asked ++= _)
+      (sent.html, asked.result())
+    }
+    val (plain, plainAsked) = pulled(plainKeys)
+    if (morphs(plain) != 1 || plainAsked.nonEmpty)
+      sys.error(s"pullPlain is not one card and no read: $plain, $plainAsked")
+    val (chart, chartAsked) = pulled(chartKeys)
+    if (morphs(chart) != 1 || chartAsked.distinct.sizeIs != 1)
+      sys.error(s"pullChart is not one card and one read: $chart, $chartAsked")
+    val page = renderer.fetchesForPage(tabOpen._1, tabOpen._2)
+    if (page.distinct.sizeIs != 8)
+      sys.error(s"a page asks ${page.distinct.size} reads, not 8")
+    if (!renderer.showsReader(inTab, session, st))
+      sys.error("shown: the selected tab shows no reader of its fetch")
+  }
+
+  // Snapshots.answer's shape: an empty set asks nothing.
   private def answer(reads: List[SlotRead]): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty))
     else
-      FetchSnapshot.resolve(
-        resolver,
-        reads,
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      FetchSnapshot.resolve(resolver, reads, Map.empty)
+
+  private def plainKeys: List[SourceKey] =
+    renderer.entitiesForNode(PlainId, st).map(SourceKey.Entity(_))
 
   private def pull(
-      node: NodeId,
-      at: (Shared, VarEnv),
-      coverage: (FragmentLog, Long) => Patches.Coverage
-  ): List[Addressed] = {
-    rot += 1
-    val log = renderer.index
-      .ixsOf(node)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, rot))
+      keys: List[SourceKey],
+      asked: List[SlotRead] => Unit = _ => ()
+  ): Send =
     Patches
       .resume(
         renderer,
-        cache,
-        log,
-        Map.empty,
-        at._1,
-        reads => answer(reads.toList),
-        answer,
-        at._2,
-        coverage(log, rot)
+        keys,
+        st,
+        reads => { asked(reads.toList); answer(reads.toList) },
+        reads => { asked(reads); answer(reads) },
+        viewerOf(Map.empty),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
-  }
-
-  private def live(log: FragmentLog, v: Long) = Pulled.from(renderer, log, v)
 
   @Benchmark
-  def pullPlain(bh: Blackhole): Unit =
-    bh.consume(pull(PlainId, (st, Map.empty), live))
+  def pullPlain(bh: Blackhole): Unit = bh.consume(pull(plainKeys))
 
   @Benchmark
-  def reconnectTabOpen(bh: Blackhole): Unit =
-    bh.consume(pull(PlainId, tabOpen, (_, v) => Patches.Coverage.Swept(v)))
-
-  @Benchmark
-  def pullChart(bh: Blackhole): Unit =
-    bh.consume(pull(ChartId, (st, Map.empty), live))
+  def pullChart(bh: Blackhole): Unit = bh.consume(pull(chartKeys))
 
   @Benchmark
   def pagePrepass(bh: Blackhole): Unit =
@@ -152,6 +159,13 @@ class FetchBench {
       answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
         .unsafeRunSync()
     )
+
+  private val session = PagePart.on("d")
+  private val inTab = fetchOf("sensor.tab_0")
+
+  @Benchmark
+  def shown(bh: Blackhole): Unit =
+    bh.consume(renderer.showsReader(inTab, session, st))
 
   @Benchmark
   def pageWithCharts(bh: Blackhole): Unit = {
@@ -161,7 +175,7 @@ class FetchBench {
     bh.consume(
       renderer.renderPageInto(
         Sink.buffer(renderer.pageBytesHint),
-        st,
+        tabOpen._1,
         Viewing(f)
       )
     )
@@ -170,27 +184,47 @@ class FetchBench {
 
 object FetchBench {
 
-  // About the size of a real ECharts drawing.
+  // About the size of a real drawing of 300 points.
   val Svg: String = "<svg>" + ("<path d=\"M0 0L1 1\"/>" * 250) + "</svg>"
 
   val PlainId: NodeId = NodeId.derived("plain")
-  val ChartId: NodeId = NodeId.derived("chart0")
 
-  private def chart(entity: String, id: Option[String] = None) =
+  private def fetchOf(entity: String): SourceKey =
+    SourceKey.Fetch(
+      SlotAsk(
+        HistoryFetch(entity, Choice.Fixed(Windows.day)),
+        Step.Json
+      ).fixed.key
+    )
+
+  // A chart's change arrives as its fetch, never as an entity.
+  private val chartKeys: List[SourceKey] = List(fetchOf("sensor.main_0"))
+
+  def morphs(sent: List[Patch]): Int =
+    sent.count { case _: Patch.Morph => true; case _ => false }
+
+  // An entity no leaf of the tree reads, so its pull moves this card alone.
+  def plain: LayoutNode =
+    RenderBench
+      .leaf(signals = true)(RenderBench.Leaves)
+      .copy(id = Some("plain"))
+
+  private def chart(entity: String) =
     LayoutNode.Component(
       "chart",
       Slots.values(
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(entity, Choice.Fixed(Windows.day))),
+              Value.Fetch(
+                HistoryFetch(entity, Choice.Fixed(Windows.day))
+              ),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw
           )
         )
-      ),
-      id = id
+      )
     )
 
   def dashboard: Dashboard = Dashboard(
@@ -204,11 +238,9 @@ object FetchBench {
     card = LayoutNode.Component(
       "col",
       slots = Slots.kids(
-        (RenderBench.leaf(signals = true)(0).copy(id = Some("plain")) ::
+        (plain ::
           RenderBench.tree(RenderBench.Leaves, 4) ::
-          List.tabulate(4)(i =>
-            chart(s"sensor.main_$i", Option.when(i == 0)("chart0"))
-          ) ++
+          List.tabulate(4)(i => chart(s"sensor.main_$i")) ++
           List(
             LayoutNode.Component(
               "host",

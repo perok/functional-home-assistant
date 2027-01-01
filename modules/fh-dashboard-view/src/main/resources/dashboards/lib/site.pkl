@@ -1,0 +1,53 @@
+/// The one entrypoint (ADR 0021), and the island round every page: a workspace's
+/// `site.pkl` amends this and puts the others in its `card`. An island is data
+/// here, so a hundred can come from a loop, and adding one is an edit that
+/// hot-reloads.
+///
+///     amends "@fh-dashboard/site.pkl"
+///     import "components.pkl" as c   // the workspace's, amending ours
+///
+///     card = (c.frame) {
+///       main = (c.islands) {
+///         default = "home"
+///         islands {
+///           ["home"] { title = "Home"; card = c.grid(new { ... }) }
+///           ["kitchen"] = import("kitchen.pkl")   // a module that amends entry.pkl
+///         }
+///       }
+///       nav = floors   // a row of c.view.navigate buttons
+///     }
+///
+/// Any other `*.pkl` beside it is an ordinary module.
+module site
+
+extends "entry.pkl"
+
+import "core/access.pkl" as accessMod
+import "core/node.pkl" as nodeMod
+import "theme.pkl" as themeMod
+import "theme-beer.pkl" as beerMod
+import "components/islands.pkl" as islandsMod
+
+/// Who may see a page no island of which sets its own `access` (#89). A
+/// logged-in HA user by default, since every page shows somebody's home.
+/// `c.access.public` makes them open to anyone who can reach this server,
+/// with buttons that still act on the home.
+access: accessMod.Access = accessMod.authenticated
+
+/// The theme of every page: `theme { palette = "dusk" }` picks a palette of the
+/// default one, `theme = import("theme-mine.pkl").theme` another theme.
+theme: themeMod.Theme = beerMod.theme
+
+/// Every island there is, by name, this one and those inside another included.
+hidden fixed every: Map = islandsMod.every(module)
+
+output {
+  // The islands flat, each once wherever it stands, and beside them which stand
+  // in whose hole: what an island holds is not a part of it, so adding one
+  // repaints no page that is open.
+  value = new Dynamic {
+    islands = module.every
+    inside = module.every.mapValues((_, e) -> islandsMod.holeOf(e)).filter((_, h) -> h != null)
+  }
+  renderer = nodeMod.wireRenderer
+}

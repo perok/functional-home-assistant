@@ -1,0 +1,78 @@
+/// One island: an entry sets `card` (and optionally `title`, `access`) and
+/// nothing else.
+///
+/// Reached through a `c.islands`, inline (`["home"] { card = ... }`) or as a
+/// module that amends this one and is imported into a key. The key is what the
+/// URL has, never the file name (ADR 0021). `site.pkl` is one too, the outermost.
+open module entry
+
+import "components.pkl" as c
+import "core/access.pkl" as accessMod
+import "core/css.pkl" as cssMod
+import "core/node.pkl" as nodeMod
+import "core/page.pkl" as pageMod
+import "components/islands.pkl" as islandsMod
+import "components/popup.pkl" as popupMod
+import "core/text.pkl" as textMod
+
+/// Every card [[card]] and its popups use, read off their nodes. A card class
+/// of your own needs no registering:
+///
+///   import "mycards.pkl" as mine
+///   card = c.column(new { mine.gauge(...) })
+cards = nodeMod.cardsOf(nodes)
+
+/// Every node of this island's tree, walked once.
+local nodes: List<nodeMod.Node> = nodeMod.nodesUnder(root)
+
+/// The `c.islands` of this island, for the islands inside it; null for none.
+/// The server refuses a second one.
+hidden fixed inner: islandsMod.Islands? =
+  nodes.findOrNull((n) -> n is islandsMod.Islands) as islandsMod.Islands?
+
+/// What every card here does with a label longer than its box: `wrap`, `clip`
+/// or `scroll` (`core/text.pkl`). Null does as the island around this one, and
+/// `clip` where none says. One card differs with `.textOverflow(…)`.
+hidden textOverflow: textMod.Overflow? = null
+
+/// The base CSS (`core/css.pkl`), assigned here so a theme cannot drop it
+/// (ADR 0020). The whole site shares one stylesheet, so nothing of one island
+/// goes in it: what an island sets is a class on its [[root]].
+css = cssMod.baseCss
+
+/// The line the server shows where a read could not be answered: an error-toned
+/// label with a `{{text}}` hole. Assigned here, with [[css]], so it is the
+/// library's label and not a copy of it. The tone is written, not a hole, so a
+/// theme's `fh-label-error` rule applies at compile.
+failedLabel = textMod.label("error", "{{text}}")
+
+/// The page `<title>` while this is the last island on its path; null falls
+/// back to the name.
+title: String? = null
+
+/// What this island goes by in the whole site; null is its key. Only needed
+/// where two different ones have one key, a `bathroom` on each floor: the key,
+/// and so the URL, stays.
+hidden name: String? = null
+
+/// Who may see this island and what is inside it (#89), beside the rules of
+/// those around it. Null asks nothing more than they do, or the site's rule
+/// where none of them sets one. HA is the identity provider
+/// (`core/access.pkl`).
+///
+///     access = c.access.public                       // a hallway tablet
+///     access = c.access.admin                        // the admin-only one
+///     access = c.access.users(List(dump.users.peri))  // just these people
+access: accessMod.Access? = null
+
+/// What the island shows, the root of its layout tree.
+hidden card: c.Node = throw("An island shows nothing: set its `card`, as `card = (c.column) { … }`.")
+
+/// The page card around [[card]], what the wire holds; `root` and `popups` are
+/// its node ids, and `c` the card's unless it names its own. It declares
+/// `popups` and holds every popup a tap can open.
+fixed root: pageMod.Page =
+  let (page = popupMod.page(card))
+    if (textOverflow == null) page else page.textOverflow(textOverflow)
+
+output { renderer = nodeMod.wireRenderer }

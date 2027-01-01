@@ -88,6 +88,9 @@ object FhScriptSuite extends SimpleIOSuite:
           s"""["https://fh.invalid/"] = "$url/system/pkl/packages/""""
         ),
         afterWrite.startsWith("amends \"pkl:settings\""),
+        // Read where `fh login` put it, never copied into the user's config.
+        afterWrite.contains("user_secret.json"),
+        afterWrite.contains("Authorization"),
         noopBackups.isEmpty,
         replacedBackups.size == 1,
         Files
@@ -95,6 +98,23 @@ object FhScriptSuite extends SimpleIOSuite:
           .contains("the user's own settings"),
         Files.readString(settings) == afterWrite
       )
+    }
+  }
+
+  test("reading the instance: the token goes along, and a refusal says why") {
+    val seen = new java.util.concurrent.CopyOnWriteArrayList[String]
+    recordingServer(seen).use { base =>
+      val url = base.stripSuffix("/")
+      for
+        wrong <- fh
+          .withClient(fh.fetchIndex(_, url, Some("t0k")))
+          .attempt
+        absent <- fh
+          .withClient(fh.fetchScaffold(_, url, "base.pkl", None))
+          .attempt
+      yield expect.same(List("Bearer t0k", "<none>"), seen.asScala.toList) and
+        expect(clue(wrong).swap.exists(_.getMessage.contains("ADMIN"))) and
+        expect(clue(absent).swap.exists(_.getMessage.contains("fh login")))
     }
   }
 
@@ -131,16 +151,17 @@ object FhScriptSuite extends SimpleIOSuite:
       }
   }
 
-  pureTest("siteSlugs: an entrypoint is told apart by its `dashboards` key") {
-    // What decides whether a push installs one dashboard or a whole site —
-    // the same key the instance's `Site.decode` reads.
+  pureTest("sitePages: an entrypoint is told apart by the islands it names") {
+    // `bedroom` stands inside another, so it has no page of its own.
     expect.same(
-      Some(List("home", "kitchen")),
-      fh.siteSlugs(
-        """{"dashboards":{"kitchen":{},"home":{}},"default":"home"}"""
+      Some(List("home", "upstairs")),
+      fh.sitePages(
+        """{"islands":{"_site":{},"upstairs":{},"home":{},"bedroom":{}},
+          |"inside":{"_site":{"islands":{"upstairs":"upstairs","home":"home"}},
+          |"upstairs":{"islands":{"bedroom":"bedroom"}}}}""".stripMargin
       )
-    ) and expect.same(None, fh.siteSlugs("""{"cards":{},"root":{}}""")) and
-      expect.same(None, fh.siteSlugs("not json"))
+    ) and expect.same(None, fh.sitePages("""{"cards":{},"root":{}}""")) and
+      expect.same(None, fh.sitePages("not json"))
   }
 
   test("writeSet: the entry AND its local imports travel, workspace-relative") {

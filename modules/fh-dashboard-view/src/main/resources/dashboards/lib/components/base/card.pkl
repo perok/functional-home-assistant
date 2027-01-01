@@ -1,0 +1,38 @@
+/// A surface to put cards and parts on.
+module components.base.card
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+
+// The cards are inside what is pressed, unlike a tile's, whose tap is a row
+// beside its places. So a press on one that answers it itself is not the
+// card's: the nearest such element round the press has to be this one.
+const local ownPress: String =
+  #"evt.target.closest('a,button,input,select,label,summary,.fh-slider,[data-on\\:click]') != el ? '' : "#
+
+/// A column with a card's surface. A card on it draws none of its own
+/// (`core/css.pkl`'s `.fh-card .fh-card`).
+class Card extends nodeMod.Node {
+  card = "card"
+  cardDef = new nodeMod.CardDef {
+    tag = "article"
+    classes = "fh-card fh-col\(tapMod.tappable.ifSet(" fh-tappable"))\(tapMod.refusedNow(" fh-disabled"))"
+    attrs =
+      tapMod.tappable.ifSet(#" data-on:click="\#(ownPress)\#(tapMod.guardClick)\#(tapMod.click)""#) + tapMod.guard
+    template = "\(slotMod.childrenSlot)"
+    // Refused, the card is not dimmed: the cards on it still work.
+    css = """
+      .fh-card.fh-tappable{cursor:pointer}
+      .fh-card.fh-tappable.fh-disabled:not(.fh-loading){opacity:1;cursor:not-allowed}
+      """
+  }
+  /// What a press on the card does, anywhere but on a card that takes a press
+  /// itself. Null for none.
+  hidden tapAction: tapMod.TapAction? = null
+  slots { ...tapMod.tapSlots(tapAction) }
+  function tapAction(t: tapMod.TapAction?): this = (this) { tapAction = t }
+}
+
+/// `c.card(new { c.title("Heating"); c.label("Away") })`.
+function card(xs: Listing<nodeMod.LayoutNode>): Card = new Card { children = xs }

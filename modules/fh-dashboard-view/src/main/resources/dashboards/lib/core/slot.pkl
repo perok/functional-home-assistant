@@ -1,0 +1,635 @@
+/// Slot values — what a card puts in a template hole — and the builders that
+/// make a third-party card's label, value and second line mean what a shipped
+/// card's do.
+///
+/// A slot is a bare String (a literal) or a [[Reading]]: a read of the card's
+/// entity, or another's, and the steps run on it — CEL, or the fast tier's
+/// (ADR 0028: the form is the tier).
+module core.slot
+
+import "../hass.pkl"
+import "../hass/active.pkl" as activeTables
+import "../hass/attributes.pkl" as hassAttributes
+import "choice.pkl" as choiceMod
+import "predicate.pkl" as predMod
+import "simple.pkl" as simpleMod
+import "node.pkl" as nodeMod
+
+/// A value read from its [[source]], then each of its [[steps]] run on it
+/// (`fh.view.model.ValueExpr`): a [[Reading]], or a condition
+/// (`predicate.pkl`), which sets both and has no slot fields to ignore.
+open class Expr {
+  source: Value|String|Number|Boolean
+  steps: Listing<simpleMod.Step> = new {}
+
+  /// Holds while both do. The operators `&&`, `||` and `!` are for what the
+  /// build knows; these are for what is read live.
+  function and(other: Expr|Boolean): Expr =
+    let (l = this) predMod.conditionOf(predMod.allOf(List(l, other)))
+  /// Holds while either does.
+  function or(other: Expr|Boolean): Expr =
+    let (l = this) predMod.conditionOf(predMod.anyOf(List(l, other)))
+  /// Holds while this does not.
+  function not(): Expr = let (l = this) predMod.conditionOf(predMod.notOf(l))
+}
+
+/// What a slot reads, with no binding yet (`docs/terminology.md`). The card it
+/// is handed to puts it in a [[Slot]], which says where it lands. Build one
+/// with [[simpleMod]]'s constructors, a [[Cel]] step, or [[expr]].
+open class Reading extends Expr {
+  /// What is read: by default the state of the card's own entity (its subject).
+  /// An [[EntityRead]] says which entity, which part of it and when, and is
+  /// amended in place: `(r) { source { reads = "once" } }`. A provider's answer
+  /// is a [[FetchRead]]; a literal, a list, a set's ids or a [[CelRead]] stand
+  /// here too.
+  source = new EntityRead {}
+  /// Whether a change of what it reads is a reason to render: not for a fetch,
+  /// whose answer is never pushed, nor for an entity read `onRender` or `once`.
+  hidden fixed live: Boolean =
+    let (s = source) if (s is EntityRead) s.reads == null else !(s is FetchRead)
+  /// What an empty result shows instead, of the slot's type.
+  default: (String|Boolean)? = null
+  /// Entities whose change re-reads this though it reads none of them: its
+  /// fetch's [[Fetch.dependsOn]].
+  dependsOn: List<String>? =
+    let (s = source) let (d = if (s is FetchRead) s.fetch.dependsOn else List())
+      if (d.isEmpty) null else d
+  /// When this slot has a value at all; otherwise it is `""`, its steps do not
+  /// run and its fetches are not read:
+  ///
+  ///   valueWhile = left.state.gt(0)
+  ///
+  /// A constant, or a value expression of a bool (a condition, a reading, CEL),
+  /// over the card's subject when it names none; none may read a fetch. It may
+  /// read a node variable (`mode.valueIs("b")`), and the slot is then the viewer's
+  /// own: no signal.
+  hidden valueWhile: nodeMod.BooleanInput = true
+  valueWhileSlot: Reading? =
+    if (predMod.settled(valueWhile) == true) null
+    else nodeMod.booleanReading(predMod.conditionOf(valueWhile))
+
+  /// This, read of the entity `id`: for a reading that names none. A named
+  /// entity has its own, `door.state` and `phone.attrs.battery_level`.
+  function of(id: String): this =
+    let (r = this) let (e = id)
+      if (r.source is EntityRead) (r) { source { of = e } }
+      else throw("This reading is not of an entity's state or attribute, so it cannot be read of \(id).")
+
+  /// This, read at each render and never a reason for one, where it reads an entity.
+  function atRender(): this =
+    let (r = this) if (r.source is EntityRead) (r) { source { reads = "onRender" } } else r
+
+  /// With its unit after it, `21.6 °C`, wherever Home Assistant keeps the unit of
+  /// that attribute (`hass/attributes.pkl`); `brightness` and `volume_level` as
+  /// a percentage. Alone where there is no unit.
+  function withUnit(): this =
+    let (r = this) let (src = r.source)
+      if (!(src is EntityRead) || src.part is simpleMod.Whole)
+        throw("`.withUnit()` follows a state or an attribute, `c.state` or `c.attr(\"temperature\")`. After an expression, write the unit in it.")
+      else (r) { steps { hassAttributes.unitStep(src.part?.name) } }
+
+  /// With `t` after it: `c.attr("power").suffix(" W")`, for a unit Home Assistant
+  /// does not keep.
+  function suffix(t: String): this = let (r = this) (r) { steps { new simpleMod.Suffix { text = t } } }
+  /// With `t` before it.
+  function prefix(t: String): this = let (r = this) (r) { steps { new simpleMod.Prefix { text = t } } }
+
+  /// Conditions on this value, `c.state.gte(90)`: equality as text, order as
+  /// numbers. One with no value meets none, [[ne]] included. Before
+  /// [[withUnit]] and [[suffix]], which make a number text.
+  function eq(v: String|Number|Boolean): Expr = compared("eq", v)
+  function ne(v: String|Number|Boolean): Expr = compared("ne", v)
+  function gt(v: Number): Expr = compared("gt", v)
+  function gte(v: Number): Expr = compared("gte", v)
+  function lt(v: Number): Expr = compared("lt", v)
+  function lte(v: Number): Expr = compared("lte", v)
+
+  /// Whether this value is one of these, `door.state.isIn(List("open", "opening"))`;
+  /// no value is none of them.
+  function isIn(texts: List<String>): Reading =
+    let (r = this) let (s = asRead()) (r) {
+      source = s
+      default = null
+      steps { new simpleMod.Match { cases = new Mapping { for (t in texts) { [t] = true } }; otherwise = false } }
+    }
+
+  local function compared(by: simpleMod.CompareOp, v: String|Number|Boolean): Expr =
+    let (r = this) let (s = asRead())
+      if (s is EntityRead && s.reads == null && !(s.part is simpleMod.Whole)
+        && r.steps.isEmpty && r.valueWhile == true && r.dependsOn == null)
+        // The query language's own condition, so an and or an or drops a repeat
+        // however each was written.
+        new predMod.Cmp { entity = s.of; part = s.part as simpleMod.Attr?; op = by; value = v }
+      else (r) {
+        source = s
+        default = null
+        steps { new simpleMod.CompareStep { op = by; to = v } }
+      }
+
+  // What is read, with no word shown in its place.
+  local function asRead(): Value|String|Number|Boolean =
+    let (s = source) if (s is EntityRead && s.bypassUnavailable != null) (s) { bypassUnavailable = null } else s
+}
+
+/// A step's operand: a literal, or a part of an entity.
+typealias Operand = String|Boolean|Number|EntityRead
+
+/// What a value is read from (`fh.view.model.Value`); a literal is a bare
+/// String, Number or Boolean. `kind` names its Scala case.
+abstract class Value {
+  kind: String
+}
+
+/// A part of an entity.
+class EntityRead extends Value {
+  kind: "Entity" = "Entity"
+  /// Null is the entity this is about: the card's subject, or for a step's
+  /// operand its reading's.
+  of: String? = null
+  /// Null is the state.
+  part: simpleMod.Part? = null
+  /// When it is read, and whether a change is a reason to render:
+  ///
+  ///   - null, live: read every render, and a change to the entity is a render.
+  ///   - `onRender`: read every render, never a reason for one (a friendly
+  ///     name, a unit). The only mode structure may use on an entity.
+  ///   - `once`: resolved once per (entity, steps), for a function of WHICH
+  ///     entity this is (a service from `domain`). A rename would not show
+  ///     until the dashboard rebuilds.
+  reads: ("onRender"|"once")? = null
+  /// `true` shows an unavailable or unknown entity's word, or a sensor's `nan`,
+  /// in place of the reading, and no step runs. Only a text slot's own read of
+  /// the state or the whole entity may set it ([[textReading]]); the build
+  /// refuses it anywhere else, where a read reads as is.
+  bypassUnavailable: Boolean? = null
+}
+
+/// A node variable's value as the viewer holds it, by name: what
+/// `varMod.Variable.value` reads.
+class VarRead extends Value {
+  kind: "Var" = "Var"
+  name: String
+}
+
+/// A provider's answer.
+class FetchRead extends Value {
+  kind: "Fetch" = "Fetch"
+  fetch: Fetch
+}
+
+/// Its items in order, each an `itemType`: what an and or an or decides over
+/// (`predicate.pkl`'s `PAnd`, `POr`). The type is declared so the
+/// build types an empty list too. A set's present ids are a `predMod.Tally`.
+class ListRead extends Value {
+  kind: "List" = "List"
+  itemType: "bool"|"text"|"int"|"real" = "bool"
+  items: Listing<Expr|String|Number|Boolean>
+}
+
+/// A list or an object, fixed as the dashboard is built: what a call's data
+/// holds beyond one literal.
+class JsonRead extends Value {
+  kind: "Json" = "Json"
+  value: hass.DataValue
+}
+
+/// What the press posts under [[key]], decoded as [[type]]: only a call reads
+/// one (`tapMod.post`). [[js]] is the page's expression for it, which the
+/// card's template places beside the key, so the two are one value.
+class PostedRead extends Value {
+  kind: "Posted" = "Posted"
+  key: String
+  type: "int"|"real"|"bool"|"text"|"list(real)"|"list(int)"
+  hidden js: String
+}
+
+/// What the press posts under [[key]], of whatever shape the command it is for
+/// takes.
+class PostedJson {
+  key: String
+  hidden js: String
+}
+
+/// A call a tap declares (`fh.view.model.CallDecl`), one kind per call.
+abstract class CallDecl {
+  kind: String
+}
+
+/// What HA is asked, each part a value: an [[Expr]] or a literal. A target
+/// key's entries are ids or lists of them, keyed by HA's names.
+class ServiceCall extends CallDecl {
+  kind: "Service" = "Service"
+  service: Expr|String
+  target: Mapping<"entity_id"|"area_id"|"floor_id", Listing<Expr|String>>
+  data: Mapping<String, Expr|hass.DataValue> = new {}
+  /// What the target leaves out, in the target's own shape.
+  exclude: Mapping<"entity_id"|"area_id"|"floor_id", Listing<Expr|String>> = new {}
+}
+
+/// This viewer's choice of the node variable [[variable]], resolved at the
+/// pressing node as a read of it is; no [[value]] clears the choice.
+class SetVarCall extends CallDecl {
+  kind: "SetVar" = "SetVar"
+  variable: String
+  value: String?
+}
+
+/// What a named provider does, once, at a press. Each provider's module declares
+/// its own, as it does its [[Fetch]]es.
+class Command {
+  provider: String
+  name: String
+}
+
+/// [[command]], given what the press posts as [[input]]. What it gives back is
+/// for the card that pressed (`tapMod.outputSig`).
+class CommandCall extends CallDecl {
+  kind: "Command" = "Command"
+  command: Command
+  input: PostedJson
+}
+
+/// Each of [[steps]] once the one before it is done, a refused one ending the
+/// press.
+class SequenceCall extends CallDecl {
+  kind: "Sequence" = "Sequence"
+  steps: List<ServiceCall|SetVarCall|CommandCall>(length > 1)
+}
+
+/// A call a node places under [[name]], which its template posts with
+/// `tapMod.post`; the renderer fills [[callId]], [[seen]] and [[pending]]. A
+/// template piece shared across cards places one with no [[declares]].
+class CallSlot extends Slot {
+  hidden declares: CallDecl? = null
+  /// What a press brings onto the page, off the wire: the popup a tap opens
+  /// ([[tapMod.TapAction.carries]]), here because no working tap lacks its call.
+  hidden carries: List<nodeMod.Node> = List()
+  fixed callId: String = "{{{" + name + ".callId}}}"
+  /// The pending ask a choice writes as the press starts (ADR 0025), or
+  /// nothing.
+  fixed pending: String = "{{{" + name + ".pending}}}"
+  /// What the press confirms: the call's fields this node shows.
+  fixed seen: String = "{{{" + name + ".seen}}}"
+}
+
+/// CEL computed from nothing before it, so it has no `value`: over its named
+/// `inputs`, `time_zone` and `page_path`, the path of the page it is on
+/// (`upstairs/bedroom`), written out where the URL stops at a default.
+class CelRead extends Value {
+  kind: "Cel" = "Cel"
+  src: String
+  /// As [[simpleMod.Cel.inputs]].
+  hidden inputs: Mapping<String, nodeMod.Input>? = null
+  wireInputs: Map<String, Any>? = inputs?.toMap()?.mapValues((_, v) -> wireInput(v))
+}
+
+/// A named input as the wire holds it (`fh.view.model.ValueExpr`): a literal
+/// as itself, anything else as the source it reads. An entity is the whole
+/// entity (`kitchen.attr.brightness`), and a tally its count unless it is a
+/// [[predMod.PresentList]].
+const function wireInput(v: nodeMod.Input): Any =
+  if (v is hass.Entity)
+    Map("source", new EntityRead { of = v.entity_id; part = new simpleMod.Whole {} })
+  else if (v is predMod.PresentList) Map("source", v)
+  else if (v is predMod.Tally) Map("source", v, "steps", List(new simpleMod.CountStep {}))
+  else if (v is Expr) v
+  else if (v is Fetch)
+    Map("source", new FetchRead { fetch = v })
+      + (if (v.dependsOn.isEmpty) Map() else Map("dependsOn", v.dependsOn))
+  else v
+
+/// What a card's template places by name: a [[Slot]] (a value) or a
+/// [[NodesSlot]] (nodes). A node's `slots` lists both.
+abstract class AnySlot {
+  name: String(!contains("."))
+}
+
+/// One named value a card's template places, filled per node. The template
+/// reaches it through this object, so its name is written once:
+///
+/// ```
+/// const local label = slotMod.slot("label")
+/// template = "<span \(label.bind)>\(label)</span>"
+/// slots { label.of(slotMod.labelSlot(null, text)) }
+/// ```
+///
+/// Interpolated, it is the plain hole: `\(label)` is `{{label}}`. A slot with
+/// no value is not set, which [[ifSet]] tests; one with only a name is what a
+/// template piece shared across cards places (`core/tap.pkl`'s).
+open class Slot extends AnySlot {
+  kind: "Value" = "Value"
+  /// A literal, a [[Reading]], or null: not set.
+  value: (String|Boolean|Number|Reading)? = null
+  /// Carry the value as a Datastar signal rather than bytes, so a change costs a
+  /// frame entry instead of a re-render (ADR 0017). The template must place
+  /// [[bind]]; the backend rejects it otherwise. Only a [[Reading]] moves.
+  signal: SignalBind? = null
+  /// `"bool"` for a slot the template reads as on/off, where the string
+  /// `"false"` would be truthy; `"textRaw"` for one placed in a raw hole
+  /// (`{{{name}}}`, [[raw]]). Null is text, placed `{{name}}`. The build refuses
+  /// a value of the other type, a literal included, and a slot placed in a hole
+  /// its type does not name. A class binding needs `"bool"` ([[bool]]).
+  type: SlotType? = null
+  /// Its value is classes in a `class` attribute, which the theme's class rules
+  /// reach as a last step of it ([[cssClass]]).
+  hidden themed: Boolean = false
+
+  /// `{{{name}}}`, unescaped: markup the value already is (a chart).
+  fixed raw: String = "{{{" + name + "}}}"
+  /// The binding a signal slot places beside its hole, on the element whose
+  /// text it is: `<span \(value.bind)>\(value)</span>`. Empty when the value is
+  /// not a signal, which keeps the no-signals rendering reachable.
+  fixed bind: String = "{{{" + name + ".bind}}}"
+  /// The value as JavaScript, for a handler of the card's own: a literal reads
+  /// back as `'light/toggle'`, a signal as its `$…` read, so one template
+  /// serves both. A live slot that is not a signal is a build error.
+  fixed jsValue: String = "{{{" + name + ".jsValue}}}"
+  /// The signal's name, for an expression of the card's own (a signal-patch
+  /// filter). A read is [[jsValue]] and a write [[assign]]. Only inside
+  /// [[ifSignal]], which the build checks: elsewhere it prints nothing on a
+  /// node whose slot is not a signal.
+  fixed signalName: String = "{{" + name + ".signal}}"
+
+  /// `$<signal> = js`: a write to this slot's signal from the card's own
+  /// handler (a drag moving the readout). Only inside [[ifSignal]], as
+  /// [[signalName]].
+  function assign(js: String): String = "$" + signalName + " = " + js
+
+  /// `body` while this slot is a signal on the node. Its name is in both
+  /// render forms, so unlike [[ifTrue]] it never closes on the first patch. A
+  /// separator goes inside: `ifSignal(", " + assign(js))`, since a leftover
+  /// `a, ` is broken JavaScript.
+  function ifSignal(body: String): String = "{{#\(name).signal}}\(body){{/\(name).signal}}"
+
+  /// `body` while the node sets this slot. Never `{{#name}}` around a signal's
+  /// binding: the patch form withholds the value, so that section closes on the
+  /// first patch and takes the element with it (ADR 0017).
+  function ifSet(body: String): String = "{{#\(name).has}}\(body){{/\(name).has}}"
+  function ifUnset(body: String): String = "{{^\(name).has}}\(body){{/\(name).has}}"
+  /// `body` while the value is truthy: `""`, `false` and absence are not.
+  function ifTrue(body: String): String = "{{#\(name)}}\(body){{/\(name)}}"
+  function ifFalse(body: String): String = "{{^\(name)}}\(body){{/\(name)}}"
+  function ifSetElse(set: String, unset: String): String = ifSet(set) + ifUnset(unset)
+  function ifTrueElse(yes: String, no: String): String = ifTrue(yes) + ifFalse(no)
+
+  function of(v: (String|Boolean|Number|Reading)?): this = (this) { value = v }
+  /// A flag on a [[bool]] slot: set while `b` holds, for a template that reads
+  /// it with [[ifSet]]/[[ifUnset]]. Not `of(Boolean)`, since a value can be a real
+  /// `false` (`attr:disabled`).
+  function setIf(b: Boolean): this = of(if (b) true else null)
+
+  function toString(): String = "{{" + name + "}}"
+}
+
+const function slot(n: String): Slot = new { name = n }
+
+/// A slot whose value is nodes: the card places `\(handle)` (a raw hole,
+/// `{{{name}}}`) once, outside every section, and each node fills it with
+/// `of`. Its nodes keep ids of their own, so a card holding one is structure
+/// (ADR 0012).
+///
+/// ```
+/// const local bottomSlot = slotMod.nodes("bottom")
+/// template = "<div>…</div>\(bottomSlot)"
+/// slots { bottomSlot.of(cards) }
+/// ```
+class NodesSlot extends AnySlot {
+  kind: "Nodes" = "Nodes"
+  hidden nodes: Listing<nodeMod.LayoutNode> = new {}
+  /// The set filling it, in place of [[nodes]]: the card's whole template, the
+  /// members placed straight into its root.
+  hidden set: predMod.SetFill? = null
+  /// The choice filling it, in place of [[nodes]]: a tab panel, an `If`'s
+  /// branches. It is its card's whole template: the card's root is the element
+  /// its case is patched into.
+  hidden choice: choiceMod.Choice? = null
+  /// What the wire holds of it, [[nodes]] being a fixed fill.
+  fixed fill: NodesFill|predMod.SetFill =
+    if (set != null) set!!
+    else if (choice != null) let (ch = choice!!) new NodesFill { choice = ch.wire() }
+    else let (ns = nodes) new NodesFill { choice = ns }
+  hidden filled: Boolean = set != null || choice != null || !nodes.isEmpty
+
+  /// Fixed nodes, a set (`q.from(…).where(…).render(…)`, the one fill of its
+  /// card) or a choice (`nodeMod.iff(…)`, `nodeMod.match(…)`).
+  function of(f: Listing<nodeMod.LayoutNode>|predMod.TallyOf|predMod.SetFill|choiceMod.Choice): this =
+    if (f is predMod.TallyOf) of((f as predMod.TallyOf).fill())
+    else if (f is predMod.SetFill) (this) { set = f as predMod.SetFill }
+    else if (f is choiceMod.Choice) (this) { choice = f as choiceMod.Choice }
+    else (this) { nodes = f as Listing<nodeMod.LayoutNode> }
+
+  function toString(): String = "{{{" + name + "}}}"
+}
+
+/// A [[NodesSlot]]'s fill as the wire holds it (`fh.view.model.Fill`).
+class NodesFill {
+  kind: "Nodes" = "Nodes"
+  choice: Listing<nodeMod.LayoutNode>|choiceMod.ChosenNodes
+}
+
+const function nodes(n: String): NodesSlot = new { name = n }
+
+/// The nodes slot `children { … }` fills.
+const childrenSlot: NodesSlot = nodes("children")
+
+/// A slot the template reads as on or off, where the string `"false"` would
+/// be truthy: a Boolean, or a reading the build checks yields one.
+const function bool(n: String): Slot = new { name = n; type = "bool" }
+
+/// A slot holding a number, carried unquoted in its signal and its seed so a
+/// binding reads it as one; a text hole prints it. The build refuses a reading
+/// that is not an int or a real.
+const function number(n: String): Slot = new { name = n; type = "number" }
+
+/// A slot the template places in a raw hole, `{{{n}}}` ([[Slot.raw]]): markup
+/// or a script the value already is.
+const function textRaw(n: String): Slot = new { name = n; type = "textRaw" }
+
+/// A slot whose value is classes, placed in a `class` attribute: the theme's
+/// class rules reach its value as they reach the template (ADR 0020). A
+/// literal or a reading, filled with [[Slot.of]] like any other.
+const function cssClass(n: String): Slot = new { name = n; themed = true }
+
+/// The entity a card is about, a literal: the build names it on every other
+/// reading that names none (`Dashboard.SubjectSlot`).
+const subject: Slot = slot("entity_id")
+
+/// A question to a named provider. Each of a provider's is a subclass in its
+/// module, whose `gives` and `ofSession` say what the server's provider does: the
+/// build compares.
+abstract class Fetch {
+  provider: String
+  name: String
+  /// Points, for a chart or an expression, or JSON for a script.
+  gives: "series"|"json"
+  /// Whether each page has an answer of its own, which no decision reads.
+  ofSession: Boolean = false
+  /// What is asked, as the provider takes it, or a [[ChosenInput]] of those.
+  input: Any = null
+  /// Entities whose change re-reads whatever reads this. The server cannot see
+  /// what an answer depends on, so none unless the provider's option says.
+  hidden dependsOn: List<String> = List()
+}
+
+/// An input picked by what `by` reads (`fh.view.model.Choice.Chosen`).
+class ChosenInput {
+  kind: "Chosen" = "Chosen"
+  by: Expr
+  cases: Listing<InputCase>
+  otherwise: Any = null
+}
+
+class InputCase {
+  `is`: String|Boolean|Int
+  value: Any
+}
+
+typealias SlotType = "text"|"textRaw"|"bool"|"number"
+
+/// Where a signal slot's value lands in the DOM (`fh.view.model.SignalBind`,
+/// whose case `kind` names). Build one with the `as…` helpers below.
+abstract class SignalBind {
+  kind: String
+}
+class BindText extends SignalBind { kind: "Text" = "Text" }
+class BindTwoWay extends SignalBind { kind: "Bind" = "Bind" }
+class BindHandler extends SignalBind { kind: "Handler" = "Handler" }
+class BindStyle extends SignalBind {
+  kind: "Style" = "Style"
+  property: String(!isEmpty)
+}
+class BindAttr extends SignalBind {
+  kind: "Attr" = "Attr"
+  name: String(!isEmpty)
+}
+class BindClass extends SignalBind {
+  kind: "Class" = "Class"
+  name: String(!isEmpty)
+}
+
+/// `data-text`.
+const asText: SignalBind = new BindText {}
+
+/// `data-bind`, two-way, for a form control's state: setting the attribute does
+/// not move the property the browser reads once the element exists.
+const asBind: SignalBind = new BindTwoWay {}
+
+/// `data-style:<property>`. The value carries its own unit (`39.37%`).
+const function asStyle(prop: String): SignalBind = new BindStyle { property = prop }
+
+/// `data-attr:<name>`. A boolean value sets or removes a boolean attribute:
+/// `""` SETS one, only a real `false` removes it.
+///
+/// Prefer a real `disabled` here over [[asClass]] for a control the ENTITY's
+/// state makes unusable — the browser then stops the click itself. Not for an
+/// action in flight (ADR 0019): a disabled button loses focus.
+const function asAttr(attrName: String): SignalBind = new BindAttr { name = attrName }
+
+/// `data-class:<name>`, present while the value is truthy — `"false"` is ON. A
+/// card that also paints the value inline needs `""`, or `true` lands in its
+/// class list.
+const function asClass(cls: String): SignalBind = new BindClass { name = cls }
+
+/// No binding: an event handler reads the value through [[Slot.jsValue]] or
+/// [[Slot.signalName]]. For a value that only a click consumes, so the markup
+/// stays constant (ADR 0017).
+const asHandler: SignalBind = new BindHandler {}
+
+/// Whether `e` is on as HA's tile draws it, live, or null for a domain with no
+/// on look (a sensor). The tables are `hass/active.pkl`.
+const function activeOf(e: hass.Entity): Reading? = activeAs(e, true, false)
+
+/// [[activeOf]] saying `yes` and `no` for true and false.
+const function activeAs(e: hass.Entity, yes: String|Boolean, no: String|Boolean): Reading? =
+  if (activeTables.neutral.contains(e.domain)) null
+  else
+    (if (activeTables.onIn.containsKey(e.domain))
+      simpleMod.matchOf(new Mapping { for (st in activeTables.onIn[e.domain]) { [st] = yes } }, no)
+    else
+      let (offStates =
+        List("unavailable", "unknown")
+          + (if (e.domain == "alert") activeTables.alertOffIn else List("off"))
+          + (activeTables.offIn.getOrNull(e.domain) ?? List()))
+        simpleMod.matchOf(new Mapping { for (st in offStates) { [st] = no } }, yes)).of(e.entity_id)
+
+/// The state and its unit, an unavailable entity's word in its place.
+const stateWithUnit: Reading = textReading(simpleMod.state().withUnit())
+
+/// A live value for a display field that also takes a plain string, CEL over
+/// the whole entity as `value`:
+/// `label = expr(#"value.attr[?'friendly_name'].orValue('') + ' ' + value.state"#)`.
+function expr(s: String): Reading = celReading(s)
+
+/// [[expr]] over another entity than the card's.
+function exprOf(eo: hass.Entity, s: String): Reading =
+  celReading(s).of(eo.entity_id)
+
+/// A CEL over the card's whole entity.
+const function celReading(expression: String): Reading =
+  new Reading { source { part = new simpleMod.Whole {} }; steps { simpleMod.cel(expression) } }
+
+/// `r` as a text hole shows it: a read of a state or a whole entity shows an
+/// unavailable entity's word in place of its reading, the one place the bypass
+/// may be. A bare state is that word already.
+const function textReading(r: Reading): Reading =
+  let (src = r.source)
+    if (src is EntityRead && !r.steps.isEmpty && (src.part == null || src.part is simpleMod.Whole))
+      (r) { source { bypassUnavailable = true } }
+    else r
+
+// null bakes the friendly name.
+const function labelSlot(entity: hass.Entity?, label: (String|Reading)?): Reading|String =
+  if (label != null) label
+  else if (entity != null) entity.friendly_name ?? entity.entity_id
+  else ""
+
+/// A card's second line. A String is the text itself, never an attribute name
+/// (that is [[attr]]).
+typealias Secondary = String|Reading
+
+/// `at` holding a second line. A live reading becomes a text signal, so a card
+/// places it with `textMod.liveRun` under [[Slot.ifSet]].
+const function secondary(at: Slot, s: Secondary?): Slot =
+  if (s is Reading && s.live)
+    (at) { value = (textReading(s)) { default = s.default ?? "" }; signal = asText }
+  else at.of(s)
+
+/// The name of a signal this card's own markup writes, a drag's position say,
+/// and the server never does. [[keeps]] starts it.
+const function kept(name: String): String = "_{{id}}__\(name)"
+
+/// The attribute that starts [[kept]] signals, each with a JS expression, ahead
+/// of whatever reads them in the markup. They start whenever the element appears:
+/// a signal outlives its element, so a card back in a popup, a tab or a set
+/// would otherwise show what it was left at. A morph leaves them alone, as the
+/// element stays.
+///
+/// A card holds one per element. The build refuses `__ifmissing`, which is how
+/// Datastar spells a start that does not start again.
+const function keeps(start: Map<String, String>): String =
+  #"data-init="\#(start.entries.toList().map((e) -> "$\(kept(e.first)) = \(e.second)").join("; "))""#
+
+/// Beside a `data-bind` of your own on a control whose `value` or `checked` is a
+/// slot; [[asBind]] writes it itself. A patch carries no value (ADR 0017), and a
+/// morph reads that as the control being emptied: a range goes to its middle, a
+/// checkbox off, and the signal with it.
+const KEEPS_STATE: String = #"data-preserve-attr="value checked""#
+
+/// `at` holding `v` as a signal bound as `kind`.
+const function signalled(at: Slot, v: Reading, kind: SignalBind): Slot =
+  (at) { value = v; signal = kind }
+
+/// `at` (a [[cssClass]] slot) holding an element's whole class: a reading moves
+/// as a signal on `class`, so a glyph can swap.
+const function liveClass(at: Slot, v: (String|Reading)?): Slot =
+  if (v is Reading) (at) { value = v; signal = asAttr("class") } else at.of(v)
+
+/// `at` holding text: a reading moves as a text signal (ADR 0017), so a
+/// ticking value costs a few bytes instead of the card.
+const function liveText(at: Slot, v: (String|Reading)?): Slot =
+  if (v is Reading) (at) { value = v; signal = asText } else at.of(v)
+
+/// One attribute of the card's entity, blank when absent:
+/// `c.entityCard(l).secondary(c.attr("device_class"))`.
+const function attr(attrName: String): Reading =
+  (simpleMod.attr(attrName)) { default = "" }
