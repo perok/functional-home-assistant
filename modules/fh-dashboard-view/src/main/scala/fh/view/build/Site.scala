@@ -77,7 +77,6 @@ object Site {
                 .map(d =>
                   if (d.isRoot) d.copy(theme = None, access = None) else d
                 )
-                .map(Dashboard.withOwnIds)
                 .attempt
                 .map(name -> _.leftMap(messageOf))
             }

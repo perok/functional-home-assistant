@@ -222,9 +222,9 @@ object DashboardBuild {
     }
   }
 
-  /** The dashboard its author wrote. The slug is applied here, before
-    * validation, so a `Validated` is not proven against a slug it no longer
-    * has.
+  /** The dashboard its author wrote, under the name it goes by: its slug and
+    * its ids are of that, before validation, so a `Validated` is not proven
+    * against others.
     */
   def parse(json: Json, slug: Option[String] = None): IO[Dashboard] =
     IO.blocking(json.as[Dashboard])
@@ -233,7 +233,7 @@ object DashboardBuild {
           FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
         ).liftTo[IO]
       )
-      .map(d => slug.fold(d)(s => d.copy(slug = s)))
+      .map(d => slug.fold(d)(s => Dashboard.withOwnIds(d.copy(slug = s))))
 
   /** Refused where it asks what none of `providers` has. Of a dashboard's text
     * and not its compile, which a change of theme repeats.

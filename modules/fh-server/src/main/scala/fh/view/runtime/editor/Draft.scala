@@ -331,14 +331,14 @@ private[runtime] final class Draft private (
             Some(slug),
             minifier,
             around.values,
-            d => {
-              val named = Dashboard.withOwnIds(d)
+            d =>
               PlacedIslands(
-                around.view.mapValues(v => Right(v.dashboard)).toMap
-                  ++ Map(slug -> Right(named)),
+                around.view
+                  .mapValues(v => Right(v.dashboard))
+                  .toMap
+                  .updated(slug, Right(d)),
                 served.paths
-              )(slug)
-            },
+              )(slug),
             ServerApp.declared
           )
           .adaptError(e => failed(slug, Site.messageOf(e)))
