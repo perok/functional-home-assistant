@@ -610,9 +610,9 @@ def sitePages(json: String): Option[List[String]] =
     .map(_.keys.toList.sorted)
 
 /** PUT the entry's SOURCE — and every local `*.pkl` it reads — into the
-  * instance's own workspace (`/edit/file/<path>`, the route the /edit editor
-  * saves through), so the instance owns and re-evaluates it and the result
-  * survives a restart.
+  * instance's own workspace (`/edit/file/<path>`, a route that is `fh`'s
+  * alone), so the instance owns and re-evaluates it and the result survives a
+  * restart.
   *
   * '''The whole import set travels, not just the named file''', entrypoint LAST
   * ([[writeSet]]). A written file whose imports stayed on the laptop does not
@@ -685,8 +685,8 @@ def writeReport(results: List[(String, Boolean)]): String =
   * instance, since both are the same workspace layout.
   *
   * The instance only accepts `<name>.pkl` and `lib/<name>.pkl` (its
-  * `EditorRoutes.resolveEditable`), so anything outside the workspace or deeper
-  * than that is refused HERE, naming the file — rather than as a 403 from a PUT
+  * `EditorFiles.editable`), so anything outside the workspace or deeper than
+  * that is refused HERE, naming the file — rather than as a 403 from a PUT
   * halfway through the set.
   */
 def writeSet(
