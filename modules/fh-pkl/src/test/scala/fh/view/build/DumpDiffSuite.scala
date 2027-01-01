@@ -1,5 +1,8 @@
 package fh.view.build
 
+import io.circe.Json
+import io.circe.syntax.*
+
 class DumpDiffSuite extends munit.FunSuite {
 
   private def entity(name: String, icon: String, area: String) =
@@ -32,5 +35,28 @@ class DumpDiffSuite extends munit.FunSuite {
     assertEquals(DumpDiff.moved(phone, both), List("sensor_tv"))
     assertEquals(DumpDiff.moved(both, phone), List("sensor_tv"))
     assertEquals(DumpDiff.moved(both, both), Nil)
+  }
+
+  test("an entity is named as Home Assistant has it") {
+    def cast(features: Int) =
+      PklDump.render(
+        Json.obj(
+          "entities" -> Json.obj(
+            "media_player_living_room" -> Json.obj(
+              "entity_id" -> "media_player.living_room".asJson,
+              "domain" -> "media_player".asJson,
+              "attributes" -> Json.obj("supported_features" -> features.asJson)
+            )
+          )
+        )
+      )
+    val none = PklDump.render(Json.obj("entities" -> Json.obj()))
+    assertEquals(
+      DumpDiff.moved(cast(1), cast(2)),
+      List("media_player.living_room supported_features")
+    )
+    assert(
+      DumpDiff.moved(none, cast(1)).contains("media_player.living_room")
+    )
   }
 }

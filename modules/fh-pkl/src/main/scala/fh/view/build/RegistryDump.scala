@@ -67,13 +67,15 @@ object RegistryDump {
   /** Attributes whose value moves, of which the dump says only that the entity
     * has one. `icon` often follows the state (a phone's battery). `min` and
     * `max` are settings on these domains and readings elsewhere (a price
-    * sensor's lowest today).
+    * sensor's lowest today). A media player's features follow what it plays: a
+    * Chromecast's change with the app.
     */
   private def isLive(domain: String, attribute: String): Boolean =
     attribute match {
-      case "icon"        => true
-      case "min" | "max" => !RangeDomains.contains(domain)
-      case _             => false
+      case "icon"               => true
+      case "min" | "max"        => !RangeDomains.contains(domain)
+      case "supported_features" => domain == "media_player"
+      case _                    => false
     }
 
   /** [[PklDump]] writes each entry once, by its name. */
