@@ -4,10 +4,10 @@ import cats.syntax.all.*
 import io.circe.Codec
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 
-import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 import NewCard.Arg
+import PklTree.*
 
 /** The call that makes a card, as the editor's form shows it: `from` and `name`
   * are [[CardCatalogue]]'s. `options`: what is called on it, as `.icon(…)`, and
@@ -81,9 +81,6 @@ object CardCall {
       case Some(i) => extrasOf(card).lift(i).toList.flatMap(valuesOf)
     }
 
-  private def partsOf(node: Node): List[Node] =
-    node.children.asScala.toList.filterNot(isComment)
-
   /** `c.row(…).columns(2)` of `(c.row(…).columns(2)) { … }`: what another call
     * can be put after.
     */
@@ -128,29 +125,30 @@ object CardCall {
   /** What stands in the braces of `amended`, comments too. */
   private[build] def membersOf(amended: Node): List[Node] =
     listOf(amended).toList
-      .flatMap(_.children.asScala)
+      .flatMap(childrenOf)
       .filter(_.`type` != NodeType.SEMICOLON)
 
   private[build] def listOf(amended: Node): Option[Node] =
-    Option(amended.findChildByType(NodeType.OBJECT_BODY))
-      .flatMap(b => Option(b.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS)))
+    child(amended, NodeType.OBJECT_BODY)
+      .flatMap(child(_, NodeType.OBJECT_MEMBER_ELEMENTS))
 
   private def nameOf(extra: Written, text: String): Option[String] =
     (extra match {
       case Written.Called(access)      => partsOf(access).lastOption
       case Written.InBraces(_, member) => plainName(member)
-    }).flatMap(n => Option(n.findChildByType(NodeType.IDENTIFIER)))
+    }).flatMap(nameIn(_, text))
+
+  private def nameIn(node: Node, text: String): Option[String] =
+    child(node, NodeType.IDENTIFIER)
       .map(textOf(_, text).stripPrefix("`").stripSuffix("`"))
 
   /** Of `icon = …`, and not of `local icon = …` or `icon: String = …`. */
   private def plainName(member: Node): Option[Node] =
     for {
-      header <- Option(member.findChildByType(NodeType.OBJECT_PROPERTY_HEADER))
-      if member.findChildByType(NodeType.TYPE_ANNOTATION) == null
-      name <- Option(
-        header.findChildByType(NodeType.OBJECT_PROPERTY_HEADER_BEGIN)
-      )
-      if name.findChildByType(NodeType.MODIFIER_LIST) == null
+      header <- child(member, NodeType.OBJECT_PROPERTY_HEADER)
+      if child(member, NodeType.TYPE_ANNOTATION).isEmpty
+      name <- child(header, NodeType.OBJECT_PROPERTY_HEADER_BEGIN)
+      if child(name, NodeType.MODIFIER_LIST).isEmpty
     } yield name
 
   /** What an option is given: `icon { … }` its braces. */
@@ -159,7 +157,7 @@ object CardCall {
     case Written.InBraces(_, member) =>
       for {
         _ <- plainName(member).toList
-        n <- member.children.asScala.toList
+        n <- childrenOf(member)
         value <- n.`type` match {
           case NodeType.OBJECT_PROPERTY_BODY => partsOf(n)
           case NodeType.OBJECT_BODY          => List(n)
@@ -169,12 +167,7 @@ object CardCall {
   }
 
   private[build] def calls(node: Node): Boolean =
-    node.`type` == NodeType.ARGUMENT_LIST || node.children.asScala.exists(calls)
-
-  private def isComment(node: Node): Boolean = node.`type` match {
-    case NodeType.LINE_COMMENT | NodeType.BLOCK_COMMENT => true
-    case _                                              => false
-  }
+    node.`type` == NodeType.ARGUMENT_LIST || childrenOf(node).exists(calls)
 
   /** `List("c", "tap", "toggle")` of `c.tap.toggle(…)`; empty where something
     * else than a name is in it.
@@ -182,11 +175,10 @@ object CardCall {
   private def pathOf(node: Node, text: String): List[String] =
     node.`type` match {
       case NodeType.UNQUALIFIED_ACCESS_EXPR =>
-        Option(node.findChildByType(NodeType.IDENTIFIER)).toList
-          .map(textOf(_, text).stripPrefix("`").stripSuffix("`"))
+        nameIn(node, text).toList
       case NodeType.QUALIFIED_ACCESS_EXPR =>
-        val parts = node.children.asScala.toList
-          .filter(n => !isComment(n) && n.`type` != NodeType.OPERATOR)
+        val parts = partsOf(node)
+          .filter(_.`type` != NodeType.OPERATOR)
           .map(pathOf(_, text))
         if (parts.exists(_.isEmpty)) Nil else parts.flatten
       case _ => Nil
@@ -207,13 +199,13 @@ object CardCall {
 
   /** Of the call itself: of what is called last in it. */
   private def argumentsOf(call: Node): List[Node] =
-    Option(call.findChildByType(NodeType.ARGUMENT_LIST)) match {
+    child(call, NodeType.ARGUMENT_LIST) match {
       case Some(list) =>
-        Option(list.findChildByType(NodeType.ARGUMENT_LIST_ELEMENTS)).toList
-          .flatMap(_.children.asScala)
-          .filter(n => !isComment(n) && n.`type` != NodeType.COMMA)
+        child(list, NodeType.ARGUMENT_LIST_ELEMENTS).toList
+          .flatMap(partsOf)
+          .filter(_.`type` != NodeType.COMMA)
       case None =>
-        call.children.asScala.lastOption.toList.flatMap(argumentsOf)
+        childrenOf(call).lastOption.toList.flatMap(argumentsOf)
     }
 
   private def read(
@@ -255,7 +247,7 @@ object CardCall {
 
   /** What a `"…"` with nothing put into it says. */
   private def string(node: Node, text: String): Option[String] = {
-    val parts = node.children.asScala.toList
+    val parts = childrenOf(node)
     if (!parts.headOption.exists(textOf(_, text) == "\"")) None
     else
       parts
@@ -286,10 +278,4 @@ object CardCall {
         )
       ).toOption
   }
-
-  private def textOf(node: Node, text: String): String =
-    text.substring(
-      node.span.charIndex,
-      node.span.charIndex + node.span.length
-    )
 }
