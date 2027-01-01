@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import cats.data.{Kleisli, OptionT}
 import cats.effect.IO
+import fh.view.FHError
 import fh.view.build.{AdminSite, Minifier, Site}
 import fh.view.model.PagePath
 import fh.view.runtime.http.PageWire
@@ -41,7 +42,7 @@ private[runtime] final class AdminPages(
       case List("assets", name) =>
         OptionT.liftF(links(name)).flatMap(to(_, req))
       case "sse" :: _ if req.method == Method.POST =>
-        OptionT.liftF(req.toStrict(None)).flatMap { read =>
+        OptionT.liftF(AdminPages.read(req)).flatMap { read =>
           OptionT
             .liftF(
               read.bodyText.compile.string
@@ -55,6 +56,17 @@ private[runtime] final class AdminPages(
 }
 
 private[runtime] object AdminPages {
+
+  /** Far over what a page posts, which is at most an author's unsaved files.
+    * Read before anyone is asked who they are, and a Pi has little memory.
+    */
+  private val MostPosted = 4L * 1024 * 1024
+
+  private def read(req: Request[IO]): IO[Request[IO]] =
+    req.toStrict(Some(MostPosted)).adaptError {
+      case _: Message.EntityStreamException =>
+        FHError(413, "that is more than a page posts")
+    }
 
   /** At the first request and not at boot, which few need it after. */
   def load(into: LiveSite, minifier: Minifier): IO[Unit] =

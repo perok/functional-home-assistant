@@ -694,7 +694,6 @@ class Server(
   private def fetchesFor(conn: String): IO[Option[Providers]] = {
     val each = providers.filter(_.declared.lives == Lives.WithSession)
     fetches
-      .filter(_ => each.nonEmpty)
       .traverse(shared =>
         each
           .traverse(p =>
