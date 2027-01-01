@@ -175,8 +175,10 @@ The editor lists it under *Add…* too, if the function says it returns a card.
 Give it a name people will know it by:
 
 ```pkl
+import "@fh-dashboard/core/editor.pkl" as editor
+
 /// A line over the whole page.
-@c.InEditor { title = "Banner" }
+@editor.InEditor { title = "Banner" }
 function banner(text: String): c.LayoutNode = …
 ```
 

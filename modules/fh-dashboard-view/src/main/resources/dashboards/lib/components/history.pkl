@@ -7,6 +7,7 @@
 /// ApexCharts, or for a `.static()` one the finished SVG.
 module components.history
 
+import "../core/editor.pkl" as editorMod
 import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
@@ -140,7 +141,7 @@ class HistoryChart extends nodeMod.Node {
 /// "hour"))` for any other window. A [[hass.SensorEntity]] because only a
 /// numeric one charts; [[hass.SensorEntity.isNumeric]] lets a composition ask
 /// before it draws.
-@nodeMod.InEditor { title = "History chart" }
+@editorMod.InEditor { title = "History chart" }
 function chart(e: hass.SensorEntity): HistoryChart = new HistoryChart { entity = e }
 
 /// The node variable [[chooser]] declares and [[HistoryChart.fromChooser]]
@@ -151,7 +152,7 @@ const windowVar: varMod.Variable = new { name = "window" }
 /// [[HistoryChart.fromChooser]] in this subtree redraws at a week.
 ///
 ///     c.history.chooser(new { c.history.chart(sensor).fromChooser() })
-@nodeMod.InEditor { title = "History period chooser" }
+@editorMod.InEditor { title = "History period chooser" }
 function chooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = (chooser) { children = xs }
 hidden chooser: selectMod.Chooser =
   selectMod.chooser(selectMod.select(windowVar).options(historyProv.presets.keys.toList()), new {})

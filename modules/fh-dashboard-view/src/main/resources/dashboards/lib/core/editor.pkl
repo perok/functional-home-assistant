@@ -1,0 +1,11 @@
+/// What a file of cards tells the editor about them. A dashboard needs none of
+/// it: `import "@fh-dashboard/core/editor.pkl" as editor` is for who writes the
+/// functions.
+module core.editor
+
+/// Over a function that returns a card: how the editor lists it, where the
+/// function's own name is for the text.
+/// `@editor.InEditor { title = "Banner" }`.
+class InEditor extends Annotation {
+  title: String
+}

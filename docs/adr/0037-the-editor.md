@@ -180,8 +180,8 @@ The editor's place shows the *Text* or the picked card's *Form*. The form has a 
 makes it, the same as *Add…* has, and for each option it is given; each change is an edit of that argument alone
 (`CardCall`, the command `set`).
 
-- **What a card is called is an annotation on its function**, `@c.InEditor { title = … }`, which an author's
-  own takes as well. Pkl refuses a misspelled one, where a convention inside a doc comment would be
+- **What a card is called is an annotation on its function**, `@editor.InEditor { title = … }`, which an author's
+  own takes as well. It is in `core/editor.pkl` and not in `c`, which is for who writes a dashboard. Pkl refuses a misspelled one, where a convention inside a doc comment would be
   passed over in silence. An argument can have none, so a field is called what the argument is.
 - **An icon is a text with proposals**, found by name or alias: one of another set is an icon too, so
   typing is a choice here, where it is none for an entity. Names and glyphs are `@mdi/svg`'s and

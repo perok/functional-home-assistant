@@ -16,12 +16,6 @@ import "tap.pkl" as tapMod
 import "text.pkl" as textMod
 import "variable.pkl" as varMod
 
-/// Over a function that returns a card: how the editor lists it, where the
-/// function's own name is for the text.
-class InEditor extends Annotation {
-  title: String
-}
-
 typealias Input = String|Int|Float|Boolean|predMod.Tally|slotMod.Expr|slotMod.Fetch|hass.Entity
 
 /// What fills a boolean slot: a `Boolean` the build knows, or a value
