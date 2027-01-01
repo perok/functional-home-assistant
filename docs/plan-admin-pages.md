@@ -1,6 +1,6 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight; steps 1 to 3 are built.
+- **Status:** in flight; steps 1 to 4 are built.
 - **Touches:** ADR 0002 (sites), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
@@ -57,15 +57,10 @@ and its undo stay while the page shows another; what it holds open to the server
 card names as a client module every page of the site loads, once it is there. The preview stays an iframe
 on the draft.
 
-### 4. The built-in site
+### 4. The built-in site: built
 
-An `admin/site.pkl` in the sources, evaluated at build time to JSON in the jar, read with `Site.decode`
-and served for admins as a second site over the same home, as a draft is (`Server.drafting`). `edit` is
-its first page and it has no bar. `/edit` redirects to `/admin/edit`, and `edit/file/…`, which `fh`
-uses, stays.
-
-Before step 5, so that the editor is always on a page of the runtime's, and its questions have one way to
-the server and not two.
+`dashboards/admin_site.pkl`, evaluated at build time and served by `AdminPages` for admins (ADR 0037).
+`/edit` and `/admin/edit` redirect to its page, `/admin/d/edit`. `edit/file/…`, which `fh` uses, stays.
 
 ### 5. The editor's answers come on the page's stream
 
@@ -82,8 +77,6 @@ and the language server keeps its socket.
   the editor on no page, the browser sends its unsaved text again.
 
 ## To find out first
-
-- Step 4: whether the page is served while Home Assistant is down, and before a first dump.
 
 - Step 5: whether the page's connection banner shows when the browser has no connection left for the
   stream, or for a question. Where it does not, that is mended in the banner, for every page.

@@ -1,0 +1,29 @@
+/// The site at `/admin`, beside whatever the workspace serves, for admins alone
+/// (ADR 0037). It is evaluated when the add-on is built, so it reads nothing of a
+/// home and nothing of a workspace.
+amends "lib/site.pkl"
+
+import "lib/components.pkl" as c
+import "lib/theme.pkl" as themeMod
+
+access = c.access.admin
+
+// Nothing from a CDN: this page is where a broken site is mended. The colour is
+// the editor's own, dark in either scheme.
+theme = new themeMod.Theme {
+  tokens { ["primary-background-color"] = "#1e1e1e" }
+  tokensDark { ["primary-background-color"] = "#1e1e1e" }
+  // `new {}` would amend the default, which has the icon font.
+  deferredStylesheets = new Listing {}
+}
+
+card = (c.frame) {
+  main = (c.islands) {
+    islands {
+      ["edit"] {
+        title = "Dashboard editor"
+        card = c.admin.editor
+      }
+    }
+  }
+}

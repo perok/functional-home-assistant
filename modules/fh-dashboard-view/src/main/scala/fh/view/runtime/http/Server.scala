@@ -81,9 +81,9 @@ class Server(
     meters: Meters = Meters.noop,
     fetches: Option[FetchResolver] = None,
     minifier: Minifier = Minifier.none,
-    // The draft it serves, where that is what it is for ([[drafting]]).
-    draft: Option[String] = None,
-    // How a session has a draft of its own. A draft's sessions have none.
+    // What its site goes by, where that is not the workspace's ([[beside]]).
+    besideAs: Option[String] = None,
+    // How a session has a draft of its own; one of a site beside has none.
     drafts: Option[SessionProvider.Open[DraftQuestion]] = None
 ) {
 
@@ -95,7 +95,7 @@ class Server(
       site,
       sessions,
       fetches,
-      draft.fold("")(_ + "/"),
+      besideAs.fold("")(_ + "/"),
       logger
     )
   private val steps =
@@ -222,15 +222,15 @@ class Server(
       AuthGate.orLogIn(req)
     )(gate.roleOf(req).flatMap(pages.pageResponse(path, _, req)))
 
-  /** A server of `drafted` alone, for an admin alone: pages and sessions of its
-    * own, over the same home.
+  /** A server of another site, for admins alone: pages and sessions of its own,
+    * over the same home.
     */
-  def drafting(name: String, drafted: LiveSite): Resource[IO, Server] =
+  def beside(name: String, other: LiveSite): Resource[IO, Server] =
     Sessions.create.toResource.flatMap(own =>
       Server.withSite(
         actions,
         stateStore,
-        drafted,
+        other,
         own,
         gate.only(Access.Admin),
         assets,
@@ -243,7 +243,7 @@ class Server(
         Meters.noop,
         fetches,
         minifier,
-        draft = Some(name)
+        besideAs = Some(name)
       )
     )
 
@@ -766,7 +766,7 @@ object Server {
       meters: Meters,
       fetches: Option[FetchResolver],
       minifier: Minifier = Minifier.none,
-      draft: Option[String] = None,
+      besideAs: Option[String] = None,
       drafts: Option[SessionProvider.Open[DraftQuestion]] = None
   ): Resource[IO, Server] =
     for {
@@ -788,14 +788,14 @@ object Server {
         meters,
         fetches,
         minifier,
-        draft,
+        besideAs,
         drafts
       )
       _ <- server.dashboardSteps.compile.drain.background
       // Beside the ticks, so one slow answer holds up no other key's. A tick is
-      // told once, and the store hands it on to a draft's steps.
+      // told once, and the store hands it on to the other sites' steps.
       _ <- fetches
-        .filter(_ => draft.isEmpty)
+        .filter(_ => besideAs.isEmpty)
         .traverse_(
           _.ticks(keys =>
             supervisor.supervise(server.snapshots.rolled(keys)).void

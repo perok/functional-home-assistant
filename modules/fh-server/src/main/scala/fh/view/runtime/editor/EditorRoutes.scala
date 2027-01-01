@@ -11,7 +11,7 @@ import fh.view.build.{
   Site
 }
 import fh.view.model.{Access, PagePath}
-import fh.view.runtime.http.{PageShell, Server}
+import fh.view.runtime.http.Server
 import fs2.Stream
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
@@ -43,11 +43,10 @@ final class EditorRoutes(
     */
   def routes(wsb: WebSocketBuilder2[IO]): HttpRoutes[IO] =
     AuthGate.require(gate, Requirement.Admin) {
-      case req @ GET -> Root / "edit" =>
-        (serveAsset(req, "index.html"))
-
-      case req @ GET -> Root / "edit" / asset if staticAssets(asset) =>
-        (serveAsset(req, asset))
+      case req @ GET -> Root / "edit" / EditorRoutes.OverlayCss =>
+        StaticFile
+          .fromResource(s"/editor/${EditorRoutes.OverlayCss}", Some(req))
+          .getOrElseF(NotFound())
 
       case GET -> Root / "edit" / "about" =>
         defaultPath.flatMap(home =>
@@ -182,32 +181,6 @@ final class EditorRoutes(
     EditorRoutes.told(gate, req)(
       problem.map(_.map(BuildError.of(_, dashboardsDir)).asJson)
     )
-
-  // The JavaScript is content-hashed and served from `/web`.
-  private val staticAssets = Set(EditorRoutes.OverlayCss)
-
-  private def serveAsset(req: Request[IO], name: String): IO[Response[IO]] =
-    StaticFile
-      .fromResource(s"/editor/$name", Some(req))
-      .semiflatMap {
-        case resp if name.endsWith(".html") =>
-          val base = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
-
-          resp.bodyText.compile.string.map(body =>
-            resp
-              .withEntity(
-                body
-                  .replace("__BASE__", base)
-                  // Content-hashed, so the markup cannot spell it.
-                  .replace("__DATASTAR_JS__", PageShell.DatastarScript)
-              )
-              .withContentType(`Content-Type`(MediaType.text.html))
-          )
-        case resp => IO.pure(resp)
-      }
-      .getOrElseF(
-        NotFound("editor index.html not found on the classpath (/editor)")
-      )
 
   /** `used`: whether the entrypoint reads this file ([[PklBuild.fileImports]],
     * from disk now, not the running site). A note, not a gate: a gate would
