@@ -4,13 +4,14 @@ import fh.view.telemetry.Logging
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*
-import fs2.{Chunk, Pipe, Pull, Stream}
+import fs2.{Chunk, CompositeFailure, Pipe, Pull, Stream}
 import io.circe.Json
 import org.http4s.Response
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
 import org.typelevel.log4cats.LoggerFactory
 
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import scala.concurrent.duration.*
 
@@ -94,6 +95,14 @@ object LspBridge {
         .map(encodeFrame)
         .flatMap(Stream.chunk)
         .through(proc.stdin)
+        // It reads no more, so it is ending: `ended` has why, and this would
+        // cut that off.
+        .handleErrorWith {
+          case _: IOException => Stream.empty
+          // The write's, and that of closing what it wrote to.
+          case CompositeFailure(_: IOException, _) => Stream.empty
+          case e                                   => Stream.raiseError[IO](e)
+        }
       drainStderr = proc.stderr
         .through(fs2.text.utf8.decode)
         .through(fs2.text.lines)
