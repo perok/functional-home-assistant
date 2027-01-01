@@ -182,6 +182,9 @@ brings the new one without touching your files.
   do work your home. Text that does not compile leaves the preview as it was,
   with the error under its line. A page written inside `site.pkl` takes longer
   to show than one in a file of its own.
+- **`/edit` takes over what another program saves** to the file you have open,
+  when you come back to its window or pick a card. Unsaved text in `/edit`
+  stays, and saving it replaces what the other program wrote.
 - **`/edit` finds a card's line**: point at a card in its preview and press *go
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library

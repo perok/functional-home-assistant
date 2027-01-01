@@ -92,6 +92,35 @@ function mark(file) {
 
 addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() })
 
+/** The file as it is on the server's disk, or null where it cannot be had. */
+async function onDisk(name) {
+  const res = await fetch(cfg.basePath + "edit/file/" + name)
+  return res.ok ? stateOf(await res.text(), []).doc : null
+}
+
+/** What makes `to` of `from`, without what they begin and end with alike, so that the cursor stays. */
+function change(from, to) {
+  const [a, b] = [from.toString(), to.toString()]
+  const most = Math.min(a.length, b.length)
+  let start = 0
+  while (start < most && a[start] === b[start]) start++
+  let end = 0
+  while (end < most - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) }
+}
+
+/** Takes what was saved elsewhere since, unless what is here is unsaved. */
+async function refresh() {
+  const file = current
+  if (!file) return
+  const disk = await onDisk(file.name)
+  if (!disk || file !== current || unsaved.has(file.name) || disk.eq(file.saved)) return
+  view.dispatch({ changes: change(view.state.doc, disk) })
+  file.saved = view.state.doc
+  mark(file)
+}
+addEventListener("focus", refresh)
+
 let opening = null
 
 async function openFile(f) {
@@ -262,6 +291,7 @@ const card = cardPanel({
   toPreview,
   /** Once the preview has what is unsaved: whether that builds. */
   async drafted() {
+    await refresh()
     await draftText()
     const res = await fetch(draftUrl() + "settled")
     return res.ok && (await res.json()).builds
@@ -272,8 +302,7 @@ const card = cardPanel({
     if (current?.name === name) return view.state.doc.toString()
     const file = unsaved.get(name)
     if (file) return file.left.doc.toString()
-    const res = await fetch(cfg.basePath + "edit/file/" + name)
-    return res.ok ? stateOf(await res.text(), []).doc.toString() : null
+    return (await onDisk(name))?.toString() ?? null
   },
   async edit(name, { from, to, insert, at }) {
     const file = files.find((f) => f.name === name)

@@ -59,7 +59,8 @@ export function cardPanel(editor: Editor) {
     item = null
     page = slug
     shown = id
-    say("")
+    part("fh-card-text").textContent = ""
+    say("Looking it up…")
     const builds = await editor.drafted()
     const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
     const place: Place | null = res.ok ? await res.json() : null
