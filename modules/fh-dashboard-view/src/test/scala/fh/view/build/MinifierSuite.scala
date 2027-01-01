@@ -58,7 +58,7 @@ class MinifierSuite extends DumpOnTimeout {
     DashboardBuild.decode(
       json,
       siteDefaults,
-      providers = List(HistoryProvider.declared)
+      providers = List(HistoryProvider)
     )
 
   private def minified(m: Minifier, json: Json) =
@@ -67,7 +67,7 @@ class MinifierSuite extends DumpOnTimeout {
         json,
         siteDefaults,
         minifier = m,
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       .attempt
       .map(_.left.map(_.getMessage))
@@ -173,7 +173,7 @@ class MinifierSuite extends DumpOnTimeout {
         Site.decode(
           site,
           minifier = m,
-          providers = List(HistoryProvider.declared)
+          providers = List(HistoryProvider)
         )
       )
       .map { decoded =>
@@ -199,7 +199,7 @@ class MinifierSuite extends DumpOnTimeout {
       decoded <- Site.decode(
         site,
         minifier = m,
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       started <- starts.get
     } yield {

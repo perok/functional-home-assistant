@@ -33,7 +33,7 @@ class SiteAccessSuite extends DumpOnTimeout {
       .decode(
         result.value,
         result.imports,
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       .map(
         _.islands.collect { case (slug, Right(v)) => slug -> v.access }.toMap

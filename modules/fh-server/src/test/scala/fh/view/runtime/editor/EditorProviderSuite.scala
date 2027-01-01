@@ -68,12 +68,11 @@ class EditorProviderSuite extends CatsEffectSuite {
   ): Resource[IO, Running] =
     Supervisor[IO].evalMap(
       Instance.whileShown(
-        EditorProvider
-          .on(
-            EditorProvider
-              .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None)
-          )
-          .open(at),
+        EditorProvider.instance(
+          EditorProvider
+            .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None),
+          at
+        ),
         rolled,
         _ => IO.pure(true),
         2.minutes,

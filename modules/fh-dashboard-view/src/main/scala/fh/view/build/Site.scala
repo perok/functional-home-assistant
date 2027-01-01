@@ -51,7 +51,7 @@ object Site {
       minifier: Minifier = Minifier.none,
       live: Map[String, Dashboard.Validated] = Map.empty,
       beside: List[PagePath] = AdminSite.pages,
-      providers: List[Provider.Declared]
+      providers: List[Provider[?, ?]]
   ): IO[Decoded] =
     json.asObject.flatMap(_(IslandsKey)).flatMap(_.asObject) match {
       case None     => notASite.raiseError[IO, Decoded]

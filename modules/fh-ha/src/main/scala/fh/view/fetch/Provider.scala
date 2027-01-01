@@ -36,20 +36,8 @@ trait Provider[-Needs, A] {
   /** What is no value, as pages or a socket. */
   def serves: Option[A => Provider.Serving] = None
 
-  final def declared: Provider.Declared =
-    Provider.Declared(
-      name,
-      access,
-      lives,
-      fetches.map(_.declared),
-      commands.map(_.name)
-    )
-
-  final def on(needs: Needs): Provider.Ready =
-    Provider.Ready(
-      declared,
-      address => start(needs, address).map(Instance.of(this, _))
-    )
+  final def instance(needs: Needs, address: String): Resource[IO, Instance] =
+    start(needs, address).map(Instance.of(this, _))
 }
 
 /** When an instance starts and ends. */
@@ -69,11 +57,11 @@ object Provider {
   type Serving = WebSocketBuilder2[IO] => HttpRoutes[IO]
 
   final class Fetch[-A] private (
-      val declared: FetchDeclared,
+      val name: String,
+      val gives: Gives,
+      val problem: Json => Option[String],
       val answer: (A, FetchRequest) => IO[Answer]
-  ) {
-    def name: String = declared.name
-  }
+  )
 
   object Fetch {
 
@@ -89,16 +77,14 @@ object Provider {
         new WeakHashMap[FetchRequest, Decoder.Result[I]]
       )
       new Fetch(
-        FetchDeclared(
-          name,
-          gives,
-          input
-            .decodeJson(_)
-            .fold(
-              e => Some(s"asks $name what it does not take: ${e.getMessage}"),
-              problem
-            )
-        ),
+        name,
+        gives,
+        input
+          .decodeJson(_)
+          .fold(
+            e => Some(s"asks $name what it does not take: ${e.getMessage}"),
+            problem
+          ),
         (a, request) =>
           IO(read.computeIfAbsent(request, r => input.decodeJson(r.input)))
             .flatMap(
@@ -108,13 +94,6 @@ object Provider {
       )
     }
   }
-
-  /** A fetch as the build checks one that asks it. */
-  final class FetchDeclared(
-      val name: String,
-      val gives: Gives,
-      val problem: Json => Option[String]
-  )
 
   final class Command[-A] private (
       val name: String,
@@ -146,24 +125,9 @@ object Provider {
       )
   }
 
-  /** What the build checks a dashboard against. */
-  final case class Declared(
-      name: String,
-      access: Access,
-      lives: Lives,
-      fetches: List[FetchDeclared],
-      commands: List[String]
-  )
-
-  /** One that can be started, given its address. */
-  final class Ready(
-      val declared: Declared,
-      val open: String => Resource[IO, Instance]
-  )
-
-  /** One whose address is settled. */
+  /** One that has what it needs, and an address. */
   final class Placed(
-      val declared: Declared,
+      val provider: Provider[?, ?],
       val open: Resource[IO, Instance]
   )
 }

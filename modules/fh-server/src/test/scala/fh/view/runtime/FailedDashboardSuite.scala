@@ -635,7 +635,7 @@ class FailedDashboardSuite extends ServerHarness {
     staged(Broken).use { ws =>
       def eval(live: Map[String, Dashboard.Validated]) =
         DashboardBuild
-          .evalSite(ws, live = live, providers = ServerApp.declared)
+          .evalSite(ws, live = live, providers = ServerApp.providers)
           .map(
             _._1.islands.collect { case (slug, Right(v)) => slug -> v }.toMap
           )

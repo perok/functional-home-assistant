@@ -51,7 +51,7 @@ object BuildApp extends IOApp {
       decoded <- Site.decode(
         siteJson,
         result.imports,
-        providers = ServerApp.declared
+        providers = ServerApp.providers
       )
       _ <- decoded.islands.collect { case (slug, Left(err)) =>
         s"'$slug': $err"

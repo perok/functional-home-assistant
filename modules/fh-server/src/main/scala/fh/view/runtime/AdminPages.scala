@@ -76,7 +76,7 @@ private[runtime] object AdminPages {
         json,
         minifier = minifier,
         beside = Nil,
-        providers = ServerApp.declared
+        providers = ServerApp.providers
       )
       _ <- into.settle(site.defaults, minifier)
       _ <- into.applySite(site.islands, site.paths, Map.empty, Map.empty)

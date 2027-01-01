@@ -64,7 +64,7 @@ class HouseBench {
     }
     json = SourceEval.eval(ws, Site.EntryFile).fold(e => sys.error(e), _.value)
     val decoded = Site
-      .decode(json, providers = List(HistoryProvider.declared))
+      .decode(json, providers = List(HistoryProvider))
       .unsafeRunSync()
     served = decoded.islands
       .map((name, d) => name -> d.fold(e => sys.error(e), identity))
@@ -123,7 +123,7 @@ class HouseBench {
   def reload(bh: Blackhole): Unit =
     bh.consume(
       Site
-        .decode(json, providers = List(HistoryProvider.declared), live = served)
+        .decode(json, providers = List(HistoryProvider), live = served)
         .unsafeRunSync()
     )
 

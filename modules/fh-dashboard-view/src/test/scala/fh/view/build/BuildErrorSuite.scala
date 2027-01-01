@@ -36,7 +36,7 @@ class BuildErrorSuite extends munit.FunSuite {
          |""".stripMargin
     )
     DashboardBuild
-      .evalSite(ws, providers = List(HistoryProvider.declared))
+      .evalSite(ws, providers = List(HistoryProvider))
       .flatMap((site, _) =>
         IO.fromOption(site.islands.collectFirst { case (_, Left(why)) => why })(
           AssertionError("the site compiles")

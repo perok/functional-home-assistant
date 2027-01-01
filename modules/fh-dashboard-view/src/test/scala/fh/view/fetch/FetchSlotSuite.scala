@@ -388,7 +388,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       )
       .fold(throw _, identity)
     val err = dashboard(TemplateSlot(ValueExpr(Value.Fetch(asked))))
-      .undeclared(List(HistoryProvider.declared))
+      .undeclared(List(HistoryProvider))
       .mkString
     assert(err.contains("unknown provider"), clue = err)
     assert(err.contains("history"), clue = err)
@@ -435,7 +435,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         ),
         `type` = SlotType.TextRaw
       )
-    ).undeclared(List(HistoryProvider.declared))
+    ).undeclared(List(HistoryProvider))
     assert(errs.exists(_.contains("shorter than the span")), clue = errs)
   }
 }

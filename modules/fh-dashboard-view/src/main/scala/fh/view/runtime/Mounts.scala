@@ -23,16 +23,16 @@ private[runtime] final class Mounts private (
   /** Each instance at an address of its own: relative to the server's base, as
     * a page's links are.
     */
-  def place(provider: Provider.Ready): Provider.Placed =
+  def place[N](provider: Provider[N, ?], needs: N): Provider.Placed =
     Provider.Placed(
-      provider.declared,
+      provider,
       for {
         id <- IO.randomUUID.map(_.toString).toResource
-        instance <- provider.open(Mounts.address(id))
+        instance <- provider.instance(needs, Mounts.address(id))
         _ <- instance.serves.traverse_(serving =>
           Resource.make(
             mounted.update(
-              _.updated(id, (provider.declared.access, serving))
+              _.updated(id, (provider.access, serving))
             )
           )(_ => mounted.update(_ - id))
         )

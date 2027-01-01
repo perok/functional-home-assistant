@@ -35,7 +35,7 @@ private[runtime] final class AdminRoutes(
     snapshots: Snapshots,
     dumpRefresh: Option[IO[DumpRefresh.Result]],
     minifier: Minifier,
-    providers: List[Provider.Declared],
+    providers: List[Provider[?, ?]],
     supervisor: Supervisor[IO],
     answerWithin: FiniteDuration,
     logger: SelfAwareStructuredLogger[IO]

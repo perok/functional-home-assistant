@@ -80,23 +80,22 @@ class EditorServesSuite extends CatsEffectSuite {
     } yield Served(
       mounts
         .place(
-          EditorProvider.on(
-            EditorProvider.Needs(
-              Draft.open(
-                ws.dir,
-                ws.site,
-                reads,
-                Minifier.none,
-                Logging.console.getLoggerFromName("draft")
-              ),
-              draft =>
-                Resource.eval(
-                  shown.complete(draft.shown).as(Preview.Pages(pages, open.get))
-                ),
+          EditorProvider,
+          EditorProvider.Needs(
+            Draft.open(
               ws.dir,
               ws.site,
-              None
-            )
+              reads,
+              Minifier.none,
+              Logging.console.getLoggerFromName("draft")
+            ),
+            draft =>
+              Resource.eval(
+                shown.complete(draft.shown).as(Preview.Pages(pages, open.get))
+              ),
+            ws.dir,
+            ws.site,
+            None
           )
         )
         .open

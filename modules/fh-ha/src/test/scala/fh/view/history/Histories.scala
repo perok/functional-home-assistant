@@ -53,9 +53,12 @@ object Histories {
   def over(
       source: SeriesSource,
       now: IO[Instant] = IO.realTimeInstant
-  ): Provider.Placed = {
-    val ready =
-      HistoryProvider.on(HistoryProvider.Needs(source, now, NoOpLogger[IO]))
-    Provider.Placed(ready.declared, ready.open("history"))
-  }
+  ): Provider.Placed =
+    Provider.Placed(
+      HistoryProvider,
+      HistoryProvider.instance(
+        HistoryProvider.Needs(source, now, NoOpLogger[IO]),
+        "history"
+      )
+    )
 }

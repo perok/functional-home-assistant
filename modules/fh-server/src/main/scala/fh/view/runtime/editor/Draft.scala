@@ -339,7 +339,7 @@ private[runtime] final class Draft private (
                   .updated(slug, Right(d)),
                 served.paths
               )(slug),
-            ServerApp.declared
+            ServerApp.providers
           )
           .adaptError(e => failed(slug, Site.messageOf(e)))
           .map(around.updated(slug, _))
@@ -372,7 +372,7 @@ private[runtime] final class Draft private (
         NoOpLogger[IO],
         minifier,
         serving,
-        providers = ServerApp.declared
+        providers = ServerApp.providers
       )
       islands <- decoded.islands
         .traverse((slug, r) => r.leftMap(failed(slug, _)).map(slug -> _))

@@ -214,7 +214,7 @@ A provider is a value (`Provider`): its name, whom it is for, when it lives, wha
 what it serves, and how one is started, which is given everything it holds as one `Resource`. `ServerApp` lists
 them and starts them; the engine knows none by name, so a new one is an object, its Pkl module and a line there.
 
-- **The build reads the list with nothing started.** A dashboard that asks what none of them has is refused
+- **The build reads the providers themselves, with nothing started.** A dashboard that asks what none of them has is refused
   (`Dashboard.undeclared`), on every way in: the site, a push, a draft, `sbt dashboardBuild`.
 - **The decoder does not**: a fetch on the wire is the provider's name, its own, what is asked (`input`), and, both
   written by its class in Pkl, what it gives and whether its answer is one session's. So an expression is typed
