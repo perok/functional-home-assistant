@@ -38,13 +38,22 @@ trait Provider[Needs, A] {
 }
 
 enum Lives {
-  case WithServer                         // one for everyone: server start to server stop
-  case WithSession(idle: FiniteDuration)  // one each: first question, until idle and shown by no card
+  case WithServer   // one for everyone: server start to server stop
+  case WithSession  // one each: first question, until unasked for `LingerWindow` and shown by no card
 }
 ```
 
 A fetch and a command are a name and a function of the running `A`, with typed input; the engine does the JSON.
 `host.address` is where what it serves is found.
+
+**A decoder sees no list.** A fetch on the wire says its provider, its name, what it gives (`series` or `json`) and
+whether its answer is one session's, each written by its class in Pkl. So the model types and scopes an expression
+by itself, and `compiledIn`, which is given the list, refuses a fetch or a command that differs from its
+declaration. Rejected: the list as an argument of every decoder; a pass that rewrites each expression after the
+decode, since an expression holds others at any depth.
+
+**A decision reads only a `WithServer` provider whose `access` is `Public`**: it is made once for every viewer. That
+is a build error, as it is for the editor's today.
 
 | Module | Holds |
 |---|---|
@@ -58,13 +67,16 @@ A fetch and a command are a name and a function of the running `A`, with typed i
    checked once; `Mounts` mounts what has `serves`. `BuildApp` is given the list too. A draft's preview gets only
    the `WithServer` ones, or it would open a draft of the draft. One test reflects over the Pkl modules and
    compares their fetches and commands with the declared ones. The suites of `fh-dashboard-view` that name the
-   editor use a small provider of their own.
+   editor use a small provider of their own. `Mounts` moves from `fh-server` to `fh-dashboard-view`. The checks that
+  go: `Providers.editors`, `Mounts.routes`, `PageActions.run`, `Snapshots.answerFor`.
 2. **A fetch is provider, name and input**, with the choice around the whole input. History's cases go from
    `FetchTemplate`, `FetchRequest`, `Validate` and `Renderer.refusedAt`; its rule on periods goes into
    `HistoryProvider`. An answer is read by the type its fetch declares, in place of `Series.celPoints` everywhere
-   (issue #1047). Authors write what they wrote. Benched before and after: a question is a key in every render.
-3. **An answer says how long it holds**: `Until` a time, `While` a wait goes on, or `Always`. The keys and the ticks
-   leave the providers for the engine. A failed answer holds for `SharedCache.FailureTtl`: without a time of its
+   (issue #1047). `Choice[A]` is generic already, so those two sites ask it and no window. Authors write what they wrote. Benched before and after: a question is a key in every render.
+3. **An answer says how long it holds**: `Until(instant)`, history's bucket; `While(wait: IO[Unit])`, until that
+   ends, which is the editor's next build or any push; or `Always`. The keys and the ticks leave the providers for
+   the engine: one ticker for every time, moved from `History`, and a fiber for each wait, which ends with the
+   instance. A wait compares versions, or a move between the answer and the wait is told to nobody. A failed answer holds for `SharedCache.FailureTtl`: without a time of its
    own its key would never be told of again. Every key due at one instant is still told of at once.
 
 ## Not now
