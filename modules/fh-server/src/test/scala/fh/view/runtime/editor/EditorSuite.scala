@@ -11,6 +11,7 @@ import io.circe.Json
 import io.circe.parser.parse
 import io.circe.syntax.*
 import org.http4s.*
+import org.http4s.circe.*
 import org.http4s.implicits.*
 
 /** What `/edit` offers to edit, plus the bundle it boots from. The bundle is a
@@ -364,6 +365,42 @@ class EditorSuite extends munit.FunSuite {
 
       assertEquals(changed(put("pkl-tabs.pkl", "// second")), Some(true))
       assertEquals(os.read(target), "// second")
+    }
+  }
+
+  test("a save is of the text the editor had, or is told what is there now") {
+    workspace { ws =>
+      val file = ws / "pkl-tabs.pkl"
+      def save(text: String, replaces: String): (Status, String) =
+        routes(ws).orNotFound
+          .run(
+            Request[IO](Method.POST, uri"/edit/file/pkl-tabs.pkl").withEntity(
+              Json.obj("text" -> text.asJson, "replaces" -> replaces.asJson)
+            )
+          )
+          .flatMap(resp => resp.as[String].map(resp.status -> _))
+          .unsafeRunSync()
+
+      os.write.over(file, "// one\r\n// two")
+      assertEquals(save("// mine", "// one\n// two")._1, Status.Ok)
+      assertEquals(os.read(file), "// mine")
+
+      os.write.over(file, "// theirs")
+      assertEquals(
+        save("// mine too", "// mine"),
+        (Status.Conflict, "// theirs")
+      )
+      assertEquals(os.read(file), "// theirs")
+      assertEquals(save("// mine too", "// theirs")._1, Status.Ok)
+      assertEquals(os.read(file), "// mine too")
+
+      // Nothing is lost where both wrote the same.
+      assertEquals(save("// mine too", "// mine")._1, Status.Ok)
+
+      val _ = os.remove(file)
+      assertEquals(save("// back", "// mine too"), (Status.Conflict, ""))
+      assertEquals(save("// back", "")._1, Status.Ok)
+      assertEquals(os.read(file), "// back")
     }
   }
 

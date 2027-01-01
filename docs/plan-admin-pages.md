@@ -36,16 +36,7 @@ first of the second kind, asked with `p.draft.card(picked)`: what can be done to
 `<file>:<line>:<column>`. A pick made while another is asked about takes its place, as a variable has one
 value.
 
-Step 5 adds the draft's other questions beside it, each as the card that needs it is written:
-
-| Question | Parameter | Moves when |
-|---|---|---|
-| the workspace's files | none | a file comes or goes |
-| why the site, or the unsaved text, does not compile (built) | none | a build ends |
-| the cards there are to add | none | the library, the dump or the author's functions change |
-
-Move, add, set and option are asked the same way, and answer with a change of the text. Save is the one
-write, so it is a call; it says which text it replaces, and is refused where the file is another by then.
+Step 5 adds `p.draft.build` beside it.
 
 ### 3. The editor is a card
 
@@ -71,8 +62,22 @@ the two streams the editor held open itself. The draft is the page's own, opened
 **A browser with no connection left, built:** the banner did not show it, and does, on every page; a press
 that waits is said in a toast (ADR 0011).
 
-**Left:** the workspace's files, the cards there are to add, and what can be done to the picked card. Each
-is a short request of its own today, so none holds a connection.
+**A save of a file changed elsewhere, built:** it is refused once (ADR 0037).
+
+**Left, for the maintainer to decide.** None of these holds a connection: each is a short request.
+
+1. *What can be done to the picked card, and the changes themselves* (move, add, set, option). An answer is
+   of one exact text, and the change it gives fits no other. As a request, the text goes with the question.
+   As `p.draft.card` the browser sends the text to the draft, posts the pick, and waits for the stream to
+   say an answer it then has to match to its text: three steps for one. **Proposed: they stay requests.**
+   Then nothing in the add-on asks `p.draft.card`; it is there for an author's card, or goes.
+2. *The cards there are to add.* The list is 110 kB of JSON for the library alone, some 160 kB as an
+   attribute, in every page with the editor and again at each reconnect that repaints. **Proposed: the page
+   is told that the list moved, and the editor asks for it.** An open *Add…* then follows a change of the
+   home, which today takes a reload unless the editor's own button made it.
+3. *The workspace's files.* A file made by another program is listed only after a reload. Telling of it takes
+   a watch on the directory, since a file nothing imports starts no build. **Proposed: read the list again
+   where an open file is read again**, as the window gets focus.
 
 ## Settled elsewhere
 
