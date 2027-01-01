@@ -96,7 +96,7 @@ ThisBuild / scalafixDependencies += "org.typelevel" %% "typelevel-scalafix" % "0
 val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
-    "org.typelevel" %% "cats-effect" % "3.7.1"
+    "org.typelevel" %% "cats-effect" % "3.7.2"
   ),
   // sbt packs everything that is in `resourceManaged`, and a run reads the
   // jars: what a generator made before it moved or changed its name was served
@@ -200,7 +200,7 @@ lazy val `ha-api` = project // todo add api layer here as well
     libraryDependencies ++= Seq(
       "com.disneystreaming.smithy4s" %% "smithy4s-core" % smithy4sVersion.value,
       "com.disneystreaming.smithy4s" %% "smithy4s-http4s" % smithy4sVersion.value,
-      "org.typelevel" %% "cats-effect" % "3.7.1"
+      "org.typelevel" %% "cats-effect" % "3.7.2"
     ),
     libraryDependencies ++= Seq(
       "io.circe" %% "circe-core" % "0.14.17",
@@ -270,7 +270,7 @@ lazy val `fh-ha` = project
       "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
       "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
       // TestControl.executeEmbed: simulated time for a suite about pacing.
-      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
+      "org.typelevel" %% "cats-effect-testkit" % "3.7.2" % Test,
       // Reads a drawn chart back, and is the oracle's fake page in
       // `fh-dashboard-view`: the page GET parsed and patched by id as the
       // browser would, to compare with a fresh render.
