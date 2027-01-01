@@ -232,8 +232,8 @@ class EditorSmokeSuite extends SmokeSuite {
     page.keyboard().`type`(text)
   }
 
-  /** The preview can be there before the file is, and what is typed then is
-    * lost.
+  /** The preview can be there before the file is, and until then nothing can be
+    * typed.
     */
   private def atEnd(page: Page): Unit = {
     assertThat(page.locator("#fh-status-file")).not().isEmpty()
@@ -262,6 +262,46 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(page.locator(".cm-panel")).hasCount(0)
       page.getByText("entityCard").first.hover()
       assertThat(page.locator(".cm-lsp-hover-tooltip")).hasCount(1)
+    }
+  }
+
+  test("nothing can be typed before a file is open, where it would be lost") {
+    withEditorCard() { (page, go, origin) =>
+      page.navigate(s"$origin/d/home")
+      go("Admin")
+      assertThat(page.locator("#fh-status-file")).not().isEmpty()
+      var held = Option.empty[Route]
+      page.route(command(page, "open"), r => held = Some(r))
+      page.reload()
+      page.waitForCondition(() => held.isDefined)
+      val text = page.locator(".cm-content")
+      assertThat(text).hasAttribute("contenteditable", "false")
+      held.foreach(_.resume())
+      assertThat(text).hasAttribute("contenteditable", "true")
+    }
+  }
+
+  test("another file is opened under a message of the language server") {
+    var socket = Option.empty[WebSocketRoute]
+    editing(Some { ws =>
+      socket = Some(ws)
+      val _ = ws.connectToServer()
+    }) { page =>
+      ready(page)
+      var failed = List.empty[String]
+      page.onPageError(e => failed ::= e)
+      socket.foreach(
+        _.send(
+          """{"jsonrpc":"2.0","method":"window/showMessage","params":{"type":1,"message":"Out of order"}}"""
+        )
+      )
+      val message = page.locator(".cm-dialog")
+      assertThat(message).containsText("Out of order")
+      page.locator("#fh-file-list li[data-name='PklProject']").click()
+      assertThat(page.locator("#fh-status-file")).hasText("PklProject")
+      assertThat(message).hasCount(0)
+      assertThat(page.locator("#fh-status-msg")).hasText("")
+      assertEquals(failed, Nil)
     }
   }
 

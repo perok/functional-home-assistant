@@ -12,6 +12,7 @@ import fh.view.build.PklBuild
 import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
 import fh.view.smoke.BrowserSuite.asJsStrings
+import fh.view.testkit.SmokeDashboard.InterFont
 import fh.view.testkit.{FixtureEntries, PklFixture, Scene, VisualSnapshot}
 import io.circe.parser
 import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
@@ -116,9 +117,14 @@ class GallerySuite extends SmokeSuite {
       e.source,
       e.entities,
       settings = BareThemeSmokeSuite.Settings
+        .replace("Theme {}", s"Theme { stylesheets { \"$InterFont\" } }")
     )
     withPageOn(served, viewport) { (page, _) =>
       IO.blocking {
+        // The system's own font is another machine's.
+        page.addStyleTag(
+          new Page.AddStyleTagOptions().setContent("body{font-family:Inter}")
+        )
         ready(page)
         VisualSnapshot.check("page/parts-bare", whole(page))
       }
@@ -149,7 +155,14 @@ class GallerySuite extends SmokeSuite {
           panel.waitFor()
           page.mouse().move(0, 0)
           seen ++= visibleCards(page.locator("[data-card=popup]:visible"))
-          VisualSnapshot.check(s"page/$name", panel.screenshot(steady))
+          VisualSnapshot.check(
+            s"page/$name",
+            panel.screenshot(
+              steady.setStyle(
+                s"$HideClock .fh-entity-info-id{font-family:Inter!important}"
+              )
+            )
+          )
         }
       }
     }

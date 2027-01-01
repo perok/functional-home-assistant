@@ -88,7 +88,7 @@ let colours: Extension = []
 const stateOf = (doc: string, help: Extension) => EditorState.create({ doc, extensions: [baseExt, coloursComp.of(colours), help] })
 let view: EditorView | null = null
 try {
-  view = new EditorView({ parent: host, state: stateOf("", []) })
+  view = new EditorView({ parent: host, state: stateOf("", EditorView.editable.of(false)) })
 } catch (err) { setMsg("editor init failed: " + (err as Error).message); console.error(err) }
 
 pklHighlighting().then((loaded) => {
@@ -155,6 +155,13 @@ async function openFile(f: Source) {
     if (text === undefined) { setMsg("could not load " + f.name); return }
     const left = stateOf(text, help ? help.client.plugin("file://" + encodeURI(f.path), "pkl") : [])
     file = { name: f.name, saved: left.doc, left }
+  }
+  // CodeMirror throws where a message closes in another state than it opened in.
+  const messages = view.dom.querySelectorAll<HTMLElement>(".cm-dialog-close")
+  if (messages.length) {
+    messages.forEach((close) => close.click())
+    await new Promise((closed) => setTimeout(closed))
+    if (opening !== f) return
   }
   if (current) current.left = view.state
   current = file
