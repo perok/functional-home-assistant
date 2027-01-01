@@ -124,7 +124,9 @@ two admins have one role, and a draft each.
 - **It opens at the first question and closes by a clock of its own**: every two minutes
   (`LingerWindow`), unless it was asked since the last time or a card on the page reads its answers. A
   closed tab and a page left are then one case, and neither has to say so. The next question has a new
-  instance, which remembers nothing: what must outlive one is the page's to send again.
+  instance, which remembers nothing: what must outlive one is the page's to send again. It tells of its
+  keys as it closes, since a page slow to draw may be about to show what it answered: that page asks
+  again, and any other reads none of them.
 - **Its moved answers go into the session's own log**, as a variable's change does
   (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
 - **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn

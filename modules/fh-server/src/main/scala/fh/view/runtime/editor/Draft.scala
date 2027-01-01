@@ -56,7 +56,7 @@ private[runtime] final class Draft private (
     looked: Ref[IO, Option[CardCatalogue.Kept]],
     looks: SignallingRef[IO, Looks],
     beside: Supervisor[IO],
-    // What the preview had with the texts built before the last.
+    // What the preview had with the texts built last, without the one it has now.
     before: Ref[IO, SortedMap[Long, LiveSite.PlaceOf]],
     log: SelfAwareStructuredLogger[IO]
 ) {
@@ -165,10 +165,14 @@ private[runtime] final class Draft private (
       card: NodeId,
       built: Long
   ): IO[Option[(NodeId, CardPlaces.Place)]] =
-    ended.get.flatMap(last =>
-      if (last.writing == built) shown.placeOf(slug, card)
-      else before.get.map(_.get(built).flatMap(_(slug, card)))
-    )
+    before.get.map(_.get(built).flatMap(_(slug, card))).flatMap {
+      // Of a page opened since, or there is no later text.
+      case None =>
+        ended.get.flatMap(last =>
+          if (last.writing == built) shown.placeOf(slug, card) else IO.none
+        )
+      case found => IO.pure(found)
+    }
 
   /** The page at `path`, from here on, and those of `others`, which are open
     * already; at once, as far as it is built.
@@ -201,15 +205,18 @@ private[runtime] final class Draft private (
   private def run: Stream[IO, Nothing] =
     asked.discrete
       .evalMap(ask =>
-        (shown.placesNow, told(step(ask))).flatMapN((places, why) =>
-          ended
-            .getAndSet(Ended(ask.writing, why))
-            .flatMap(was =>
-              before.update(b =>
-                (b + (was.writing -> places)).takeRight(KeptPlaces)
-              )
-            )
-        )
+        for {
+          // Kept first: the step has the preview show the next text a moment
+          // before that is the one built last.
+          places <- shown.placesNow
+          was <- ended.get
+          _ <- before.update(b =>
+            (b + (was.writing -> places)).takeRight(KeptPlaces)
+          )
+          why <- told(step(ask))
+          _ <- ended.set(Ended(ask.writing, why))
+          _ <- before.update(_ - ask.writing)
+        } yield ()
       )
       .switchMap(_ =>
         Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))

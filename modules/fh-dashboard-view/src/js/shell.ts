@@ -275,6 +275,9 @@ if (startViewTransition)
   document.startViewTransition = (update) => {
     behind ??= []
     const transition = startViewTransition(update)
+    // Rejected where the next one comes before this is drawn, as at a Back and
+    // a Forward in one go. The page is right all the same, and nobody else asks.
+    void transition.ready.catch(() => {})
     // Settles when the transition is skipped too, and after Datastar has set up
     // what the update put in.
     void transition.updateCallbackDone.catch(() => {}).then(release)

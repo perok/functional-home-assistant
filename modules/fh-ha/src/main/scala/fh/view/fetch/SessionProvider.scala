@@ -31,17 +31,27 @@ object SessionProvider {
   /** One session's: `open` from its first question, until `limit` goes by with
     * nothing asked and `shown` finds no card reading what was. The next
     * question then has a new one. So neither a closed tab nor a page left has
-    * to say so.
+    * to say so. `rolled` is told of its keys as it closes: a page may be about
+    * to show an answer it gave, and then asks again.
     */
   def whileShown[Q, C](
-      open: Resource[IO, SessionProvider[Q, C]],
+      open: Open[Q, C],
+      rolled: List[FetchKey] => IO[Unit],
       shown: Set[FetchKey] => IO[Boolean],
       limit: FiniteDuration,
       supervisor: Supervisor[IO]
   ): IO[SessionProvider[Q, C]] =
     (Ref[IO].of(Option.empty[Instance[Q, C]]), Mutex[IO])
       .mapN((current, lock) =>
-        new WhileShown(open, shown, limit, supervisor, current, lock)
+        new WhileShown(
+          open(rolled),
+          rolled,
+          shown,
+          limit,
+          supervisor,
+          current,
+          lock
+        )
       )
 
   private final case class Instance[Q, C](
@@ -52,6 +62,7 @@ object SessionProvider {
 
   private final class WhileShown[Q, C](
       open: Resource[IO, SessionProvider[Q, C]],
+      rolled: List[FetchKey] => IO[Unit],
       shown: Set[FetchKey] => IO[Boolean],
       limit: FiniteDuration,
       supervisor: Supervisor[IO],
@@ -87,10 +98,11 @@ object SessionProvider {
                 .mapN(Instance(provider, _, _))
                 .flatMap(i =>
                   current.set(Some(i)) *> ready.complete(Right(i)) *>
-                    (IO.sleep(limit) *> stays(i)).iterateWhile(identity)
+                    (IO.sleep(limit) *> stays(i)).iterateWhile(identity) *>
+                    i.keys.get
                 )
             )
-            .void
+            .flatMap(keys => IO.whenA(keys.nonEmpty)(rolled(keys.toList)))
             .handleErrorWith(e => ready.complete(Left(e)).void)
         ) *> ready.get.rethrow
       )
