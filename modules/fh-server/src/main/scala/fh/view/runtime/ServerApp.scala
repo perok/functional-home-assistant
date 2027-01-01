@@ -13,8 +13,8 @@ import fh.view.runtime.editor.{
   Draft,
   EditorProvider,
   EditorRoutes,
-  EditorServes,
-  LanguageServer
+  LanguageServer,
+  Preview
 }
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
@@ -483,20 +483,17 @@ object ServerApp extends IOApp {
       mounts <- Mounts.create(gate).toResource
       // A draft's pages are served by one beside the server that opens it.
       ownServer <- Deferred[IO, Server].toResource
-      pageEditor = EditorProvider.open(
-        EditorServes.opened(
+      pageEditor = mounts.mounting(
+        EditorProvider.open(
           openDraft,
-          (id, shown) =>
+          draft =>
             ownServer.get.toResource
-              .flatMap(_.beside(id, shown))
-              .map(EditorServes.Pages.of),
-          edges.languageServer,
+              .flatMap(_.beside(draft.id, draft.shown))
+              .map(Preview.Pages.of),
           workspace,
-          mounts
-        ),
-        workspace,
-        site,
-        edges.languageServer.isDefined
+          site,
+          edges.languageServer
+        )
       )
       server <- Server.fromFeed(
         feed,

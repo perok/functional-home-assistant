@@ -235,6 +235,8 @@ lazy val `fh-ha` = project
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-client" % http4sVersion,
+      // A provider can serve a socket (`SessionProvider.serves`).
+      "org.http4s" %% "http4s-server" % http4sVersion,
       "io.circe" %% "circe-core" % "0.14.17",
       "io.circe" %% "circe-parser" % "0.14.17",
       "io.github.iltotore" %% "iron-circe" % "3.4.1",

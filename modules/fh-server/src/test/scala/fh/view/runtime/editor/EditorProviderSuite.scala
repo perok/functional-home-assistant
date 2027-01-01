@@ -11,6 +11,7 @@ import fs2.concurrent.SignallingRef
 import io.circe.Json
 import io.circe.syntax.*
 import munit.CatsEffectSuite
+import org.http4s.HttpRoutes
 
 import scala.concurrent.duration.*
 
@@ -23,6 +24,11 @@ class EditorProviderSuite extends CatsEffectSuite {
 
   import DraftFixture.*
 
+  private val at = "provider/one"
+  private val noPages = (_: Draft) =>
+    Resource.pure[IO, Preview.Pages](
+      Preview.Pages(HttpRoutes.empty, IO.pure(Set.empty))
+    )
   private val key = FetchKey.Open("editor", Nil)
 
   private final class Asking(
@@ -64,10 +70,11 @@ class EditorProviderSuite extends CatsEffectSuite {
       told <- Queue.unbounded[IO, List[FetchKey]].toResource
       provider <- EditorProvider.open(
         Resource.pure(draft),
+        noPages,
         ws.dir,
         ws.site,
-        false
-      )(told.offer)
+        None
+      )(at)(told.offer)
     } yield Asking(ws, draft, provider, told)
 
   test("an answer that has moved is told of once, until it is asked again") {
@@ -107,7 +114,7 @@ class EditorProviderSuite extends CatsEffectSuite {
               .toOption
           )
         )
-      val id = Some(EditorServes.previewOf(a.draft))
+      val id = Some(at)
       for {
         _ <- assertIO(why, (id, None, None))
         _ <- a.draft.write(Map("home.pkl" -> island("x", "c.nope(1)")))
@@ -315,7 +322,7 @@ class EditorProviderSuite extends CatsEffectSuite {
     asking(a =>
       (1 to 200).toList.traverse_(_ =>
         EditorProvider
-          .open(Resource.pure(a.draft), a.ws.dir, a.ws.site, false)(
+          .open(Resource.pure(a.draft), noPages, a.ws.dir, a.ws.site, None)(at)(
             a.told.offer
           )
           .use(p =>

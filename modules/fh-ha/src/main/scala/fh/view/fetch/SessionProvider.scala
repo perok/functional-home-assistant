@@ -4,6 +4,8 @@ import cats.effect.std.{Mutex, Supervisor}
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import io.circe.Json
+import org.http4s.HttpRoutes
+import org.http4s.server.websocket.WebSocketBuilder2
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -20,6 +22,11 @@ trait SessionProvider[-Q, -C] {
     * card that pressed.
     */
   def run(command: C, input: Json): IO[Json]
+
+  /** What is no value, as pages or a socket, under an address of the instance's
+    * own for as long as it is held; where it is mounted decides whose it is.
+    */
+  def serves: WebSocketBuilder2[IO] => HttpRoutes[IO] = _ => HttpRoutes.empty
 }
 
 object SessionProvider {

@@ -8,7 +8,7 @@ import org.http4s.circe.*
 import org.http4s.dsl.io.*
 
 /** What of the editor is not its provider's ([[EditorProvider]],
-  * [[EditorServes]]): `fh push --write`, whose write the source watcher's
+  * [[EditorProvider]]): `fh push --write`, whose write the source watcher's
   * reload takes up, and the stylesheet of a page's overlay.
   */
 final class EditorRoutes(
