@@ -49,7 +49,9 @@ class PullReadsSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(entity, Choice.Fixed(Windows.day))),
+              Value.Fetch(
+                FetchTemplate.History(entity, Choice.Fixed(Windows.day))
+              ),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw
@@ -115,7 +117,7 @@ class PullReadsSuite extends munit.FunSuite {
         Reached(0L, 0L)
       )
       reads <- seen.get
-    } yield reads.map { case SlotRead(FetchRequest.History(e, _), _, _) =>
+    } yield reads.collect { case SlotRead(FetchRequest.History(e, _), _, _) =>
       e
     }.toSet).unsafeRunSync()
   }

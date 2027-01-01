@@ -33,7 +33,8 @@ import org.pkl.core.{EvaluatorBuilder, ModuleSource}
   */
 class ChartSlotSuite extends munit.FunSuite {
 
-  private val chartFetch = FetchTemplate("sensor.t", Choice.Fixed(Windows.day))
+  private val chartFetch =
+    FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day))
   private val stage = Step.Chart(ChartStyle(width = 600))
   // Every parameter is written down, so the ask resolves to this whatever the
   // environment — which is what keeps this suite about the chart slot.

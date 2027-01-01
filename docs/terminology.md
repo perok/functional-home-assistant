@@ -225,8 +225,8 @@ another. ADR 0016, 0023, 0024.
 
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
-every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or
-none to clear it), or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, written
+down or posted, or none to clear it), or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -238,7 +238,8 @@ which decides who is in the set; an exclusion is a second set the call subtracts
 one, and an edited call gets a new one. The route admits only an id its dashboard declares.
 
 **Posted** — a value the press supplies (a drag's position), read by a `Posted(key, type)` source
-in the call and decoded as its type: the one client input that reaches HA.
+in the call and decoded as its type: the one client input that reaches HA. A choice of a posted text
+sets a variable to it instead (`choosePosted`).
 
 **Seen** — what the page last knew of the call a node places: each `service` or `data` field that
 reads live state, and reads no fetch and no posted value. The build adds a `Handler` slot for
@@ -532,8 +533,8 @@ anything computed from sources: a slot's value, a decision, a render, a host's k
 and screens, and it holds no values: it says what changed, and a session works out what that owes
 its own screen when it reads. A source every session shares is logged in the **store's**, written in
 the same update as the values (`StoreState.log`) for the fields some live renderer reads
-(`StoreState.watched`) and no others; a session's variables in its **own** (`PagePart.log`),
-which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
+(`StoreState.watched`) and no others; a session's variables, and the fetches only it is answered, in
+its **own** (`PagePart.log`), which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
 and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
 and a session's own in its own log.
 
@@ -641,7 +642,8 @@ step (its statistics period, or a 720th of a raw span), and is what makes a seri
 moving rather than by a timer; its roll is when history ticks the fetch's key. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
-**Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window.
+**Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
+what the `draft` says of one card.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
@@ -657,7 +659,9 @@ chart. Only a component author writes a fetch slot.
 
 **Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
 exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
-request. `history` is the only one. A provider FETCHES and answers with an **answer**; it has no
+request. `history` is shared by everyone; `draft`, what a viewer has unsaved in the editor, is a
+**session's own** (`SessionProvider`): opened at its first question, closed by its own clock once it is
+neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a
 forecast or a camera.

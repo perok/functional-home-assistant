@@ -49,7 +49,7 @@ class DecisionFetchServedSuite extends DumpOnTimeout {
                         Map(
                           "past" -> ValueExpr(
                             Value.Fetch(
-                              FetchTemplate(
+                              FetchTemplate.History(
                                 left.entityId,
                                 Choice.Fixed(Windows.hour)
                               )

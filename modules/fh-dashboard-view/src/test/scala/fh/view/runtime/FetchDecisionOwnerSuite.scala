@@ -23,7 +23,7 @@ import io.circe.Json
 class FetchDecisionOwnerSuite extends HedgehogSuite {
 
   private def ask(sensor: String) =
-    SlotAsk(FetchTemplate(sensor, Choice.Fixed(Windows.day)), Step.Json)
+    SlotAsk(FetchTemplate.History(sensor, Choice.Fixed(Windows.day)), Step.Json)
 
   // Holds while the sensor has any history.
   private def hasPast(sensor: String) = ValueExpr(

@@ -8,6 +8,7 @@ import cats.effect.std.Supervisor
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
+import fh.view.fetch.{DraftQuestion, SessionProvider}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.build.{DashboardBuild, Site, SystemPkl}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
@@ -521,7 +522,8 @@ object TestDashboard {
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       settings: String = "",
       others: List[(String, String)] = Nil,
-      windows: Server.SessionWindows = Server.SessionWindows.default
+      windows: Server.SessionWindows = Server.SessionWindows.default,
+      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
   ): Resource[IO, TestDashboard] =
     for {
       dir <- stageWorkspace(slug, entrySource, entities, others, settings)
@@ -533,7 +535,7 @@ object TestDashboard {
         evaluated.paths,
         Some(evaluated.defaults)
       ).toResource
-      td <- over(site, slug, entities, config, windows, historyClock)
+      td <- over(site, slug, entities, config, windows, historyClock, drafts)
     } yield td
 
   private def siteOf(
@@ -560,7 +562,8 @@ object TestDashboard {
       entities: List[FixtureEntity],
       config: FakeConfig,
       windows: Server.SessionWindows,
-      historyClock: IO[java.time.Instant]
+      historyClock: IO[java.time.Instant],
+      drafts: Option[SessionProvider.Open[DraftQuestion]] = None
   ): Resource[IO, TestDashboard] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource
@@ -608,7 +611,8 @@ object TestDashboard {
         Tracer.noop,
         Logging.console,
         Meters.noop,
-        Some(fetches)
+        Some(fetches),
+        drafts = drafts
       )
       auth <- TestAuth.admitted(logins).toResource
       // Acquired after the server, so the connect fibers are gone before it

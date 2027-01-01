@@ -5,9 +5,11 @@ import cats.effect.std.Mutex
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
+import fh.view.fetch.Answer
 import fh.view.build.{
   BuildError,
   CardCatalogue,
+  CardEdits,
   CardPlaces,
   DashboardBuild,
   Minifier,
@@ -21,6 +23,7 @@ import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.SignallingRef
 import io.circe.Json
+import io.circe.syntax.*
 import org.typelevel.log4cats.SelfAwareStructuredLogger
 import org.typelevel.log4cats.noop.NoOpLogger
 
@@ -61,6 +64,26 @@ private[runtime] final class Draft private (
 
   def write(unsaved: PklDraft.Sources): IO[Unit] =
     asked.update(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
+
+  /** The number of the text as it is, and of each it becomes. */
+  private[editor] def numbered: Stream[IO, Long] =
+    asked.discrete.map(_.numbered).changes
+
+  /** What can be done to the card that stands at `item`, in the text as it is
+    * ([[CardEdits.of]]).
+    */
+  def card(item: CardPlaces.Item): IO[Answer] =
+    for {
+      now <- asked.get
+      sources <- sourcesWith(now.unsaved)
+      can <- IO(
+        sources
+          .get(item.file)
+          .fold(CardEdits.none(s"There is no ${item.file}."))(
+            CardEdits.of(_, item)
+          )
+      )
+    } yield Answer(now.numbered, can.asJson)
 
   /** Once what is written now has been built; whether it could be. */
   def settled: IO[Boolean] =
@@ -334,7 +357,9 @@ private[runtime] object Draft {
       writing: Long,
       page: PagePath,
       moves: Long
-  ) derives CanEqual
+  ) derives CanEqual {
+    def numbered: Long = writing + moves
+  }
 
   private final case class Wanted(
       page: PagePath,

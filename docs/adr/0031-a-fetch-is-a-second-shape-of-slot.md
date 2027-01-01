@@ -109,6 +109,35 @@ Rejected: **the provider ringing dashboards with a predicate** over its question
 wake a page beside the log); **piggybacking the state tick** (a quiet house never ticks); **letting
 the browser ask on an interval** (a server decision moved into the page, contradicting §0).
 
+## Decision 6 — a provider is shared, or one session's
+
+History answers everyone alike. The draft's answers are about text one viewer has not saved
+(ADR 0037), so its provider has an instance for each session that asks (`SessionProvider`), and what it
+has to remember between two questions is its own. A session knows nothing of that: its parts carry what
+answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
+the session's.
+
+- **It opens at the first question and closes by a clock of its own**: every two minutes
+  (`LingerWindow`), unless it was asked since the last time or a card on the page reads its answers. A
+  closed tab and a page left are then one case, and neither has to say so. The next question has a new
+  instance, which remembers nothing: what must outlive one is the page's to send again.
+- **Its moved answers go into the session's own log**, as a variable's change does
+  (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
+- **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
+  answers are not kept in the stage cache either.
+- **Only an admin is answered by the draft**, whatever the island's `access`: every dashboard's text is
+  not one island's to give away. Anyone else's card has the error its step says.
+- **What is asked may be what the page posts**: which card was picked cannot be listed at the build, so
+  the question's parameter is a variable's value as it is (ADR 0033).
+- A draft's own preview has no such provider, or it would open a draft of the draft.
+
+A draft takes 10–80 ms to open and 1–3 ms to answer, in the step that asks.
+
+Rejected: **the session holding the draft** for a provider to find there, since each thing a provider
+remembers would become a member of the session; **closing with the session**, which going to another
+page in the same tab does not end; **one shared provider keyed by session**, whose answers go as soon as
+nobody shows them, which a page swapped and back would do to unsaved text.
+
 ## Consequences
 
 - **A provider is a case in a closed sum**, not a registration, and the Pkl core names no provider

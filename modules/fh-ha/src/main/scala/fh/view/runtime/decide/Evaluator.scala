@@ -124,7 +124,7 @@ private[view] object Evaluator {
     ): Option[Aggregate] =
       val fetches = e.fetches
       val viewers = fetches.nonEmpty &&
-        (e.variables.nonEmpty || !fetches.forall(_.closed))
+        (e.variables.nonEmpty || !fetches.forall(_.closed.isDefined))
       Option.unless(posts || viewers)(
         numbered.getOrElseUpdate(e.inputKey, of(numbered.size))
       )

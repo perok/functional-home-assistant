@@ -72,6 +72,13 @@ class Variable {
   /// server commits once the readers have re-rendered (ADR 0025).
   function choose(at: Value?): tapMod.SetVar =
     let (n = name) new tapMod.SetVar { variable = n; value = at }
+
+  /// Choose the text the press posts as `p`, for a card whose script knows what
+  /// was picked: any text, which a [[match]] or a fetch over it has to take, or
+  /// the press is refused. The card posts it (`tapMod.post`), and nothing shows
+  /// the ask until the server has answered.
+  function choosePosted(p: slotMod.PostedRead(type == "text")): tapMod.SetVar =
+    let (n = name) new tapMod.SetVar { variable = n; value = p }
 }
 
 /// One node's declaration of a [[Variable]]. Its value, highest first: the

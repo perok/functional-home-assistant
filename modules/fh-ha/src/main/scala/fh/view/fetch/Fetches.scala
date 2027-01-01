@@ -1,6 +1,8 @@
 package fh.view.fetch
 
 import cats.effect.IO
+import cats.syntax.all.*
+import fh.view.FHError
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
 import fh.view.model.{NodeId, Step}
 
@@ -65,6 +67,38 @@ object Staged {
   */
 enum FetchRequest derives CanEqual {
   case History(entityId: String, window: Window)
+
+  /** Of the text one session has unsaved, so its own instance answers
+    * ([[SessionProvider]]).
+    */
+  case Draft(question: DraftQuestion)
+}
+
+/** What a page asks about the text its viewer has unsaved. */
+enum DraftQuestion derives CanEqual {
+
+  /** What can be done to the card whose first character stands there, both
+    * counted from 1.
+    */
+  case Card(file: String, line: Int, column: Int)
+}
+
+object DraftQuestion {
+
+  /** `<file>:<line>:<column>`, as a page posts it; a file's name may hold
+    * anything.
+    */
+  def card(at: String): Option[DraftQuestion] = at match {
+    case Place(file, line, column) =>
+      (line.toIntOption, column.toIntOption).mapN(Card(file, _, _))
+    case _ => None
+  }
+
+  /** Why `at` names no card. */
+  def refused(at: String): Option[String] =
+    Option.when(card(at).isEmpty)(s"'$at' is not <file>:<line>:<column>")
+
+  private val Place = """(.+):(\d+):(\d+)""".r
 }
 
 /** A fetch as the dashboard declares it: the source key its answers are logged
@@ -104,9 +138,14 @@ object FetchKey {
 final class FetchResolver private (
     history: History,
     chart: ChartDraw,
-    staged: SharedCache[FetchResolver.StageKey, String]
+    staged: SharedCache[FetchResolver.StageKey, String],
+    draft: Option[SessionProvider[DraftQuestion]]
 ) {
   import FetchResolver.StageKey
+
+  /** As one session asks: what is shared, and its own `draft`. */
+  def withDraft(draft: SessionProvider[DraftQuestion]): FetchResolver =
+    new FetchResolver(history, chart, staged, Some(draft))
 
   /** `keys` are the declarations closed into `request`, which its provider
     * ticks.
@@ -119,6 +158,12 @@ final class FetchResolver private (
     request match {
       case FetchRequest.History(entityId, window) =>
         history.answer(identity, entityId, window, keys)
+      case FetchRequest.Draft(question) =>
+        draft
+          .liftTo[IO](
+            FHError(403, "the unsaved text is an admin's to ask about")
+          )
+          .flatMap(_.answer(question, keys))
     }
 
   /** Tells `rolled` of each key asked under as its answer is about to move, for
@@ -134,11 +179,14 @@ final class FetchResolver private (
       stage: Step.FetchStage,
       answered: Answer
   ): IO[Staged] =
-    staged
-      .get(StageKey((identity, fetch), stage, answered.version))(
-        run(stage, answered.data)
-      )
-      .map(Staged(answered.version, _))
+    (fetch match
+      // Nobody to share it with, and it would outlive the session.
+      case _: FetchRequest.Draft   => run(stage, answered.data)
+      case _: FetchRequest.History =>
+        staged.get(StageKey((identity, fetch), stage, answered.version))(
+          run(stage, answered.data)
+        )
+    ).map(Staged(answered.version, _))
 
   private def run(stage: Step.FetchStage, data: Json): IO[String] =
     stage match
@@ -182,5 +230,5 @@ object FetchResolver {
         failureTtl,
         onFailure
       )
-      .map(new FetchResolver(history, chart, _))
+      .map(new FetchResolver(history, chart, _, None))
 }

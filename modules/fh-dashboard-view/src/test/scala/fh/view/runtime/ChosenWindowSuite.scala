@@ -40,7 +40,7 @@ class ChosenWindowSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate("sensor.t", window)),
+              Value.Fetch(FetchTemplate.History("sensor.t", window)),
               List(style),
               default = Some(Lit.Text("no window"))
             ),
@@ -137,7 +137,8 @@ class ChosenWindowSuite extends munit.FunSuite {
   }
 
   test("a decision's window is written down, even one state would pick") {
-    val past = ValueExpr(Value.Fetch(FetchTemplate("sensor.t", byState())))
+    val past =
+      ValueExpr(Value.Fetch(FetchTemplate.History("sensor.t", byState())))
     val guard = ValueExpr(Value.Cel("size(past) > 0", Map("past" -> past)))
     val set = Sets.node(
       candidates = List("sensor.t"),
@@ -214,7 +215,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     "a `by` that reads a fetch is refused, not thrown at its declared value"
   ) {
     val past = ValueExpr(
-      Value.Fetch(FetchTemplate("sensor.t", Choice.Fixed(Windows.day)))
+      Value.Fetch(FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day)))
     )
     val by = ValueExpr(
       Value.Cel("size(past) > 0 ? '24h' : '4h'", Map("past" -> past))

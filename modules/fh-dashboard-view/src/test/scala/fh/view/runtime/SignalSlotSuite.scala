@@ -673,7 +673,7 @@ class SignalSlotSuite extends ServerHarness {
       moved: Option[String],
       ticked: Boolean
   ): Set[String] = {
-    val history = FetchTemplate("sensor.a", Choice.Fixed(Windows.day))
+    val history = FetchTemplate.History("sensor.a", Choice.Fixed(Windows.day))
     def state(id: String) = ValueExpr(Value.Entity(Some(id)))
     def text(value: ValueExpr) =
       TemplateSlot(value, signal = Some(SignalBind.Text))

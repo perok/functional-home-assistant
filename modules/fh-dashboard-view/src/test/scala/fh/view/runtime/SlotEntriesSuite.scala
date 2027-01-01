@@ -40,7 +40,7 @@ class SlotEntriesSuite extends munit.FunSuite {
   private def state(id: String) = SourceKey.Field(id, Field.State)
 
   test("a fetch slot's own valueWhile wakes its card") {
-    val history = FetchTemplate("sensor.t", Choice.Fixed(Windows.day))
+    val history = FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day))
     val chart = LayoutNode.Component(
       "leaf",
       slots = Slots.values(

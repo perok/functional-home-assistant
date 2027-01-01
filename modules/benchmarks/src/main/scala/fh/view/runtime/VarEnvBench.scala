@@ -104,7 +104,8 @@ object VarEnvBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate(entity, chosenBy("window", Windows.presets))
+                FetchTemplate
+                  .History(entity, chosenBy("window", Windows.presets))
               ),
               List(Step.Json, Step.JsonText)
             )

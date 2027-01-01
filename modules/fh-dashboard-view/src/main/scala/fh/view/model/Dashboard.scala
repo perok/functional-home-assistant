@@ -304,10 +304,10 @@ object BoundSlot:
   // A fetch slot's own entity is no wake (its answer is never pushed), but
   // what picks its window is.
   private def choosing(slots: Iterable[BoundSlot]): List[String] =
-    slots.toList.flatMap(_.fetch.toList.flatMap(_.window.entities))
+    slots.toList.flatMap(_.fetch.toList.flatMap(_.entities))
 
   private def choosingFields(slots: Iterable[BoundSlot]): List[EntityRead] =
-    slots.toList.flatMap(_.fetch.toList.flatMap(_.window.fields))
+    slots.toList.flatMap(_.fetch.toList.flatMap(_.fields))
 
   private def stateSlots(slots: Iterable[BoundSlot]): List[BoundSlot] =
     slots.toList.flatMap(_.shape match
@@ -1076,15 +1076,13 @@ case class Dashboard(
       )
     }.distinct
 
-  /** Every chosen window's `by`, each compiled once ([[Ready.Compile]]). A
-    * decision's window is written down (`validate`), so a slot's are all.
+  /** What decides every fetch not written down, each compiled once
+    * ([[Ready.Compile]]). A decision's is (`validate`), so a slot's are all.
     */
   lazy val choiceBys: List[ValueExpr] =
     scopedSlots(card, Map.empty)
       .flatMap(_._1.fetches)
-      .collect { case SlotAsk(FetchTemplate(_, Choice.Chosen(by, _, _)), _) =>
-        by
-      }
+      .flatMap(_.fetch.by)
       .distinctBy(_.inputKey)
 
   /** `scope` is where a tree starts. */

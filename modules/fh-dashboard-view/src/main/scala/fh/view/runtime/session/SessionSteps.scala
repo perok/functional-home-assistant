@@ -8,7 +8,7 @@ import fh.view.runtime.homeassistant.StateStore
 import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
 import fh.view.runtime.render.{PageHead, Patches, Renderer, Send, SseFrame}
 import fh.view.FHError
-import fh.view.fetch.FetchSnapshot
+import fh.view.fetch.{FetchKey, FetchSnapshot}
 import fh.view.model.{NodeId, Role, SignalId}
 import fs2.concurrent.Signal
 import io.circe.Json
@@ -125,7 +125,7 @@ private[runtime] final class SessionSteps(
           keys,
           at,
           snapshots.decisionAnswers,
-          snapshots.answer(_, viewer.env),
+          snapshots.answerFor(s, _, viewer.env),
           viewer,
           from,
           lost = lost
@@ -357,7 +357,7 @@ private[runtime] final class SessionSteps(
     for {
       snap <- snapshots.snapshot(on.live, on.renderer)
       viewer = on.renderer.viewer(s, snap)
-      page <- pageAnswers(on.renderer, snap, viewer)
+      page <- pageAnswers(on.renderer, s, snap, viewer)
       (fragments, shared) = page
     } yield s
       .decided(viewer)
@@ -523,6 +523,7 @@ private[runtime] final class SessionSteps(
   /** The page's answers, and the version its render reads. */
   private def pageAnswers(
       renderer: Renderer,
+      s: PagePart,
       snap: Shared,
       viewer: Viewer
   ): IO[(FetchSnapshot, Shared)] =
@@ -531,7 +532,7 @@ private[runtime] final class SessionSteps(
         renderer.fetchesForPage(_, viewer.env)
       )
       .flatMap((reads, shared) =>
-        snapshots.answer(reads, viewer.env).map(_ -> shared)
+        snapshots.answerFor(s, reads, viewer.env).map(_ -> shared)
       )
 
   /** This viewer's choice of `key`, on each of the parts `page` in turn: made
@@ -679,18 +680,11 @@ private[runtime] final class SessionSteps(
   ): IO[Session.PartStep[Unit]] = {
     val moved = renderer.vars.moved(s.values, chosen.values)
     for {
-      live <- site
-        .liveFor(s.slug)
-        .flatMap(
-          _.liftTo[IO](LiveSite.notServed(s.slug))
-        )
-      at <- snapshots.snapshot(live, renderer)
-      read <- changed(
+      read <- ownChange(
         renderer,
+        s.processed,
         if (moved.isEmpty) chosen
-        else chosen.ownEvent(moved.map(SourceKey.Var(_))),
-        at,
-        s.processed
+        else chosen.ownEvent(moved.map(SourceKey.Var(_)))
       )
       (patches, next) = read
       told = Option.when(moved.nonEmpty || !patches.isEmpty)(next.told)
@@ -709,6 +703,45 @@ private[runtime] final class SessionSteps(
       ()
     )
   }
+
+  /** Answers of this session's own fetches have moved: changes to its own
+    * sources, logged and sent as a variable's are.
+    */
+  def rolled(keys: List[FetchKey])(
+      renderer: Renderer,
+      s: PagePart
+  ): IO[Session.PartStep[Unit]] = {
+    val moved = keys.map(SourceKey.Fetch(_))
+    if (!renderer.reads(moved)) IO.pure(Session.StepOf(s, Send.empty, ()))
+    else
+      ownChange(renderer, s.processed, s.ownEvent(moved)).map((patches, next) =>
+        if (patches.isEmpty) Session.StepOf(next, Send.empty, ())
+        else
+          val told = next.told
+          Session.StepOf(
+            told,
+            PageWire
+              .committedWith(patches, Some(told), Map.empty, Map.empty),
+            ()
+          )
+      )
+  }
+
+  /** What `s`, with a change of its own logged after `from`, is owed, with the
+    * HA changes already waiting.
+    */
+  private def ownChange(
+      renderer: Renderer,
+      from: Reached,
+      s: PagePart
+  ): IO[(Send, PagePart)] =
+    for {
+      live <- site
+        .liveFor(s.slug)
+        .flatMap(_.liftTo[IO](LiveSite.notServed(s.slug)))
+      at <- snapshots.snapshot(live, renderer)
+      read <- changed(renderer, s, at, from)
+    } yield read
 
   /** `s` as `renderer` takes it ([[Renderer.recheck]]), where a session's
     * values meet a renderer: a dashboard edit while its stream was down misses

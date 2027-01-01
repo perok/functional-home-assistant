@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{FetchKey, FetchRequest}
+import fh.view.fetch.{DraftQuestion, FetchKey, FetchRequest}
 import fh.view.history.Window
 import fh.view.runtime.decide.Evaluator
 import io.circe.{Decoder, DecodingFailure}
@@ -135,29 +135,55 @@ object Case:
       (c.get[Lit]("is"), c.get[A]("value")).mapN(Case(_, _))
   }
 
-/** A history fetch as authored, its window written down or chosen. `history` is
-  * the one provider; a second makes this a sum, as [[FetchRequest]] is.
-  */
-case class FetchTemplate(entity: String, window: Choice[Window])
-    derives CanEqual:
+/** A fetch as authored, a case for each of [[FetchRequest]]'s. */
+enum FetchTemplate derives CanEqual:
 
-  def variables: List[String] = window.variables
+  /** `entity`'s past over a window, written down or chosen. */
+  case History(entity: String, window: Choice[Window])
 
-  /** Its window written down, so its answer is the same for every viewer. */
-  def closed: Boolean = window match
-    case Choice.Fixed(_) => true
-    case _               => false
+  /** [[DraftQuestion.Card]] of the card that stands where the node variable
+    * `at` says.
+    */
+  case Card(at: String)
 
-  /** No value where its window's choice decides none: it asks nothing. */
-  def resolve(answer: ValueExpr => Any): Option[FetchRequest] =
-    window.decide(answer).map(FetchRequest.History(entity, _))
+  /** What decides the request, where it is not written down. */
+  lazy val by: Option[ValueExpr] = this match
+    case History(_, Choice.Chosen(by, _, _)) => Some(by)
+    case History(_, Choice.Fixed(_))         => None
+    case Card(at)                            => Some(ValueExpr(Value.Var(at)))
 
-  lazy val key: String =
-    s"${FetchTemplate.Provider}($entity,${window.key(_.key)})"
+  def variables: List[String] = by.toList.flatMap(_.variables)
+
+  /** The entities [[by]] reads, which wake its reader as any entity read does.
+    */
+  def entities: List[String] = by.toList.flatMap(_.entities)
+
+  /** [[entities]] with the part each read takes. */
+  def fields: List[EntityRead] = by.toList.flatMap(_.fields)
+
+  /** The one request it can ask, the same for every viewer, where it is written
+    * down.
+    */
+  def closed: Option[FetchRequest] = this match
+    case History(entity, Choice.Fixed(w)) =>
+      Some(FetchRequest.History(entity, w))
+    case _ => None
+
+  /** No value where [[by]] decides none: it asks nothing. */
+  def resolve(answer: ValueExpr => Any): Option[FetchRequest] = this match
+    case History(entity, window) =>
+      window.decide(answer).map(FetchRequest.History(entity, _))
+    case Card(_) =>
+      by.map(answer)
+        .collect { case at: String => at }
+        .flatMap(DraftQuestion.card)
+        .map(FetchRequest.Draft(_))
+
+  lazy val key: String = this match
+    case History(entity, window) => s"history($entity,${window.key(_.key)})"
+    case Card(at)                => s"draft.card($at)"
 
 object FetchTemplate:
-
-  val Provider: String = "history"
 
   /** A `by` read at the declared values `scope`, over no state, as the build
     * reads one: a read of an entity is null there, so it decides no case.
@@ -175,17 +201,20 @@ object FetchTemplate:
       )
 
   given Decoder[FetchTemplate] = Decoder.instance { c =>
+    def unknown(what: String, name: String, known: String) =
+      Left(
+        DecodingFailure(s"unknown $what '$name' — one of $known", c.history)
+      )
     c.get[String]("provider").flatMap {
-      case Provider =>
+      case "history" =>
         (c.get[String]("entity"), c.get[Choice[Window]]("window"))
-          .mapN(FetchTemplate(_, _))
-      case other =>
-        Left(
-          DecodingFailure(
-            s"unknown fetch provider '$other' — one of $Provider",
-            c.history
-          )
-        )
+          .mapN(History(_, _))
+      case "draft" =>
+        c.get[String]("question").flatMap {
+          case "card" => c.get[String]("at").map(Card(_))
+          case other  => unknown("question of the draft", other, "card")
+        }
+      case other => unknown("fetch provider", other, "history, draft")
     }
   }
 
@@ -204,11 +233,9 @@ case class SlotAsk(fetch: FetchTemplate, stage: Step.FetchStage)
   /** A window written down: what a decision reads, the same for every viewer,
     * where `validate` refuses a chosen one.
     */
-  def fixed: SlotRead = fetch.window match
-    case Choice.Fixed(w) =>
-      SlotRead(FetchRequest.History(fetch.entity, w), stage)
-    case _: Choice.Chosen[?] =>
-      throw FHError.internal(s"${fetch.key} reached a decision chosen")
+  def fixed: SlotRead = fetch.closed.fold(
+    throw FHError.internal(s"${fetch.key} reached a decision chosen")
+  )(SlotRead(_, stage))
 
 object SlotAsk:
   /** What a decision reads of `fetches`, raw. */

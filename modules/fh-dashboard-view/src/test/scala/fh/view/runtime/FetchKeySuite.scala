@@ -24,7 +24,7 @@ class FetchKeySuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate("sensor.t", window)),
+              Value.Fetch(FetchTemplate.History("sensor.t", window)),
               List(Step.Chart(ChartStyle(width = 600)))
             ),
             `type` = SlotType.TextRaw
@@ -62,7 +62,7 @@ class FetchKeySuite extends munit.FunSuite {
   private def declaredAt(slug: String, node: String) =
     FetchKey.Declared(slug, NodeId.derived(node), "window")
 
-  private val content = FetchTemplate("sensor.t", chosen).key
+  private val content = FetchTemplate.History("sensor.t", chosen).key
 
   test("a window written down is closed: its key is its request") {
     val d = dash(chart(Choice.Fixed(Windows.day)))

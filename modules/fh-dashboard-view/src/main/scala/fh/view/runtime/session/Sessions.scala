@@ -19,6 +19,7 @@ import fh.view.runtime.decide.{
 import fh.view.runtime.http.Server
 import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.FHError
+import fh.view.fetch.FetchResolver
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
 import org.typelevel.log4cats.Logger
@@ -74,6 +75,8 @@ enum Tenure derives CanEqual {
   *     as `page_path` ([[Dashboard.PathKey]]).
   *   - `role`: the viewer's, on each part as well ([[Dashboard.RoleKey]],
   *     [[SessionSteps.seenBy]]).
+  *   - `fetches`: what answers it, on each part as well, where that is more
+  *     than what is shared ([[Snapshots.answerFor]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
@@ -91,7 +94,8 @@ final case class PagePart(
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
     decisions: SessionDecisions = SessionDecisions.none,
-    around: Map[VarKey, String] = Map.empty
+    around: Map[VarKey, String] = Map.empty,
+    private[runtime] val fetches: Option[FetchResolver] = None
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -243,7 +247,7 @@ final case class SessionState(
     */
   private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
-    val on = SessionState.on(page, role)
+    val on = SessionState.on(page, role, parts.head.fetches)
     on.copy(
       head = head,
       nav = nav,
@@ -286,9 +290,15 @@ object SessionState {
   def on(slug: String): SessionState =
     SessionState(NonEmptyList.one(PagePart.on(slug)))
 
-  def on(page: LivePage, role: Role): SessionState =
+  def on(
+      page: LivePage,
+      role: Role,
+      fetches: Option[FetchResolver]
+  ): SessionState =
     SessionState(
-      page.slugs.zipWithIndex.map(PagePart.at(_, page.path, role, _))
+      page.slugs.zipWithIndex.map(
+        PagePart.at(_, page.path, role, _).copy(fetches = fetches)
+      )
     )
 }
 

@@ -5,12 +5,16 @@
 /// no import.
 module providers
 
+import "providers/draft.pkl" as draftMod
 import "providers/history.pkl" as historyMod
 // The module's own type, for the typealias: Pkl 0.33 deprecates `module` there.
 import "providers.pkl" as providersMod
 
 /// A sensor's recorded past: `p.history.of(e, p.history.raw(7.d))`.
 hidden history: historyMod = historyMod
+
+/// What an admin has unsaved in the editor: `p.draft.card(picked)`.
+hidden draft: draftMod = draftMod
 
 /// A history window, or a function picking one from these providers, which is
 /// what lets a card's `.over(…)` need no import of its own.

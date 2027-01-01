@@ -19,6 +19,7 @@ import fh.view.runtime.session.{
   Snapshots
 }
 import fh.view.FHError
+import fh.view.fetch.FetchKey
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
   PagePath,
@@ -32,7 +33,7 @@ import fh.view.model.{
   SlotValue,
   Value,
   ValueType,
-  VarValue
+  Choosing
 }
 import io.circe.{Decoder, Json, JsonObject}
 import org.http4s.*
@@ -136,8 +137,9 @@ private[runtime] final class PageActions(
               .toRight(
                 s"no node at or above $node declares the variable '${d.variable}'"
               ),
+            d.value.traverse(PageActions.chosen(_, posted)),
             body.conn.toRight("missing conn")
-          ).mapN(PageActions.Asked.Choice(_, d.value, _))
+          ).mapN(PageActions.Asked.Choice(_, _, _))
       }
       .flatMap(asked =>
         PageActions
@@ -176,7 +178,7 @@ private[runtime] final class PageActions(
       slug: String,
       renderer: Renderer,
       key: VarKey,
-      value: Option[VarValue],
+      value: Option[String],
       conn: String,
       pending: Option[String]
   ): IO[StepEnd] = {
@@ -434,6 +436,23 @@ private[runtime] final class PageActions(
         case e: FHError if e.status < 500 => refuse(e.message)
       }
 
+  /** Answers this page alone is given have moved: one step of its session, as a
+    * choice is.
+    */
+  def rolled(conn: String, keys: List[FetchKey]): IO[Unit] =
+    inSession(
+      _ => true,
+      servedOf,
+      conn,
+      gone = IO.unit,
+      left = IO.unit,
+      _ => IO.unit,
+      ran = IO.unit
+    )((_, renderer, part, _) => steps.rolled(keys)(renderer, part))
+      .handleErrorWith(e =>
+        logger.error(e)("a page could not be told of its moved answers")
+      )
+
   private def connOf(body: Json): Option[String] =
     body.hcursor.get[String](PageWire.ConnSignal).toOption
 
@@ -564,7 +583,7 @@ private[runtime] object PageActions {
   /** One step of a press, as the press found it. */
   enum Asked:
     case Service(call: Renderer.Pressed)
-    case Choice(key: VarKey, value: Option[VarValue], conn: String)
+    case Choice(key: VarKey, value: Option[String], conn: String)
 
   /** How a step ended: the signals that tell the page, and whether the next one
     * runs. Only a refusal stops a press (ADR 0019): a call still running, or
@@ -730,6 +749,18 @@ private[runtime] object PageActions {
           }
           .map(_.toMap)
   }
+
+  /** What a choice sets, `posted` being the press's. */
+  private def chosen(
+      value: Choosing,
+      posted: Map[String, Any]
+  ): Either[String, String] = value match
+    case Choosing.Written(v)  => Right(v)
+    case Choosing.Posted(key) =>
+      posted
+        .get(key)
+        .collect { case s: String => s }
+        .toRight(s"the press posted no '$key'")
 
   /** Why the press is refused, if the page showed a field other than it is now:
     * the fields it posts must be exactly the ones the node sees.

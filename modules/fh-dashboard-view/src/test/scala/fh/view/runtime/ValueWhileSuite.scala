@@ -20,7 +20,8 @@ import io.circe.parser.decode
   */
 class ValueWhileSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history =
+    FetchTemplate.History("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
     FetchRequest.History("sensor.left", Windows.day),
     Step.Json
@@ -141,7 +142,7 @@ class ValueWhileSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(e, Choice.Fixed(Windows.day))),
+              Value.Fetch(FetchTemplate.History(e, Choice.Fixed(Windows.day))),
               List(Step.Json, Step.JsonText)
             )
           )
@@ -174,7 +175,7 @@ class ValueWhileSuite extends munit.FunSuite {
           )
         ),
         Map.empty
-      ).map { case SlotRead(FetchRequest.History(e, _), _, _) => e }
+      ).collect { case SlotRead(FetchRequest.History(e, _), _, _) => e }
     assertEquals(asked("on", "off"), List("sensor.a_on"))
     assertEquals(asked("off", "on"), List("sensor.a_off", "sensor.b_on"))
   }

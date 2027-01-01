@@ -41,7 +41,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   private def chartSlot(param: Choice[Window] = chosen) =
     TemplateSlot(
       ValueExpr(
-        Value.Fetch(FetchTemplate("sensor.t", param)),
+        Value.Fetch(FetchTemplate.History("sensor.t", param)),
         List(Step.Chart(ChartStyle(width = 600)))
       ),
       `type` = SlotType.TextRaw

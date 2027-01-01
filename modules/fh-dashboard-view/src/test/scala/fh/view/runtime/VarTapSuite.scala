@@ -61,7 +61,7 @@ class VarTapSuite extends ServerHarness {
         "chart" -> TemplateSlot(
           ValueExpr(
             Value.Fetch(
-              FetchTemplate(
+              FetchTemplate.History(
                 "sensor.a",
                 DashboardBuilders.chosenBy("window", Windows.presets)
               )
@@ -95,7 +95,7 @@ class VarTapSuite extends ServerHarness {
               "chart" -> TemplateSlot(
                 ValueExpr(
                   Value.Fetch(
-                    FetchTemplate(
+                    FetchTemplate.History(
                       "sensor.b",
                       DashboardBuilders.chosenBy("w", Windows.presets)
                     )
@@ -317,7 +317,7 @@ class VarTapSuite extends ServerHarness {
                 "chart" -> TemplateSlot(
                   ValueExpr(
                     Value.Fetch(
-                      FetchTemplate(
+                      FetchTemplate.History(
                         entity,
                         DashboardBuilders.chosenBy("window", Windows.presets)
                       )
