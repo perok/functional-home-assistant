@@ -96,6 +96,9 @@ enum EditorFetch derives CanEqual {
 
   /** Which draft it is, and why neither the site nor its text is built. */
   case Build
+
+  /** The files there are to edit, and the pages there are to look at. */
+  case Files
 }
 
 /** What the editor's provider does at a press (ADR 0037). None waits for a
@@ -103,6 +106,15 @@ enum EditorFetch derives CanEqual {
   * of one that ended.
   */
 enum EditorCommand(val name: String) derives CanEqual {
+
+  /** A file's text, as it is saved. */
+  case Open extends EditorCommand("open")
+
+  /** A file's new text, in place of the one the editor had. */
+  case Save extends EditorCommand("save")
+
+  /** What can be added, from the last time it was looked up. */
+  case Cards extends EditorCommand("cards")
 
   /** The whole of what is unsaved, by file. */
   case Write extends EditorCommand("write")

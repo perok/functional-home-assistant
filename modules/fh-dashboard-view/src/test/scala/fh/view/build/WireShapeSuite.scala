@@ -269,6 +269,12 @@ class WireShapeSuite extends munit.FunSuite {
       scalaOnly = Set("fetch"),
       pklOnly = Set("provider", "name")
     )
+    check(
+      "FilesFetch",
+      FetchTemplate.Editor(EditorFetch.Files),
+      scalaOnly = Set("fetch"),
+      pklOnly = Set("provider", "name")
+    )
   }
 
   test("each history window agrees with its case on both sides") {

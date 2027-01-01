@@ -8,7 +8,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, showPlaces } from "./build"
-import { catalogue } from "./catalogue"
+import { catalogue, type Kept, type Looks } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part, tree } from "./dom"
 import type { FhEditor } from "./element"
@@ -16,8 +16,14 @@ import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
 
-/** A file of the workspace, as `edit/files` lists it. */
-type Source = { name: string; path: string; kind: string }
+/** A file of the workspace, and when it was last saved. */
+type Source = { name: string; path: string; kind: string; changed: number }
+
+/** What there is to edit and to look at (`p.editor.files`). */
+type Listing = { files: Source[]; home: string; pages: string[]; languageServer: boolean }
+
+/** What the server says of the draft (`p.editor.build`). */
+type Told = { draft: string; built: number; site: BuildError | null; text: BuildError | null; cards: Looks }
 
 /** `saved` is the text the server has; `left`, the editor as it was when another file was opened over unsaved text. */
 type Opened = { name: string; saved: Text; left: EditorState }
@@ -109,8 +115,8 @@ addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() }
 
 /** The file as it is on the server's disk, or null where it cannot be had. */
 async function onDisk(name: string) {
-  const res = await fetch(base.pathname + "edit/file/" + name)
-  return res.ok ? stateOf(await res.text(), []).doc : null
+  const file = await command<{ text: string }>("open", { file: name })
+  return file && stateOf(file.text, []).doc
 }
 
 /** What makes `to` of `from`, without what they begin and end with alike, so that the cursor stays. */
@@ -143,10 +149,9 @@ async function openFile(f: Source) {
   opening = f
   let file = unsaved.get(f.name)
   if (!file) {
-    const res = await fetch(base.pathname + "edit/file/" + f.name)
-    const text = res.ok ? await res.text() : null
+    const text = (await command<{ text: string }>("open", { file: f.name }))?.text
     if (opening !== f) return
-    if (text === null) { setMsg("could not load " + f.name); return }
+    if (text === undefined) { setMsg("could not load " + f.name); return }
     const left = stateOf(text, help ? help.client.plugin("file://" + encodeURI(f.path), "pkl") : [])
     file = { name: f.name, saved: left.doc, left }
   }
@@ -216,16 +221,16 @@ async function save() {
   const file = current
   const doc = view.state.doc
   setMsg("saving…")
-  const body = JSON.stringify({ text: doc.toString(), replaces: file.saved.toString() })
-  const res = await fetch(base.pathname + "edit/file/" + file.name, { method: "POST", body, headers: { "Content-Type": "application/json" } })
-  if (res.status === 409) {
+  const saved = await command<{ now: string } | { changed: boolean; used: boolean }>(
+    "save", { file: file.name, text: doc.toString(), replaces: file.saved.toString() })
+  if (!saved) { setMsg("save failed"); return }
+  if ("now" in saved) {
     // The next save is over what is there now, unless that moves again.
-    file.saved = stateOf(await res.text(), []).doc
+    file.saved = stateOf(saved.now, []).doc
     mark(file)
     setMsg("not saved: " + file.name + " was changed elsewhere since. Save again to replace that with yours")
     return
   }
-  if (!res.ok) { setMsg("save failed"); return }
   file.saved = doc
   mark(file)
   draftText()
@@ -233,13 +238,12 @@ async function save() {
   // Saving a file no dashboard reads is allowed (you may be writing it before
   // the key that names it), but silence would read as "it is live" — which it
   // is not until site.pkl imports it.
-  const saved: { changed: boolean; used: boolean } | null = await res.json().catch(() => null)
   // `changed: false` means the bytes already matched, so nothing was written
   // and no reload was triggered. "saved ✓" would claim an edit that did not
   // happen — which matters most right after an undo back to the original.
-  setMsg(saved && saved.changed === false
+  setMsg(saved.changed === false
     ? "no change — the instance already has these bytes"
-    : saved && saved.used === false
+    : saved.used === false
       ? "saved ✓ — but nothing in site.pkl reads this file yet"
       : "saved ✓")
   // The preview iframe repaints itself live via its SSE stream on reload.
@@ -295,12 +299,12 @@ function loadPreview() {
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
-/** What the server says of the draft (`p.editor.build`). */
-async function tellDraft(told: { draft: string; built: number; site: BuildError | null; text: BuildError | null } | { error: string }) {
+async function tellDraft(told: Told | { error: string }) {
   if (!("draft" in told)) { setMsg("this page has no preview: the server could not open one"); return }
   siteError = told.site
   draftError = told.text
   tellBuild()
+  cards.looked(told.cards)
   built = told.built
   const other = told.draft !== draft
   waiting = waiting.filter(({ number, done }) => {
@@ -348,22 +352,11 @@ const change = async (name: string, input: object) => (await command<Put>(name, 
 const written = (slug: string, node: string, built: number) => command<Written>("pick", { slug, node, built })
 
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
-const cards = catalogue({
-  async kept() {
-    const res = await fetch(draftUrl() + "catalogue/kept")
-    return res.ok ? res.json() : null
-  },
-  async now() {
-    const res = await fetch(draftUrl() + "catalogue")
-    return res.ok ? res.json() : res.text()
-  },
-  status: part("fh-status-cards"),
-})
+const cards = catalogue({ ask: () => command<Kept>("cards", {}), status: part("fh-status-cards") })
 const card = cardPanel({
   toPreview,
   /** Once the preview has what is unsaved: whether that builds. */
   async drafted() {
-    await refresh()
     const number = await draftText()
     if (number === null) return false
     return built >= number ? !draftError : new Promise((done) => waiting.push({ number, done }))
@@ -434,26 +427,21 @@ async function goToCard(slug: string, nodeId: string) {
 
 // --- file list -------------------------------------------------------------
 let files: Source[] = []
-async function loadFiles(home: string) {
-  try {
-    const r = await fetch(base.pathname + "edit/files")
-    if (!r.ok) { setMsg("GET edit/files -> " + r.status); return }
-    files = await r.json()
-  } catch (e) { setMsg("could not load file list: " + (e as Error).message); return }
+/** Also as one comes, goes or is saved while the editor is open. */
+async function tellFiles(told: Listing | { error: string }) {
+  if (!("files" in told)) { setMsg("could not load the file list: " + told.error); return }
+  const before = files
+  files = told.files
+  list()
+  listPages(told.pages, told.home)
+  if (!begun) return begin(told)
+  const changed = (of: Source[]) => of.find((f) => f.name === current?.name)?.changed
+  if (changed(files) !== changed(before)) void refresh()
+}
 
-  // The pages being SERVED. They are keys in the entrypoint, not files, so the
-  // preview list comes from the runtime rather than from the file list.
-  let paths: string[] = []
-  try {
-    const r = await fetch(base.pathname + "edit/dashboards")
-    if (r.ok) paths = await r.json()
-  } catch (e) { setMsg("could not load dashboard list: " + (e as Error).message) }
-
+function list() {
   const list = part("fh-file-list")
   list.innerHTML = ""
-  previewSel.innerHTML = ""
-  if (!files || !files.length) { setMsg("no sources returned by edit/files"); return }
-
   for (const f of files) {
     const li = document.createElement("li")
     li.textContent = f.name
@@ -464,14 +452,24 @@ async function loadFiles(home: string) {
     li.addEventListener("click", () => { show("text"); card.asText(); openFile(f) })
     list.appendChild(li)
   }
-  for (const path of paths) {
-    const opt = document.createElement("option")
-    opt.value = path
-    opt.textContent = path
-    previewSel.appendChild(opt)
-  }
-  previewSel.value = home
-  loadPreview()
+  if (current) mark(current)
+  listed().forEach((li) => li.classList.toggle("active", li.dataset.name === current?.name))
+}
+
+/** The pages being SERVED: keys in the entrypoint, not files. */
+function listPages(pages: string[], home: string) {
+  const at = previewSel.value
+  previewSel.replaceChildren(...pages.map((path) => new Option(path, path)))
+  previewSel.value = pages.includes(at) ? at : home
+  if (previewSel.value !== at) loadPreview()
+}
+
+/** Once: what is open stays so while the page shows another. */
+async function begin(told: Listing) {
+  begun = true
+  if (told.languageServer) help = languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] })
+  else statusLsp.textContent = "no Pkl help on this server"
+  if (shown) help?.open()
 
   const params = new URLSearchParams(location.search)
   const wanted = params.get("file")
@@ -484,24 +482,18 @@ async function loadFiles(home: string) {
   const line = parseInt(params.get("line") || "", 10)
   if (view && line > 0 && view.state.doc.lines >= line) goTo(view.state.doc.line(line))
 }
-/** Once: what is open stays so while the page shows another. */
-async function begin() {
-  const res = await fetch(base.pathname + "edit/about")
-  if (!res.ok) { setMsg("GET edit/about -> " + res.status); return }
-  const { home, lsp }: { home: string; lsp: boolean } = await res.json()
-  if (lsp) help = languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] })
-  else statusLsp.textContent = "no Pkl help on this server"
-  if (shown) help?.open()
-  await loadFiles(home)
-}
 
 let shown = false
 let begun = false
 
-/** `json` is what the card in `root` has been told; of two cards, the one that shows the editor is heard. */
-export function tell(root: ShadowRoot, json: string | null) {
-  if (json && root.contains(tree)) void tellDraft(JSON.parse(json))
+/** What the card in `root` has been told; of two cards, the one that shows the editor is heard. */
+export function tell(root: ShadowRoot, told: string | null, listed: string | null) {
+  if (!root.contains(tree)) return
+  if (listed && listed !== heard.listed) void tellFiles(JSON.parse(listed))
+  if (told && told !== heard.told) void tellDraft(JSON.parse(told))
+  heard = { told, listed }
 }
+let heard: { told: string | null; listed: string | null } = { told: null, listed: null }
 
 /** Shows the editor in `root`: from another, where a page shows two. */
 export function on(root: ShadowRoot) {
@@ -509,12 +501,8 @@ export function on(root: ShadowRoot) {
   view?.setRoot(root)
   if (shown) return
   shown = true
-  if (!begun) void begin()
-  else {
-    help?.open()
-    void refresh()
-  }
-  begun = true
+  help?.open()
+  if (begun) void refresh()
 }
 
 /** `root` has left the page. What is written stays, for when the editor is shown again. */

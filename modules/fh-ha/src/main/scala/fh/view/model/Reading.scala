@@ -231,7 +231,9 @@ object FetchTemplate:
         c.get[String]("name").flatMap {
           case "card"  => c.get[String]("at").map(Card(_))
           case "build" => Right(Editor(EditorFetch.Build))
-          case other   => unknown("fetch of the editor", other, "card, build")
+          case "files" => Right(Editor(EditorFetch.Files))
+          case other   =>
+            unknown("fetch of the editor", other, "card, build, files")
         }
       case other =>
         unknown(

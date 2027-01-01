@@ -49,7 +49,7 @@ class AdminPagesSuite extends CatsEffectSuite {
       "/d/home/ours" -> "own",
       "/sse/dashboard/home/patch" -> "own",
       "/assets/other.css" -> "own",
-      "/edit/files" -> "own",
+      "/edit/overlay.css" -> "own",
       // An island's own, whatever its name: only a path has keys.
       "/sse/dashboard/ours/recover" -> "own"
     ).traverse_((path, whose) =>

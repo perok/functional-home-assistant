@@ -2,8 +2,8 @@
 // neither a morph nor the page's CSS reaches.
 
 export class FhEditor extends HTMLElement {
-  // What the server says of the draft (`components/admin.pkl`).
-  static observedAttributes = ["told"]
+  // What the server says of the draft, and the files there are (`components/admin.pkl`).
+  static observedAttributes = ["told", "files"]
   private readonly root = this.attachShadow({ mode: "open" })
   private pressing: Promise<unknown> = Promise.resolve()
 
@@ -35,7 +35,7 @@ export class FhEditor extends HTMLElement {
       ({ on, tell }) => {
         if (!this.isConnected) return
         on(this.root)
-        tell(this.root, this.getAttribute("told"))
+        this.say(tell)
       },
       () => { this.root.textContent = "The editor could not be loaded. Reload the page to try again." },
     )
@@ -43,7 +43,10 @@ export class FhEditor extends HTMLElement {
   attributeChangedCallback() {
     // One that is not yet on the page is told as it comes.
     if (this.isConnected && !window.__FH_EDIT__)
-      import("./app").then(({ tell }) => tell(this.root, this.getAttribute("told")), () => {})
+      import("./app").then(({ tell }) => this.say(tell), () => {})
+  }
+  private say(tell: typeof import("./app").tell) {
+    tell(this.root, this.getAttribute("told"), this.getAttribute("files"))
   }
   disconnectedCallback() {
     void import("./app").then(({ off }) => { if (!this.isConnected) off(this.root) }, () => {})

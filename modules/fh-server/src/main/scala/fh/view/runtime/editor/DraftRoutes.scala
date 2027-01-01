@@ -6,10 +6,7 @@ import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.PagePath
 import fh.view.runtime.http.Server
 import fh.view.runtime.session.LiveSite
-import io.circe.Json
-import io.circe.syntax.*
 import org.http4s.*
-import org.http4s.circe.*
 import org.http4s.dsl.io.*
 import org.typelevel.ci.CIString
 
@@ -28,21 +25,6 @@ private[runtime] final class DraftRoutes(
   private val drafts = Ref.unsafe[IO, Map[String, Opened]](Map.empty)
 
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
-    case GET -> Root / "edit" / "draft" / id / "catalogue" =>
-      drafted(id)(_.draft.catalogue.flatMap(Ok(_)))
-
-    case GET -> Root / "edit" / "draft" / id / "catalogue" / "kept" =>
-      drafted(id)(
-        _.draft.catalogueKept.flatMap(kept =>
-          Ok(
-            Json.obj(
-              "catalogue" -> kept.last.asJson,
-              "holds" -> kept.holds.asJson
-            )
-          )
-        )
-      )
-
     case req @ _ -> "edit" /: "draft" /: id /: rest =>
       drafted(id)(served(_, req, rest))
   }

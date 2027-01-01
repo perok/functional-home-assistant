@@ -51,6 +51,20 @@ The editor does more to the text than take what is typed. Each thing it can do i
 - **The preview's page is taken away before the next is asked for.** The draft then has the next page's
   islands, and the page before would reload itself over the one coming.
 
+### What it asks the server, it asks as any card does
+
+Through the provider `editor` (ADR 0031), so what a page does about a slow or lost connection covers the
+editor too, and nothing of its own takes one of the browser's six connections.
+
+- **Two fetches say what moves**: `build`, which text is built and why one is not, and `files`, the files,
+  the pages and when each file was last saved, so one saved by another program is taken over as it is.
+- **Commands do the rest**, one at a time, since a second press of an element ends the first's request. So
+  **none waits for what takes long**: `write` gives back the number of the text, `cards` how often the cards
+  were looked up, and `build` says when a higher one is there. A fetch of the cards would have put the whole
+  list in the page, and in every answer to compare.
+- **Not through it**: the language server's socket, the preview, which is pages, and the home's refresh,
+  which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.
+
 ### The add-on's own page for it
 
 `/d/admin/edit` is a page of a site the add-on brings (`AdminSite`, `dashboards/admin_site.pkl`), whose one
@@ -126,9 +140,7 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
 - **Within one file.** A name a card uses is one of its file's.
 - **What is asked of the server is a command** of the editor's provider (`EditorCommands`, ADR 0031), pressed as
   any card presses: the element sends an event, the card's template posts it, and the answer is an attribute
-  the element reads. One at a time, since a second press of an element ends the first's request. So none
-  waits for a build: `write` gives back the number of the text, and the fetch `build` says which number is
-  built.
+  the element reads.
 - **A tap is on the preview as it was.** An id is by place, so where the text was ahead of the preview, the
   card is looked up again once that is built, and must be written the same. By the time it is asked for,
   a newer text may be built, so `pick` says which one was tapped, and the draft keeps the last few.
@@ -153,7 +165,7 @@ after the picked card or last inside it (`NewCard`, the command `add`).
   that returns several is written with `...`.
 - **The list is kept, and shown while a new one is made** (`CardCatalogue.Kept`). It is made anew when
   what it depends on has changed: the library, the dump, or a file of the author's that amends nothing.
-  Those are compared, with no evaluation, when the editor opens, when *Add…* does and after the dump is
+  Those are compared, with no evaluation, at the command `cards`: when the editor opens, when *Add…* does and after the dump is
   refreshed, so an edit of a page never makes one. The status bar says while one is made. What is picked
   from the old one meanwhile may be gone; the text then does not compile, and says where. A list with
   unsaved functions is its own draft's, and not written to disk.
