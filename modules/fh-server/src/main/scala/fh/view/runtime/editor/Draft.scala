@@ -71,8 +71,8 @@ private[runtime] final class Draft private (
       .updateAndGet(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
       .map(_.writing)
 
-  /** Which draft this is, the number of the text built last, why the site and
-    * that text are not, and how often the cards were looked up.
+  /** The number of the text built last, why the site and that text are not, and
+    * how often the cards were looked up.
     */
   private[editor] def build: Resource[IO, Signal[IO, Answer]] =
     live.problem
@@ -82,7 +82,6 @@ private[runtime] final class Draft private (
         (site, ended: Signal[IO, Ended], looks: Signal[IO, Looks])
           .mapN((site, last, cards) =>
             Json.obj(
-              "draft" -> EditorServes.previewOf(this).asJson,
               "site" -> site.asJson,
               "built" -> last.writing.asJson,
               "text" -> last.why.asJson,

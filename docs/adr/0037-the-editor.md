@@ -62,7 +62,7 @@ editor too, and nothing of its own takes one of the browser's six connections.
   **none waits for what takes long**: `write` gives back the number of the text, `cards` how often the cards
   were looked up, and `build` says when a higher one is there. A fetch of the cards would have put the whole
   list in the page, and in every answer to compare.
-- **The preview and the language server are mounted by it** (`EditorServes`, ADR 0031), being pages and a
+- **The preview and the language server are served by it** (`SessionProvider.serves`, ADR 0031), being pages and a
   socket: `/provider/<id>/d/<page>` and `/provider/<id>/lsp`.
   There is one process per socket, since two editors can have different text for one file.
 - **Not through it**: the home's refresh, which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.

@@ -17,31 +17,39 @@ import fh.view.FHError
 import fh.view.runtime.session.LiveSite
 import io.circe.syntax.*
 import io.circe.{Decoder, Json}
+import org.http4s.HttpRoutes
+import org.http4s.dsl.io.*
+import org.http4s.server.websocket.WebSocketBuilder2
 
 import scala.concurrent.duration.*
 
 /** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
   * its own. An answer that moves is told of once: whoever still shows it asks
-  * again (ADR 0031).
+  * again (ADR 0031). It serves the preview and the language server beside.
   */
 private[runtime] object EditorProvider {
 
+  private val Lsp = "lsp"
+
+  /** `at`: the address of what the instance serves. */
   def open(
       draft: Resource[IO, Draft],
+      pagesOf: Draft => Resource[IO, Preview.Pages],
       workspace: os.Path,
       site: LiveSite,
-      languageServer: Boolean
-  ): SessionProvider.Open[EditorFetch, EditorCommand] =
+      languageServer: Option[LanguageServer]
+  )(at: String): SessionProvider.Open[EditorFetch, EditorCommand] =
     rolled => {
       val files = EditorFiles(workspace)
       val commands = EditorCommands(workspace)
       for {
         of <- draft
+        pages <- pagesOf(of)
         build <- of.build
         listed <- listing(
           files,
           site,
-          Option.when(languageServer)(EditorServes.languageServerOf(of))
+          languageServer.as(s"$at/$Lsp")
         )
         ofBuild <- telling(build, rolled)
         ofFiles <- telling(listed, rolled)
@@ -51,9 +59,19 @@ private[runtime] object EditorProvider {
             fetch: EditorFetch,
             keys: Iterable[FetchKey]
         ): IO[Answer] = fetch match {
-          case EditorFetch.Build => ofBuild(keys) *> build.get
+          case EditorFetch.Build =>
+            ofBuild(keys) *> build.get.map(b =>
+              b.copy(data = b.data.deepMerge(Json.obj("draft" -> at.asJson)))
+            )
           case EditorFetch.Files => ofFiles(keys) *> listed.get
         }
+
+        override def serves: WebSocketBuilder2[IO] => HttpRoutes[IO] = wsb =>
+          HttpRoutes.of[IO] { case GET -> Root / Lsp =>
+            languageServer.fold(NotFound())(
+              LspBridge.wsResponse(wsb, _, workspace)
+            )
+          } <+> Preview.routes(of, pages)
 
         def run(command: EditorCommand, input: Json): IO[Json] =
           command match {

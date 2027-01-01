@@ -2,7 +2,9 @@ package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
+import cats.syntax.all.*
 import fh.view.build.Minifier
+import fh.view.fetch.EditorFetch
 import fh.view.model.{Access, PagePath}
 import fh.view.runtime.Mounts
 import fh.view.runtime.session.LiveSite
@@ -30,7 +32,8 @@ class EditorServesSuite extends CatsEffectSuite {
   private val Ingress = CIString("X-Ingress-Path")
 
   private final class Served(
-      val opened: Resource[IO, Draft],
+      /** The address of an instance, while it is held. */
+      val opened: Resource[IO, String],
       mounts: Mounts,
       val auth: TestAuth,
       val shown: IO[LiveSite],
@@ -74,22 +77,29 @@ class EditorServesSuite extends CatsEffectSuite {
         IO.pure(Response[IO]().withEntity(s"${req.uri} under $base"))
       }
     } yield Served(
-      EditorServes.opened(
-        Draft.open(
-          ws.dir,
-          ws.site,
-          reads,
-          Minifier.none,
-          Logging.console.getLoggerFromName("draft")
+      mounts
+        .mounting(
+          EditorProvider.open(
+            Draft.open(
+              ws.dir,
+              ws.site,
+              reads,
+              Minifier.none,
+              Logging.console.getLoggerFromName("draft")
+            ),
+            draft =>
+              Resource.eval(
+                shown.complete(draft.shown).as(Preview.Pages(pages, open.get))
+              ),
+            ws.dir,
+            ws.site,
+            None
+          )
+        )(_ => IO.unit)
+        .evalMap(
+          _.answer(EditorFetch.Build, Nil)
+            .flatMap(_.data.hcursor.get[String]("draft").liftTo[IO])
         ),
-        (_, site) =>
-          Resource.eval(
-            shown.complete(site).as(EditorServes.Pages(pages, open.get))
-          ),
-        None,
-        ws.dir,
-        mounts
-      ),
       mounts,
       auth,
       shown.get,
@@ -100,8 +110,8 @@ class EditorServesSuite extends CatsEffectSuite {
     served.use { s =>
       for {
         guest <- s.auth.sessionFor(TestAuth.guest)
-        page <- s.opened.use { d =>
-          val page = s"${EditorServes.previewOf(d)}/d/home"
+        page <- s.opened.use { at =>
+          val page = s"$at/d/home"
           for {
             _ <- assertIO(s.get(page).map(_.status), Status.Ok)
             _ <- assertIO(s.get(page, None).map(_.status), Status.Unauthorized)
@@ -118,8 +128,7 @@ class EditorServesSuite extends CatsEffectSuite {
 
   test("a page is the draft's own, under the draft's address") {
     served.use(s =>
-      s.opened.use { d =>
-        val at = EditorServes.previewOf(d)
+      s.opened.use { at =>
         for {
           _ <- assertIO(
             s.get(s"$at/d/home?x=1").flatMap(_.as[String]),
@@ -140,13 +149,12 @@ class EditorServesSuite extends CatsEffectSuite {
 
   test("a page asked for leaves those that are open") {
     served.use(s =>
-      s.opened.use { d =>
-        val at = EditorServes.previewOf(d)
+      s.opened.use { at =>
         for {
           _ <- s.get(s"$at/d/home")
           _ <- s.open.set(Set(PagePath(List("home"))))
           _ <- s.get(s"$at/d/away")
-          names <- d.shown.names
+          names <- s.shown.flatMap(_.names)
         } yield assertEquals(names, List("away", "home"))
       }
     )
@@ -154,9 +162,9 @@ class EditorServesSuite extends CatsEffectSuite {
 
   test("there is no socket where there is no language server") {
     served.use(s =>
-      s.opened.use(d =>
+      s.opened.use(at =>
         assertIO(
-          s.get(EditorServes.languageServerOf(d)).map(_.status),
+          s.get(s"$at/lsp").map(_.status),
           Status.NotFound
         )
       )
