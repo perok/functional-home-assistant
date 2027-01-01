@@ -623,7 +623,9 @@ but no server.
 that should change nothing can prove it. Distinct from the **visual snapshots**, which are PNG
 baselines behind their own gate.
 
-## History — what a chart is drawn from
+---
+
+## Providers and history — what is fetched, done and served
 
 Separate from the log/cursor vocabulary above, which is also about "history" in the sense of what a
 session has already been sent. Nothing here interacts with the **log** or **position**.
@@ -658,7 +660,7 @@ other half of `SlotShape`, opposite a state slot, and it has no `reads` and no s
 comes from and when it is read are not separate questions for one. Its one step, if any, is a
 chart. Only a component author writes a fetch slot.
 
-**Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It is
+**Provider** — the named thing that answers a fetch, does a **command** and may serve a **mount**. It is
 declared as a value, apart from what runs, an `Instance` of it. `history`'s is shared by everyone;
 `editor`, for what a viewer has unsaved in the editor, has one of each **session's own** (`Lives`): opened at its first question, closed by its own clock once it is
 neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
@@ -702,6 +704,4 @@ entry.
 What a stage produces carries the provider's version unchanged, because a stage is a deterministic
 function of an answer and has no version of its own. The runtime type holding that pair is
 `Staged`, and the collection of them for one render is a `FetchSnapshot` — the fetch counterpart
-of the `Map[String, EntityState]` the state half travels as. Both were called `Fragment`/
-`Fragments`, which collided with the **fragment** defined above (a node's own HTML); the names
-were fixed before any of this merged.
+of the `Map[String, EntityState]` the state half travels as.

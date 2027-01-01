@@ -83,10 +83,11 @@ static node parameters, never a live value (phase discipline, ADR 0001).
 - **`omitNullProperties` drops a null MAPPING ENTRY, not only a null property**: `["k"] = null` is
   "no such key" on the wire. Where absent and value-less must differ (a variable declared without a
   value), null cannot say it; a bare-string-or-object form can (`"24h"` vs `{}`).
-- **Reserved words**: `override`, `class` (hence `cssClass`), `read` (the resource reader — the
-  error points at the DEFINITION, so a library's `function read` reports in whichever module
-  imports it), `else` (backticked at the
-  declaration, in an amend body and at every call site).
+- **Reserved words** that bite as a name: `override`, `class` (hence `cssClass`), `read` (the resource
+  reader), `case`, `out`, `is`, `var`, `open`, `switch`, `import`, `when`, `else` (backticked at the
+  declaration, in an amend body and at every call site). The error points at the DEFINITION, so a
+  library's `function read` reports in whichever module imports it. Rename a method, whose callers
+  would need the backticks too; a wire field has no choice (`` `var` `` in `core/variable.pkl`).
 - Module properties referenced from class bodies must be `const`, and **`const` is transitive**:
   everything they call is `const` too.
 - `String.replaceAll` takes a String literally; a pattern is a `Regex("…")`.
@@ -105,7 +106,25 @@ static node parameters, never a live value (phase discipline, ADR 0001).
 - Alias an import whose name collides with a property being defined (`tokens = tokens.light`
   self-recurses).
 - **A bare identifier inside a `new {}` amend binds to the object's OWN member**, not the enclosing
-  parameter: a same-named parameter self-recurses to a `StackOverflowError`.
+  parameter: a same-named parameter self-recurses to a `StackOverflowError`, and so does
+  `new { agg = this.agg }`, whose `this` is the new object.
+- **Late binding is the mechanism cards rest on**: amending a `hidden` property works out anew
+  everything computed from it, which is how a card's `slots` follow its inputs.
+- **Methods and properties are two namespaces**: `function slider(e)` and a property `slider` stand
+  side by side, and a call picks the method.
+- **A class is closed unless it is `open` or `abstract`**, and has no type parameters. A method may
+  (`function firstOr<T>(xs: List<T>, d: T): T`, checked only where it is called as `firstOr<Int>(…)`), and
+  `this` is a type. What a container needs is said by an abstract supertype, and the caller's
+  lambda names the class it gets: `(e: LightEntity) -> …`.
+- **A typealias may not be cyclic**, through a class that holds it or with its union written out. The
+  one position that closes the loop takes `Any`.
+- **A required property is checked when it is read**, so a missing one is reported at the class and not at
+  the author's line.
+- Objects built apart are equal by what they hold, and `Map`, `distinct` and `groupBy` go by it; two equal
+  keys in a `Mapping` are an error.
+- `getProperty(name)`, `getPropertyOrNull` and `hasProperty` read a property by its name.
+- **`pkl test`**: an `examples` block writes typed objects as untyped `new { … }`, which it then cannot
+  read back, so capture `new JsonRenderer {}.renderValue(x)`. `///` is an error inside `facts`.
 - Lambdas are invoked with `.apply(x)`; `Listing` → `List` with `.toList()`.
 - `reflect.Property.defaultValue` returns the **evaluated** class-level default, so a reflected
   default like `cardDef` must be self-contained.
