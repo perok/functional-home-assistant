@@ -46,7 +46,7 @@ class ViewerGateSuite extends ServerHarness {
 
   private def gated(of: ValueExpr, signal: Option[SignalBind] = None) =
     LayoutNode.Component(
-      "gated",
+      if (signal.isDefined) "live" else "gated",
       slots = Slots.values(
         Map(
           "entity_id" -> TemplateSlot(ValueExpr.literal("sensor.left")),
@@ -57,6 +57,7 @@ class ViewerGateSuite extends ServerHarness {
 
   private val cards = Sets.cards ++ Map(
     "gated" -> TestCard("<b>{{of}}</b>"),
+    "live" -> TestCard("<b {{{of.bind}}}>{{of}}</b>"),
     "box" -> TestCard("<div>{{{children}}}</div>", regions = Set("children")),
     "choice" -> fh.view.testkit.DashboardBuilders.choiceCard
   )
@@ -93,7 +94,7 @@ class ViewerGateSuite extends ServerHarness {
     assertEquals(withGate.validate(), Nil)
   }
 
-  test("it still needs a declarer, and no signal") {
+  test("it still needs a declarer, and may be a signal") {
     val undeclared = dash(List(gated(peak)), vars = Nil).validate()
     assert(
       undeclared.exists(_.contains("which no ancestor declares")),
@@ -102,10 +103,7 @@ class ViewerGateSuite extends ServerHarness {
     val signalled =
       dash(choices("mode", "a", "b") :+ gated(peak, Some(SignalBind.Text)))
         .validate()
-    assert(
-      signalled.exists(_.contains("signal, which every viewer shares")),
-      clue = signalled
-    )
+    assertEquals(signalled, Nil)
   }
 
   test(

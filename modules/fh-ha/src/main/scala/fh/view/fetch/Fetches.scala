@@ -59,6 +59,15 @@ object Staged {
       Staged(FailedVersion, "Chart unavailable", isLabel = true)
 }
 
+/** Who answers a fetch. `ofSession`: each session an answer of its own
+  * ([[SessionProvider]]), so whatever reads one is per viewer, as what reads a
+  * variable is; else everyone alike.
+  */
+enum FetchProvider(val name: String, val ofSession: Boolean) derives CanEqual {
+  case History extends FetchProvider("history", ofSession = false)
+  case Draft extends FetchProvider("draft", ofSession = true)
+}
+
 /** A fetch as a provider answers it: decoded typed, with any node variable's
   * choice already made. A closed sum, not a registry: adding a provider is a
   * case here, an arm in [[FetchResolver]], a decoder on
@@ -72,6 +81,10 @@ enum FetchRequest derives CanEqual {
     * ([[SessionProvider]]).
     */
   case Draft(question: DraftQuestion)
+
+  def provider: FetchProvider = this match
+    case _: History => FetchProvider.History
+    case _: Draft   => FetchProvider.Draft
 }
 
 /** What a page asks about the text its viewer has unsaved. */
@@ -179,14 +192,12 @@ final class FetchResolver private (
       stage: Step.FetchStage,
       answered: Answer
   ): IO[Staged] =
-    (fetch match
-      // Nobody to share it with, and it would outlive the session.
-      case _: FetchRequest.Draft   => run(stage, answered.data)
-      case _: FetchRequest.History =>
-        staged.get(StageKey((identity, fetch), stage, answered.version))(
-          run(stage, answered.data)
-        )
-    ).map(Staged(answered.version, _))
+    // A session's has nobody to share it with, and would outlive it.
+    (if (fetch.provider.ofSession) run(stage, answered.data)
+     else
+       staged.get(StageKey((identity, fetch), stage, answered.version))(
+         run(stage, answered.data)
+       )).map(Staged(answered.version, _))
 
   private def run(stage: Step.FetchStage, data: Json): IO[String] =
     stage match

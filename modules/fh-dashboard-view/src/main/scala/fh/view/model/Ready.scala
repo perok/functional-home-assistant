@@ -93,6 +93,15 @@ object Ready:
         .flatMap(_.bound.variables)
         .toSet
 
+    /** Whether its signals' values are every viewer's at a state version. Not
+      * where it reads a fetch: an answer has a version of its own, so two
+      * viewers at one version of the store may hold different ones.
+      */
+    lazy val signalsShared: Boolean =
+      fetching.isEmpty && !slots.values.exists(s =>
+        s.signal.isDefined && s.chosenSignal.isEmpty && s.bound.perViewer
+      )
+
   /** What a node's nodes slots hold: nodes written down, or one live fill,
     * which is its card's whole template (`validate`).
     */

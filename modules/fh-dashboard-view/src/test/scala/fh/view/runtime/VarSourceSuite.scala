@@ -14,8 +14,8 @@ import fh.view.testkit.TestCard
 import scala.collection.immutable.ListMap
 
 /** A node variable is a source (`Value.Var`): a leaf's value slot shows the
-  * viewer's value, and a write re-renders it. Every slot whose bytes are shared
-  * refuses one.
+  * viewer's value, and a write re-renders it. Bytes no write re-renders refuse
+  * one.
   */
 class VarSourceSuite extends munit.FunSuite {
 
@@ -32,6 +32,10 @@ class VarSourceSuite extends munit.FunSuite {
     "live" -> TestCard("<span {{{name.bind}}}>{{name}}</span>"),
     "box" -> TestCard(
       "<div>{{{children}}}</div>",
+      regions = Set("children")
+    ),
+    "liveBox" -> TestCard(
+      "<div {{{name.bind}}}>{{name}}{{{children}}}</div>",
       regions = Set("children")
     ),
     "titled" -> TestCard(
@@ -169,24 +173,25 @@ class VarSourceSuite extends munit.FunSuite {
     refused(dash(plain(window)), "which no ancestor declares")
   }
 
-  test("a signal slot refuses one: a signal is shared by every viewer") {
-    val live = LayoutNode.Component(
-      "live",
-      slots = Slots.values(
-        Map("name" -> TemplateSlot(window, signal = Some(SignalBind.Text)))
-      )
+  test("a signal slot takes one, on a card holding regions too") {
+    val signal =
+      Map("name" -> TemplateSlot(window, signal = Some(SignalBind.Text)))
+    val live = LayoutNode.Component("live", slots = Slots.values(signal))
+    val holding = LayoutNode.Component(
+      "liveBox",
+      slots = Slots.values(signal) ++ Slots.kids(live)
     )
-    refused(dash(panel(live)), "signal, which every viewer shares")
+    assertEquals(dash(panel(live, holding)).validate(), Nil)
   }
 
-  test("a live cell class refuses any other read: it is a signal too") {
+  test("a live cell class takes any other read: it is a signal too") {
     val notEquals = ValueExpr(
       Value.Var("window"),
       List(Step.Compare(Op.Ne, Value.Literal(Lit.Text("7d"))))
     )
     val classed = plain(ValueExpr.literal("x"))
       .copy(cell = Some(Cell(classes = ListMap("fh-chosen" -> notEquals))))
-    refused(dash(panel(classed)), "signal, which every viewer shares")
+    assertEquals(dash(panel(classed)).validate(), Nil)
   }
 
   test("a card holding regions refuses one in its own bytes") {

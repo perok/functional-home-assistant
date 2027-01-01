@@ -220,6 +220,11 @@ final case class BoundSlot(
   def variables: List[String] =
     (readVariables ++ valueWhile.toList.flatMap(_.variables)).distinct
 
+  /** [[ValueExpr.perViewer]], its inputs' and `valueWhile`'s included. */
+  def perViewer: Boolean =
+    expr.perViewer || inputs.values.exists(_.perViewer) ||
+      valueWhile.exists(_.perViewer)
+
   /** [[variables]] less its `valueWhile`'s. */
   def readVariables: List[String] =
     (expr.variables ++ inputs.values.flatMap(_.variables)).distinct
@@ -1038,9 +1043,7 @@ case class Dashboard(
   lazy val readsAround: Set[String] =
     index.all.flatMap { ix =>
       val c = index.node(ix)
-      val read = c.bound.values.flatMap(s =>
-        s.variables ++ s.fetches.flatMap(_.fetch.variables)
-      ) ++
+      val read = c.bound.values.flatMap(_.variables) ++
         c.chosen.values.flatMap(_.by.variables) ++
         c.set.toList.flatMap((_, s) =>
           s.orderBy.toList.flatMap(_.by.variables) ++

@@ -1499,7 +1499,11 @@ class Renderer(val validated: Dashboard.Validated) {
               id,
               SlotKey.label(slot),
               src.entityId,
-              src.valueKey,
+              // Two choosers on a page have a value each.
+              src.valueKey + src.bound.variables.sorted
+                .flatMap(vars.keyAt(id, _))
+                .map(k => s"|${k.committedSignal}")
+                .mkString,
               kind
             )
           )
@@ -1652,9 +1656,7 @@ class Renderer(val validated: Dashboard.Validated) {
     // Not gated on own rendering: structure's signal slots would be seeded
     // once and then never move.
     node match {
-      // A fetch's answer is the viewer's; a variable cannot reach a signal
-      // (validate refuses it).
-      case c: Ready.Component if c.fetching.isEmpty =>
+      case c: Ready.Component if c.signalsShared =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }

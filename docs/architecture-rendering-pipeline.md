@@ -86,7 +86,9 @@ passes the suites.
    way: key → index → derivations → screen → patch.
 5. **Scope comes from what a derivation reads**, known at build, never from who is watching: one
    reading only shared sources has one result for every session; one reading a session's source is
-   that session's, made and held by its owner; a plain variable is a lookup.
+   that session's, made and held by its owner; a plain variable is a lookup. A session's source is a
+   variable, a fetch that asks by one, or a fetch only the session's provider answers
+   (`ValueExpr.perViewer`).
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
    nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or

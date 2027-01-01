@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{DraftQuestion, FetchKey, FetchRequest}
+import fh.view.fetch.{DraftQuestion, FetchKey, FetchProvider, FetchRequest}
 import fh.view.history.Window
 import fh.view.runtime.decide.Evaluator
 import io.circe.{Decoder, DecodingFailure}
@@ -152,7 +152,14 @@ enum FetchTemplate derives CanEqual:
     case History(_, Choice.Fixed(_))         => None
     case Card(at)                            => Some(ValueExpr(Value.Var(at)))
 
+  def provider: FetchProvider = this match
+    case _: History => FetchProvider.History
+    case _: Card    => FetchProvider.Draft
+
   def variables: List[String] = by.toList.flatMap(_.variables)
+
+  /** [[ValueExpr.perViewer]] of what reads its answer. */
+  def perViewer: Boolean = provider.ofSession || by.exists(_.perViewer)
 
   /** The entities [[by]] reads, which wake its reader as any entity read does.
     */
@@ -161,9 +168,7 @@ enum FetchTemplate derives CanEqual:
   /** [[entities]] with the part each read takes. */
   def fields: List[EntityRead] = by.toList.flatMap(_.fields)
 
-  /** The one request it can ask, the same for every viewer, where it is written
-    * down.
-    */
+  /** The one request it can ask, where it is written down. */
   def closed: Option[FetchRequest] = this match
     case History(entity, Choice.Fixed(w)) =>
       Some(FetchRequest.History(entity, w))
@@ -206,15 +211,20 @@ object FetchTemplate:
         DecodingFailure(s"unknown $what '$name' — one of $known", c.history)
       )
     c.get[String]("provider").flatMap {
-      case "history" =>
+      case FetchProvider.History.name =>
         (c.get[String]("entity"), c.get[Choice[Window]]("window"))
           .mapN(History(_, _))
-      case "draft" =>
+      case FetchProvider.Draft.name =>
         c.get[String]("question").flatMap {
           case "card" => c.get[String]("at").map(Card(_))
           case other  => unknown("question of the draft", other, "card")
         }
-      case other => unknown("fetch provider", other, "history, draft")
+      case other =>
+        unknown(
+          "fetch provider",
+          other,
+          FetchProvider.values.map(_.name).mkString(", ")
+        )
     }
   }
 

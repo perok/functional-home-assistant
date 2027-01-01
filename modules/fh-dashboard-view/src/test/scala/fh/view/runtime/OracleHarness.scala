@@ -337,6 +337,31 @@ object OracleHarness {
        |""".stripMargin
   )
 
+  /** Signals of the viewer's own beside ones all share: a variable alone, with
+    * a light's state, and on a card holding others, under two variables of one
+    * name. No style over the light: Datastar puts back the first HTML's where
+    * one comes out empty, as a removed light's does.
+    */
+  val viewerSignals = FixtureEntries.Entry(
+    "oracle-viewer-signals",
+    s"""amends "@fh-dashboard/entry.pkl"
+       |
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/query.pkl" as q
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |local mode = c.variable("mode")
+       |local kitchen = dump.entities.light_kitchen
+       |local chosen = c.chooser(c.select(mode).options(List("a", "b")), new {
+       |  c.title("Read").cellStyle("--fh-mode", mode.value)
+       |  c.title("Lit").cellClassWhen("fh-lit", q.any(List(mode.valueIs("a"), kitchen.state.eq("on"))))
+       |  (c.column) { children { c.toggle(kitchen) } }.cellStyle("--fh-held", mode.value)
+       |})
+       |
+       |card = (c.column) { children { chosen; chosen } }
+       |""".stripMargin
+  )
+
   /** What can raise where a light is unavailable: a member as it enters, one
     * card or several, bytes and signals, and a container around a live card.
     */

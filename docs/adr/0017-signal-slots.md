@@ -25,8 +25,13 @@ so a frame carries nested JSON and a partial patch leaves an entity's siblings a
 
 **A two-way binding is the exception** (`_<nodeId>__<slot>`): an input writes it back, so sharing it
 would let one card's drag drive another's readout (ADR 0025). A node variable's highlight has no
-signal of its own: it binds to the variable's pending and committed signals (ADR 0033), so no
-viewer's value reaches a signal every viewer shares.
+signal of its own: it binds to the variable's pending and committed signals (ADR 0033).
+
+**A signal is one viewer's where what it reads is** (`ValueExpr.perViewer`), like anything else worked
+out from a read: its value is worked out for each session, and its name also says whose variable it
+reads, since two choosers on one page hold a value each. The rest are worked out once a version for
+every viewer, but for a card that reads a fetch: an answer has a version of its own, so two viewers at
+one version of the store may hold different ones.
 
 Signals are `_`-prefixed, so Datastar keeps them off every request body — or this would only move
 the cost from the server's frames to the client's requests.
