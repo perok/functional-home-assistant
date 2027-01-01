@@ -169,7 +169,7 @@ object Outlet {
 
 /** One page, normally created by the document it loaded: the page render is the
   * only place that knows what it put in the DOM. A stream naming an unknown
-  * `conn` mints one ([[Server.adoptOrMint]]); a tap never does.
+  * `conn` mints one ([[PageStreams.adoptOrMint]]); a tap never does.
   *
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
@@ -182,7 +182,7 @@ object Outlet {
   * is refused with [[Session.ended]].
   *
   * '''Which dashboard''' is part of that state, so a navigation is a step like
-  * any other ([[Server.swap]]) and the page keeps its session, `conn` and
+  * any other ([[PageStreams.swap]]) and the page keeps its session, `conn` and
   * stream. A step written for one dashboard checks it is still the one shown.
   *
   * '''What others read''' ([[state]]) is the last state a step left.

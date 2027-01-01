@@ -125,7 +125,8 @@ open class AuthGate(
     }
 
   /** The handler gets "does the rule still hold" over the same `permits` the
-    * door used, and decides itself how to say goodbye (`Server.untilRevoked`).
+    * door used, and decides itself how to say goodbye
+    * (`PageStreams.untilRevoked`).
     */
   def handleStream(
       req: Request[IO],

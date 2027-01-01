@@ -105,7 +105,7 @@ const age = (at: number) => {
 
 /** The copy as a page of its own. Under the `conn` it was stored with it could
  * share another open page's session; one the server does not know repaints
- * (`Server.adoptOrMint`). */
+ * (`PageStreams.adoptOrMint`). */
 const revived = async (copy: Response) => {
   const html = await copy.text()
   const conn = ConnCall.exec(html)?.[1] ?? ""

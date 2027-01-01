@@ -163,8 +163,8 @@ class IngressSuite extends DumpOnTimeout {
       ) *> slot.get
     }
 
-  /** `Server.untilRevoked` halts on either side, so an ending stream cuts like
-    * a `false`: the timeout is the pass, a returned `Nil` a failure.
+  /** `PageStreams.untilRevoked` halts on either side, so an ending stream cuts
+    * like a `false`: the timeout is the pass, a returned `Nil` a failure.
     */
   private def assertNeverRevoked(revocation: Stream[IO, Boolean]): IO[Unit] =
     revocation.take(1).compile.toList.timeout(200.millis).attempt.map {

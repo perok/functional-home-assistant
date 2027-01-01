@@ -15,7 +15,7 @@ import fh.view.build.{DashboardBuild, Minifier, Site, SystemPkl}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
 import fh.view.runtime.decide.{Reached, VarKey}
 import fh.view.runtime.homeassistant.{ServiceCalls, StateChange, StateStore}
-import fh.view.runtime.http.{AssetCache, Server}
+import fh.view.runtime.http.{AssetCache, Server, SessionFetches}
 import fh.view.runtime.render.{Renderer, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
@@ -600,7 +600,7 @@ object TestDashboard {
         )
         .toResource
       all = Histories.over(SeriesSource.fromApi(api), historyClock) :: providers
-      fetches <- Server.fetchesOf(all, Logging.console, historyClock)
+      fetches <- SessionFetches.shared(all, Logging.console, historyClock)
       server <- Server.withSite(
         ServiceCalls.asInstance(api),
         store,

@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.session.PageWire
-import fh.view.runtime.http.Server
+import fh.view.runtime.http.PageStreams
 import fh.view.runtime.render.SseFrame
 import fh.view.testkit.DumpOnTimeout
 
@@ -11,9 +11,9 @@ import fs2.concurrent.SignallingRef
 
 import scala.concurrent.duration.*
 
-/** How a live stream ends (issue #89, ADR 0023). `Server.untilRevoked` sits
-  * between the stream and every other reason it stops, and getting it wrong
-  * only fails to terminate: in `SessionLifecycleSuite` that reads as a
+/** How a live stream ends (issue #89, ADR 0023). `PageStreams.untilRevoked`
+  * sits between the stream and every other reason it stops, and getting it
+  * wrong only fails to terminate: in `SessionLifecycleSuite` that reads as a
   * 31-second flake under load. `mergeHaltR` was that bug, waiting for a side
   * that never ends.
   */
@@ -27,7 +27,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
     * revocation side never fires; the merge must still end.
     */
   test("the stream ends when its EVENTS end, even though the rule holds") {
-    Server
+    PageStreams
       .untilRevoked(always)(Stream.emit(event("a")))
       .compile
       .toList
@@ -41,7 +41,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
       // Interrupted by the event having been read, not after a pause.
       events = (Stream.emit(event("a")) ++ Stream.exec(stop.set(true)) ++
         Stream.never[IO]).interruptWhen(stop)
-      seen <- Server
+      seen <- PageStreams
         .untilRevoked(always)(events)
         .compile
         .toList
@@ -55,7 +55,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
       allowed <- SignallingRef[IO].of(true)
       events = Stream.emit(event("a")) ++ Stream.exec(allowed.set(false)) ++
         Stream.never[IO]
-      seen <- Server
+      seen <- PageStreams
         .untilRevoked(allowed.discrete)(events)
         .compile
         .toList
@@ -68,7 +68,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
   }
 
   test("a rule that never breaks never adds anything") {
-    Server
+    PageStreams
       .untilRevoked(always)(Stream.emits(List(event("a"), event("b"))))
       .compile
       .toList

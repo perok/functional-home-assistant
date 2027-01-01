@@ -113,7 +113,7 @@ class SessionLifecycleSuite extends ServerHarness {
   /** Two live streams on one session would each move the one position past
     * changes the other sent, so the second displaces the first. The `join`
     * guards where `sseStream` applies its displacement `interruptWhen`: inside
-    * `Server.untilRevoked`'s merge the body never ends and this hangs.
+    * `PageStreams.untilRevoked`'s merge the body never ends and this hangs.
     */
   test("a second stream for one session displaces the first") {
     live(liveLeafDash, warm) { ts =>

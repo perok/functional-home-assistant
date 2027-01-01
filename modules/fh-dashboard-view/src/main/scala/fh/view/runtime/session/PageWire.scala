@@ -184,7 +184,7 @@ private[runtime] object PageWire {
 
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, by path. Read by `fhNavigate`, so a click
-    * knows without a round trip; [[Server.swap]] checks again.
+    * knows without a round trip; [[PageStreams.swap]] checks again.
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 

@@ -6,7 +6,7 @@ import cats.effect.std.{Mutex, Queue, Supervisor}
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.Server
+import fh.view.runtime.http.PageStreams
 import fh.view.runtime.render.{Patch, Send, SseFrame}
 import fh.view.runtime.session.{Outlet, Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
@@ -105,7 +105,7 @@ object SessionStepBench {
 
   val Clients = 10
 
-  private val frame: SseFrame = Server.keepAliveComment
+  private val frame: SseFrame = PageStreams.keepAliveComment
 
   /** A pull that owed one frame, and the stream taking it. */
   def ownerTick(so: (Session, Outlet)): IO[Vector[SseFrame]] = {
