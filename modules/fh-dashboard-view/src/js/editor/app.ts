@@ -355,6 +355,11 @@ const card = cardPanel({
     const res = await fetch(cfg.basePath + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
+  async set(text, item, index, arg): Promise<Put> {
+    const body = JSON.stringify({ text, item, index, arg })
+    const res = await fetch(cfg.basePath + "edit/card/set", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : {}
+  },
   catalogue: cards,
   pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
   async edit(name, text, { changes: made, item }) {

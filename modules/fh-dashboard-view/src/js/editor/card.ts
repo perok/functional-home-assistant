@@ -1,5 +1,7 @@
 import { addForm, type NewCard } from "./add"
 import type { catalogue } from "./catalogue"
+import type { Arg } from "./fields"
+import { type Call, setForm } from "./set"
 import { part } from "./dom"
 import type { ToPreview } from "./messages"
 
@@ -18,6 +20,7 @@ export type Can = {
   after: boolean
   inside: boolean
   why: string | null
+  call: Call | null
 }
 
 export type Where = "after" | "inside"
@@ -43,6 +46,8 @@ type Editor = {
   move: (text: string, item: Item, to: Item, where: Where) => Promise<Put>
   /** `card` written by the one at `to`. */
   add: (text: string, to: Item, where: Where, card: NewCard) => Promise<Put>
+  /** `arg` as the argument `index` of the card at `item`. */
+  set: (text: string, item: Item, index: number, arg: Arg) => Promise<Put>
   catalogue: ReturnType<typeof catalogue>
   pages: () => { value: string; text: string }[]
   /** Whether it was made: not in another text than the one it is for. */
@@ -63,7 +68,16 @@ export function cardPanel(editor: Editor) {
   const moveButton = part<HTMLButtonElement>("fh-card-move")
   const addButton = part<HTMLButtonElement>("fh-card-add")
   const adding = addForm({ refresh: editor.catalogue.refresh, pages: editor.pages, put: add })
-  editor.catalogue.listen(adding.offer)
+  const setting = setForm({ pages: editor.pages, set })
+  editor.catalogue.listen((found) => {
+    adding.offer(found)
+    setting.offer(found)
+  })
+  const views = { text: part<HTMLButtonElement>("fh-card-line"), form: part<HTMLButtonElement>("fh-card-form") }
+  let asForm = false
+  // What the form was told, one after the other: each is of the text the one before made.
+  let told: Promise<void> = Promise.resolve()
+  let telling = 0
   const puts = { after: part<HTMLButtonElement>("fh-card-after"), inside: part<HTMLButtonElement>("fh-card-inside") }
   const places = Object.keys(puts) as Where[]
   // The card that is on its way to where the next one picked is.
@@ -91,6 +105,11 @@ export function cardPanel(editor: Editor) {
     const room = { after: edits?.after ?? false, inside: edits?.inside ?? false }
     addButton.disabled = !room.after && !room.inside
     adding.allow(room)
+    views.text.setAttribute("aria-pressed", String(!asForm))
+    views.form.setAttribute("aria-pressed", String(asForm))
+    // While one is being made of what was set, the form has the newer.
+    if (!asForm || moving || (!edits && why)) setting.hide()
+    else if (edits && telling < 2) setting.show(edits.call)
     part("fh-card-why").textContent = why
   }
 
@@ -99,6 +118,7 @@ export function cardPanel(editor: Editor) {
     shown = item = can = moving = null
     panel.hidden = true
     adding.close()
+    setting.hide()
   }
 
   async function written(slug: string, id: string): Promise<Written | null> {
@@ -113,6 +133,8 @@ export function cardPanel(editor: Editor) {
     shown = id
     part("fh-card-text").textContent = ""
     say("Looking it up…")
+    // What the form was left with is written first.
+    await told
     // An id is by place, so one tapped before the preview has what is unsaved
     // can be another card's once it has.
     const tapped = await written(slug, id)
@@ -174,20 +196,56 @@ export function cardPanel(editor: Editor) {
     await make(edit, text)
   }
 
+  function set(index: number, arg: Arg) {
+    telling++
+    told = told.then(async () => {
+      if (!item || !can) return
+      const mine = turn
+      const at = item
+      const { text, edits } = can
+      can = null
+      say("")
+      const { edit, why } = await editor.set(text, at, index, arg)
+      if (mine === turn) {
+        can = { text, edits }
+        if (!edit) return say(why ?? "The server did not say how.", edits)
+        if (!(await write(edit, text)) || !item || !can) return
+        part("fh-card-text").textContent = can.text.split("\n")[item.line - 1].trim()
+        // Not waited for: the preview can take its time.
+        void follow(edit)
+      } else if (edit) await editor.edit(at.file, text, edit)
+    }).finally(() => { telling-- })
+  }
+
   async function make(edit: Edit, text: string) {
-    if (!item) return
+    if (await write(edit, text)) await follow(edit)
+  }
+
+  /** Whether it was, and there is a card to go on with. */
+  async function write(edit: Edit, text: string) {
+    if (!item) return false
     const mine = ++turn
     can = null
     say("")
-    if (!(await editor.edit(item.file, text, edit))) return say("The text is not what it was. Pick the card again.")
+    if (!(await editor.edit(item.file, text, edit))) {
+      say("The text is not what it was. Pick the card again.")
+      return false
+    }
     if (!edit.item) {
       forget()
       show(null)
       await editor.drafted()
-      return
+      return false
     }
+    if (mine !== turn) return false
     await lookUp(edit.item)
-    if (mine !== turn) return
+    return mine === turn
+  }
+
+  /** Shows it in the preview, once that has it. */
+  async function follow(edit: Edit) {
+    if (!edit.item) return
+    const mine = turn
     const builds = await editor.drafted()
     if (mine !== turn) return
     if (!builds) return say("With this the text does not compile: the line below says why. Undo takes it back.", editsNow())
@@ -210,13 +268,24 @@ export function cardPanel(editor: Editor) {
     adding.close()
     say("Tap the card it is to stand after, or in.")
   })
-  addButton.addEventListener("click", adding.open)
+  addButton.addEventListener("click", () => {
+    asForm = false
+    say(part("fh-card-why").textContent ?? "", editsNow())
+    adding.open()
+  })
   part("fh-card-stay").addEventListener("click", () => {
     forget()
     show(null)
   })
-  part("fh-card-line").addEventListener("click", () => {
+  views.text.addEventListener("click", () => {
+    asForm = false
+    say(part("fh-card-why").textContent ?? "", editsNow())
     if (shown) editor.toLine(page, shown)
+  })
+  views.form.addEventListener("click", () => {
+    asForm = true
+    adding.close()
+    say(part("fh-card-why").textContent ?? "", editsNow())
   })
   part("fh-card-debug").addEventListener("click", () => editor.toPreview({ type: "fh-debug" }))
   part("fh-card-around").addEventListener("click", () => editor.toPreview({ type: "fh-around" }))

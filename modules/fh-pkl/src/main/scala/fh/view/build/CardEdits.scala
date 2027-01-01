@@ -40,7 +40,8 @@ object CardEdits {
   }
 
   /** `why`: what is to be said where a card can go neither way. `after` and
-    * `inside`: whether another can be put there.
+    * `inside`: whether another can be put there. `call`: what makes it, where
+    * that is a function with a name.
     */
   final case class Can(
       up: Option[Edit],
@@ -48,13 +49,18 @@ object CardEdits {
       remove: Option[Edit],
       after: Boolean,
       inside: Boolean,
-      why: Option[String]
+      why: Option[String],
+      call: Option[CardCall] = None
   ) derives Codec.AsObject
 
   def of(text: String, item: Item): Can =
-    parsed(text)
-      .flatMap(placed(_, text, item))
-      .fold(why => Can(None, None, None, false, false, Some(why)), _.can)
+    (for {
+      module <- parsed(text)
+      card <- placed(module, text, item)
+      // Nothing is written, so it is no matter which the workspace has.
+      names = NewCard.Names(item.file, text, module, ownComponents = false)
+    } yield card.can.copy(call = CardCall.of(card.card, text, names)))
+      .fold(why => Can(None, None, None, false, false, Some(why)), identity)
 
   /** The card at `item`, with what is about it, put by the one at `to`. */
   def move(
@@ -99,7 +105,8 @@ object CardEdits {
     for {
       module <- parsed(text)
       by <- placed(module, text, to)
-      written = NewCard.write(card, to.file, text, module, ownComponents)
+      names = NewCard.Names(to.file, text, module, ownComponents)
+      written = NewCard.write(card, names)
       put <- by.put(Taken(written.text, 0), where)
     } yield {
       val changes = written.imports.toList :+ put.at
@@ -112,6 +119,30 @@ object CardEdits {
           itemAt(to.file, made(text, changes), at)
         )
       )
+    }
+
+  /** Another `arg` as the card's argument `index`, all else left as it is. */
+  def set(
+      text: String,
+      item: Item,
+      index: Int,
+      arg: NewCard.Arg,
+      ownComponents: Boolean
+  ): Either[String, Edit] =
+    for {
+      module <- parsed(text)
+      card <- placed(module, text, item)
+      old <- CardCall
+        .arguments(card.card)
+        .lift(index)
+        .toRight("It is not given that.")
+    } yield {
+      val names = NewCard.Names(item.file, text, module, ownComponents)
+      val imports = names.importing(names.neededBy(arg))
+      val changes =
+        imports.toList :+ Change(start(old), end(old), names.arg(arg))
+      val at = start(card.card) + imports.fold(0)(_.insert.length)
+      Edit(changes, Some(itemAt(item.file, made(text, changes), at)))
     }
 
   private def made(text: String, changes: List[Change]): String =
@@ -215,9 +246,6 @@ object CardEdits {
     */
   private def holds(card: Node, text: String): Option[Node] = {
     def child(of: Node, kind: NodeType) = Option(of.findChildByType(kind))
-    def calls(node: Node): Boolean =
-      node.`type` == NodeType.ARGUMENT_LIST ||
-        node.children.asScala.exists(calls)
     def ofCards(body: Node): Boolean =
       child(body, NodeType.OBJECT_MEMBER_ELEMENTS).forall(
         _.children.asScala.forall(n =>
@@ -264,7 +292,8 @@ object CardEdits {
         case NodeType.UNQUALIFIED_ACCESS_EXPR => argument(node)
         // `c.row(…)`, and not what is called on it.
         case NodeType.QUALIFIED_ACCESS_EXPR =>
-          if (parts.headOption.exists(calls)) parts.headOption.flatMap(in)
+          if (parts.headOption.exists(CardCall.calls))
+            parts.headOption.flatMap(in)
           else parts.lastOption.flatMap(argument)
         case _ => None
       }

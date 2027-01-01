@@ -417,6 +417,61 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("what a picked card is given is changed in a form, and in the text") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val form = page.locator("#fh-set")
+      val fields = form.locator("input[type=text]")
+      def tap(text: String): Unit =
+        preview
+          .getByText(text)
+          .first
+          .click(new Locator.ClickOptions().setForce(true))
+      card(
+        page,
+        """c.column(new {
+          |  c.title("one").columns(6)
+          |  c.button("two", c.tap.toggle(dump.entities.light_kitchen))
+          |  c.title("th" + "ree")
+          |  for (t in List("four")) { c.title(t) }
+          |})""".stripMargin
+      )
+      page.locator("#fh-pick").click()
+      tap("one")
+      assertThat(form).isHidden()
+      page.locator("#fh-card-form").click()
+      assertThat(fields).hasValue("one")
+
+      // What is written goes into the text once it is left, by a tap too.
+      fields.fill("first")
+      tap("two")
+      assertThat(text).containsText("c.title(\"first\").columns(6)")
+      assertThat(preview.getByText("first").first).isVisible()
+
+      assertThat(fields).hasValue("two")
+      assertThat(form.locator("select").last).isHidden()
+      form.locator("select").first.selectOption("open")
+      assertThat(text).containsText("c.view.navigate(\"home\")")
+      assertThat(form.locator("select").last).isVisible()
+      fields.fill("second")
+      page.keyboard().press("Tab")
+      assertThat(text)
+        .containsText("c.button(\"second\", c.view.navigate(\"home\"))")
+      assertThat(page.locator("#fh-card-text")).containsText("second")
+
+      tap("three")
+      assertThat(form.locator("code")).hasText("\"th\" + \"ree\"")
+      assertThat(fields).hasCount(0)
+      tap("four")
+      assertThat(page.locator("#fh-card-why")).containsText("a loop")
+      assertThat(form).containsText("no form")
+
+      page.locator("#fh-card-line").click()
+      assertThat(form).isHidden()
+    }
+  }
+
   test("a picked card is moved by another, and into one") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

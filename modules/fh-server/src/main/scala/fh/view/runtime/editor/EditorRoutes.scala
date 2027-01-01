@@ -119,14 +119,26 @@ final class EditorRoutes(
         req
           .asJsonDecode[EditorRoutes.Added]
           .flatMap(a =>
-            IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
-              .flatMap(own =>
-                Ok(
-                  CardEdits
-                    .add(a.text, a.to, a.where, a.card, ownComponents = own)
-                    .fold(EditorRoutes.refused, EditorRoutes.edited)
-                )
+            ownComponents.flatMap(own =>
+              Ok(
+                CardEdits
+                  .add(a.text, a.to, a.where, a.card, own)
+                  .fold(EditorRoutes.refused, EditorRoutes.edited)
               )
+            )
+          )
+
+      case req @ POST -> Root / "edit" / "card" / "set" =>
+        req
+          .asJsonDecode[EditorRoutes.Changed]
+          .flatMap(c =>
+            ownComponents.flatMap(own =>
+              Ok(
+                CardEdits
+                  .set(c.text, c.item, c.index, c.arg, own)
+                  .fold(EditorRoutes.refused, EditorRoutes.edited)
+              )
+            )
           )
 
       case GET -> Root / "lsp" / "pkl" =>
@@ -136,6 +148,9 @@ final class EditorRoutes(
             ServiceUnavailable("""{"error":"no language server"}""")
         })
     }
+
+  private val ownComponents: IO[Boolean] =
+    IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
 
   /** A [[BuildError]], or null, now and at each change, for as long as who
     * asked may see it: it quotes the source.
@@ -283,6 +298,13 @@ object EditorRoutes {
       to: CardPlaces.Item,
       where: CardEdits.Where,
       card: NewCard
+  ) derives Decoder
+
+  private final case class Changed(
+      text: String,
+      item: CardPlaces.Item,
+      index: Int,
+      arg: NewCard.Arg
   ) derives Decoder
 
   private def refused(why: String): Json = Json.obj("why" -> why.asJson)

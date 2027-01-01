@@ -34,26 +34,26 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-preview-slug { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px }
 #fh-pick, #fh-undo { margin-left: 8px; padding: 2px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 #fh-undo:disabled { opacity: .4; cursor: default }
-#fh-pick[aria-pressed=true] { color: #fff; background: #3b82f6 }
+:is(#fh-pick, #fh-card button)[aria-pressed=true] { color: #fff; background: #3b82f6 }
 #fh-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #333 }
 #fh-card[hidden] { display: none }
 :is(#fh-card, #fh-add) button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 :is(#fh-card, #fh-add) button:disabled { opacity: .4; cursor: default }
 #fh-card-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #fh-card:not(.moving) :is(#fh-card-after, #fh-card-inside, #fh-card-stay),
-#fh-card.moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-add, #fh-card-remove, #fh-card-debug, #fh-card-line) { display: none }
+#fh-card.moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-add, #fh-card-remove, #fh-card-debug, #fh-card-line, #fh-card-form) { display: none }
 #fh-card-why { flex-basis: 100%; color: #aaa }
 #fh-card-why:empty { display: none }
-#fh-add { max-height: 50%; padding: 6px 10px; overflow: auto; font-size: 12px; border-bottom: 1px solid #333 }
+#fh-add, #fh-set { max-height: 50%; padding: 6px 10px; overflow: auto; font-size: 12px; border-bottom: 1px solid #333 }
 #fh-add ul { list-style: none; margin: 6px 0; padding: 0 }
 #fh-add li button { display: block; width: 100%; margin-bottom: 2px; text-align: left; background: none; border-color: #333 }
 #fh-add li button:is(:hover, :focus-visible) { background: #37373d }
 #fh-add small { margin-left: 8px; color: #aaa }
-#fh-add-doc { margin: 4px 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; color: #aaa }
-#fh-add :is(input, select) { max-width: 100%; padding: 4px 6px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px }
+#fh-add-doc, #fh-set p { margin: 4px 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; color: #aaa }
+:is(#fh-add, #fh-set) :is(input, select) { max-width: 100%; padding: 4px 6px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px }
 #fh-add-find { width: 100% }
 #fh-add-close { margin-top: 6px }
-#fh-add label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px }
+:is(#fh-add, #fh-set) label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
 #fh-bar [data-pane] { display: none }
 #fh-save { flex: 1; margin: 4px 10px; padding: 3px 8px; font: inherit; font-size: 13px; color: #fff; background: #007acc; border: 0; border-radius: 3px; cursor: pointer }
@@ -70,7 +70,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
   #fh-bar [aria-pressed=true] { color: #fff; border-color: #4daafc }
   #fh-card-text { flex-basis: 100%; order: -1 }
-  :is(#fh-card, #fh-add) button, #fh-add :is(input, select) { min-width: 44px; min-height: 40px }
-  #fh-add :is(input, select) { font-size: 16px }
+  :is(#fh-card, #fh-add) button, :is(#fh-add, #fh-set) :is(input, select) { min-width: 44px; min-height: 40px }
+  :is(#fh-add, #fh-set) :is(input, select) { font-size: 16px }
   #fh-save { flex: 0 0 88px; margin: 6px; font-size: 14px }
 }

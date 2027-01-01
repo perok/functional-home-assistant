@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Scope:** `/edit`: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
-  `CardEdits`, `CardCatalogue`, `NewCard`, `PklDraft` and `PklLspProject`
+  `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft` and `PklLspProject`
 - **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
   that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
 
@@ -100,7 +100,20 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
   refreshed, so an edit of a page never makes one. The status bar says while one is made. What is picked
   from the old one meanwhile may be gone; the text then does not compile, and says where. A list with
   unsaved functions is its own draft's, and not written to disk.
-- **Options of a card that is there (`.icon(…)`, `.columns(…)`) are the text's**, with completion.
+
+### What a card is given is changed in a form
+
+A picked card is seen as *Text* or as *Form*. The form has a field for each argument of the call that
+makes it, the same as *Add…* has, and each change is an edit of that argument alone
+(`CardCall`, `POST /edit/card/set`).
+
+- **The call is read from the text, and what it takes from the list of cards**, so a function is known
+  to both or has no form.
+- **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
+  number. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
+  would replace what the author meant with what it is today.
+- **Options (`.icon(…)`, `.columns(…)`) are the text's**, with completion; so is a card in a loop or a
+  function, as for moving it.
 
 ### `/edit` runs a language server beside itself
 

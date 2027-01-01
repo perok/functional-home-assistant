@@ -1,4 +1,4 @@
-import type { Catalogue } from "./add"
+import type { Catalogue } from "./fields"
 
 type From = {
   /** The last one, at once, and whether it still holds. */

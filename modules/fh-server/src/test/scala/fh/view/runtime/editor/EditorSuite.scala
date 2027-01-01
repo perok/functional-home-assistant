@@ -118,7 +118,8 @@ class EditorSuite extends munit.FunSuite {
             |  "changes": [{ "from": 10, "to": 18, "insert": "d(); b()" }],
             |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
             |  "changes": [{ "from": 10, "to": 15, "insert": "" }],
-            |  "item": null }, "after": true, "inside": false }""".stripMargin
+            |  "item": null }, "after": true, "inside": false,
+            |  "call": { "from": "a.pkl", "name": "b", "takes": [] } }""".stripMargin
         )
       )
     }
@@ -151,6 +152,26 @@ class EditorSuite extends munit.FunSuite {
           .get
           .flatMap(_.hcursor.get[String]("insert").toOption),
         List("import \"components.pkl\" as c\n\n", "; c.title(\"x\")")
+      )
+    }
+  }
+
+  test("a card is given something else") {
+    workspace { ws =>
+      val set = routes(ws).orNotFound
+        .run(
+          Request[IO](Method.POST, uri"/edit/card/set").withEntity(
+            """{ "text": "a = new { b(1, 2) }", "index": 1,
+              |  "item": { "file": "a.pkl", "line": 1, "column": 11 },
+              |  "arg": { "kind": "number", "value": 3 } }""".stripMargin
+          )
+        )
+        .flatMap(_.as[String])
+        .map(parse(_).toOption.get)
+        .unsafeRunSync()
+      assertEquals(
+        set.hcursor.downField("edit").downField("changes").focus,
+        parse("""[{ "from": 15, "to": 16, "insert": "3" }]""").toOption
       )
     }
   }
