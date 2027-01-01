@@ -27,7 +27,7 @@ import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.{EditorCommand, EditorFetch, Providers, SessionProvider}
+import fh.view.fetch.{Instance, Provider, Providers}
 import fh.view.model.{
   Access,
   CallId,
@@ -83,8 +83,8 @@ class Server(
     minifier: Minifier = Minifier.none,
     // What its site goes by, where that is not the workspace's ([[beside]]).
     besideAs: Option[String] = None,
-    // How a session has an editor's provider of its own; one of a site beside has none.
-    editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
+    // What each session has an instance of; one of a site beside has none.
+    providers: List[Provider.Placed] = Nil
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
@@ -133,6 +133,7 @@ class Server(
       snapshots,
       dumpRefresh,
       minifier,
+      providers.map(_.declared),
       supervisor,
       windows.answer,
       logger
@@ -245,7 +246,7 @@ class Server(
   def beside(
       name: String,
       other: LiveSite,
-      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
+      providers: List[Provider.Placed] = Nil
   ): Resource[IO, Server] =
     Sessions.create.toResource.flatMap(own =>
       Server.withSite(
@@ -265,7 +266,7 @@ class Server(
         fetches,
         minifier,
         besideAs = Some(name),
-        editor = editor
+        providers = providers
       )
     )
 
@@ -687,23 +688,31 @@ class Server(
             .map(_ -> 1)
       }
 
-  /** What answers the session of `conn`: what is shared, and an editor's
-    * provider of its own. It looks the session up by name, so it can be had
+  /** What answers the session of `conn`: what is shared, and an instance of its
+    * own of each provider. It looks the session up by name, so it can be had
     * before the session is.
     */
   private def fetchesFor(conn: String): IO[Option[Providers]] =
-    (fetches, editor).tupled.traverse((shared, open) =>
-      SessionProvider
-        .whileShown(
-          open,
-          keys => supervisor.supervise(taps.rolled(conn, keys)).void,
-          keys =>
-            sessions.get(conn).flatMap(_.existsM(snapshots.shows(_, keys))),
-          windows.linger,
-          supervisor
-        )
-        .map(shared.withEditor)
-    )
+    fetches
+      .filter(_ => providers.nonEmpty)
+      .traverse(shared =>
+        providers
+          .traverse(p =>
+            Instance
+              .whileShown(
+                p.open,
+                keys => supervisor.supervise(taps.rolled(conn, keys)).void,
+                keys =>
+                  sessions
+                    .get(conn)
+                    .flatMap(_.existsM(snapshots.shows(_, keys))),
+                windows.linger,
+                supervisor
+              )
+              .map(i => p.declared.name -> (p.declared.access, i))
+          )
+          .map(own => shared.withOwn(own.toMap))
+      )
 
   /** A stream registers the session it minted only once its body runs. One that
     * never does (the slug is not served, or the response was dropped first)
@@ -790,7 +799,7 @@ object Server {
       fetches: Option[Providers],
       minifier: Minifier = Minifier.none,
       besideAs: Option[String] = None,
-      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
+      providers: List[Provider.Placed] = Nil
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -812,7 +821,7 @@ object Server {
         fetches,
         minifier,
         besideAs,
-        editor
+        providers
       )
       _ <- server.dashboardSteps.compile.drain.background
       // Beside the ticks, so one slow answer holds up no other key's. A tick is
@@ -846,7 +855,7 @@ object Server {
       windows: SessionWindows,
       minifier: Minifier,
       historyClock: IO[java.time.Instant],
-      editor: SessionProvider.Open[EditorFetch, EditorCommand]
+      providers: List[Provider.Placed]
   ): Resource[IO, Server] =
     historyFetches(feed.api, loggerFactory, historyClock)
       .flatMap(fetches =>
@@ -866,7 +875,7 @@ object Server {
           meters = meters,
           fetches = Some(fetches),
           minifier = minifier,
-          editor = Some(editor)
+          providers = providers
         )
       )
 

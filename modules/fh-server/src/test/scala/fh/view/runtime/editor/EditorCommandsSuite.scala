@@ -1,7 +1,6 @@
 package fh.view.runtime.editor
 
 import fh.view.FHError
-import fh.view.fetch.EditorCommand
 import io.circe.Json
 import io.circe.parser.parse
 import io.circe.syntax.*
@@ -16,8 +15,11 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
     os.remove.all(_)
   )
 
-  private def run(ws: os.Path, command: EditorCommand.OfText, input: String) =
-    EditorCommands(ws).run(command, parse(input).toOption.get)
+  private def run(ws: os.Path, command: String, input: String) =
+    EditorCommands.all
+      .find(_.name == command)
+      .get
+      .run(EditorCommands(ws), parse(input).toOption.get)
 
   private def changes(output: Json): Option[Json] =
     output.hcursor.downField("edit").downField("changes").focus
@@ -27,7 +29,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
   ) { ws =>
     run(
       ws,
-      EditorCommand.Look,
+      "look",
       """{ "text": "a = new { b().e(); d() }",
           |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
     ).map(can =>
@@ -55,7 +57,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
     )
     run(
       ws,
-      EditorCommand.Add,
+      "add",
       """{ "text": "a = new { b() }", "where": "after",
         |  "to": { "file": "a.pkl", "line": 1, "column": 11 },
         |  "card": { "from": "@fh-dashboard/components.pkl", "name": "title",
@@ -74,7 +76,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
   workspace.test("a card is given something else") { ws =>
     run(
       ws,
-      EditorCommand.Set,
+      "set",
       """{ "text": "a = new { b(1, 2) }", "index": 1,
         |  "item": { "file": "a.pkl", "line": 1, "column": 11 },
         |  "arg": { "kind": "number", "value": 3 } }""".stripMargin
@@ -89,7 +91,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
   workspace.test(
     "an option of a card is given something else, or another is added"
   ) { ws =>
-    def of(command: EditorCommand.OfText, what: String) =
+    def of(command: String, what: String) =
       run(
         ws,
         command,
@@ -98,11 +100,11 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
       ).map(changes)
     for {
       set <- of(
-        EditorCommand.Set,
+        "set",
         """"option": 0, "index": 0, "arg": { "kind": "number", "value": 3 }"""
       )
       called <- of(
-        EditorCommand.Option,
+        "option",
         """"name": "d", "takes": [{ "kind": "text", "value": "x" }]"""
       )
     } yield {
@@ -121,7 +123,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
     def moved(where: String) =
       run(
         ws,
-        EditorCommand.Move,
+        "move",
         s"""{ "text": "a = new { b(); d() }", "where": "$where",
            |  "item": { "file": "a.pkl", "line": 1, "column": 11 },
            |  "to": { "file": "a.pkl", "line": 1, "column": 16 } }""".stripMargin
@@ -142,7 +144,7 @@ class EditorCommandsSuite extends munit.CatsEffectSuite {
   }
 
   workspace.test("an input of another shape is refused") { ws =>
-    run(ws, EditorCommand.Move, """{ "text": "a = new { b() }" }""")
+    run(ws, "move", """{ "text": "a = new { b() }" }""")
       .intercept[FHError]
       .map(e => assertEquals(e.status, 400))
   }

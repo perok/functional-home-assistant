@@ -383,12 +383,15 @@ class FetchSlotSuite extends DumpOnTimeout {
       )
     )
 
-  test("an unknown provider fails the decode, naming the ones that exist") {
+  test("an unknown provider fails the build, naming the ones that exist") {
     // Otherwise the slot renders empty forever and never enters the key: a
     // blank chart with nothing saying why.
-    val err = io.circe.parser
-      .decode[FetchTemplate]("""{"provider": "forecast"}""")
-      .fold(_.getMessage, t => fail(s"decoded $t"))
+    val asked = io.circe.parser
+      .decode[FetchTemplate]("""{"provider": "forecast", "name": "week"}""")
+      .fold(throw _, identity)
+    val err = dashboard(TemplateSlot(ValueExpr(Value.Fetch(asked))))
+      .undeclared(Nil)
+      .mkString
     assert(err.contains("unknown provider"), clue = err)
     assert(err.contains("history"), clue = err)
   }

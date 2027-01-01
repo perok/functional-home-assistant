@@ -2,14 +2,8 @@ package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
 import fh.view.build.{CardPlaces, PklDraft}
-import fh.view.model.NodeId
-import fh.view.fetch.{
-  Answer,
-  EditorCommand,
-  EditorFetch,
-  FetchKey,
-  SessionProvider
-}
+import fh.view.model.{Access, NodeId}
+import fh.view.fetch.{Answer, FetchKey, Provider}
 import fs2.Stream
 import fs2.concurrent.Signal
 import cats.syntax.all.*
@@ -19,107 +13,125 @@ import io.circe.syntax.*
 import io.circe.{Decoder, Json}
 import org.http4s.HttpRoutes
 import org.http4s.dsl.io.*
-import org.http4s.server.websocket.WebSocketBuilder2
 
 import scala.concurrent.duration.*
 
-/** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
-  * its own. An answer that moves is told of once: whoever still shows it asks
-  * again (ADR 0031). It serves the preview and the language server beside.
+/** What a page asks about its viewer's unsaved text, and does to it, of a
+  * [[Draft]] of its own (ADR 0037). An answer that moves is told of once:
+  * whoever still shows it asks again (ADR 0031). It serves the preview and the
+  * language server beside.
   */
-private[runtime] object EditorProvider {
+private[view] object EditorProvider
+    extends Provider[EditorProvider.Needs, EditorProvider.Opened] {
 
-  private val Lsp = "lsp"
-
-  /** `at`: the address of what the instance serves. */
-  def open(
+  final case class Needs(
       draft: Resource[IO, Draft],
       pagesOf: Draft => Resource[IO, Preview.Pages],
       workspace: os.Path,
       site: LiveSite,
       languageServer: Option[LanguageServer]
-  )(at: String): SessionProvider.Open[EditorFetch, EditorCommand] =
-    rolled => {
-      val files = EditorFiles(workspace)
-      val commands = EditorCommands(workspace)
-      for {
-        of <- draft
-        pages <- pagesOf(of)
-        build <- of.build
-        listed <- listing(
-          files,
-          site,
-          languageServer.as(s"$at/$Lsp")
+  )
+
+  final class Opened(
+      val address: String,
+      val needs: Needs,
+      val draft: Draft,
+      val pages: Preview.Pages,
+      val files: EditorFiles,
+      val texts: EditorCommands,
+      val build: Told,
+      val listed: Told
+  )
+
+  val name = "editor"
+
+  val access: Access = Access.Admin
+
+  def start(needs: Needs, host: Provider.Host): Resource[IO, Opened] = {
+    val files = EditorFiles(needs.workspace)
+    for {
+      draft <- needs.draft
+      pages <- needs.pagesOf(draft)
+      build <- draft.build
+      listed <- listing(
+        files,
+        needs.site,
+        needs.languageServer.as(s"${host.address}/$Lsp")
+      )
+      ofBuild <- telling(build, host.rolled)
+      ofFiles <- telling(listed, host.rolled)
+    } yield Opened(
+      host.address,
+      needs,
+      draft,
+      pages,
+      files,
+      EditorCommands(needs.workspace),
+      ofBuild,
+      ofFiles
+    )
+  }
+
+  override val fetches: List[Provider.Fetch[Opened]] = List(
+    // Which draft it is, and why neither the site nor its text is built.
+    Provider.Fetch(
+      "build",
+      (e, keys) =>
+        e.build(keys)
+          .map(b =>
+            b.copy(data =
+              b.data.deepMerge(Json.obj("draft" -> e.address.asJson))
+            )
+          )
+    ),
+    Provider.Fetch("files", (e, keys) => e.listed(keys))
+  )
+
+  /** None waits for a build, since a card's presses are one at a time: the
+    * fetch `build` tells of one that ended.
+    */
+  override val commands: List[Provider.Command[Opened]] = List(
+    Provider.Command("open")((e: Opened, f: Named) =>
+      e.files
+        .text(f.segments)
+        .map(_.fold(Json.Null)(t => Json.obj("text" -> t.asJson)))
+    ),
+    Provider.Command("save")((e: Opened, s: Saving) =>
+      e.files
+        .save(Named(s.file).segments, s.text, s.replaces)
+        .flatMap(
+          _.liftTo[IO](FHError(403, "that is no file the editor may write"))
         )
-        ofBuild <- telling(build, rolled)
-        ofFiles <- telling(listed, rolled)
-      } yield new SessionProvider[EditorFetch, EditorCommand] {
-        // Before the answer is read, or a change in between is told to nobody.
-        def answer(
-            fetch: EditorFetch,
-            keys: Iterable[FetchKey]
-        ): IO[Answer] = fetch match {
-          case EditorFetch.Build =>
-            ofBuild(keys) *> build.get.map(b =>
-              b.copy(data = b.data.deepMerge(Json.obj("draft" -> at.asJson)))
-            )
-          case EditorFetch.Files => ofFiles(keys) *> listed.get
-        }
+        .map(_.fold(now => Json.obj("now" -> now.asJson), _.asJson))
+    ),
+    Provider.Command("cards")((e: Opened, _: Json) => e.draft.cards),
+    Provider.Command("write")((e: Opened, w: Written) =>
+      e.draft.write(w.files).map(n => Json.obj("number" -> n.asJson))
+    ),
+    Provider.Command("pick")((e: Opened, p: Picked) =>
+      e.draft
+        .placeOf(p.slug, NodeId.derived(p.node), p.built)
+        .map(
+          _.fold(Json.Null)((card, place) =>
+            place.asJson.deepMerge(cardJson(card))
+          )
+        )
+    ),
+    Provider.Command("find")((e: Opened, at: CardPlaces.Item) =>
+      e.draft.shown.cardAt(at).map(_.fold(Json.Null)(cardJson))
+    )
+  ) ++ EditorCommands.all.map(_.in(_.texts))
 
-        override def serves: WebSocketBuilder2[IO] => HttpRoutes[IO] = wsb =>
-          HttpRoutes.of[IO] { case GET -> Root / Lsp =>
-            languageServer.fold(NotFound())(
-              LspBridge.wsResponse(wsb, _, workspace)
-            )
-          } <+> Preview.routes(of, pages)
+  override val serves: Option[Opened => Provider.Serving] = Some(e =>
+    wsb =>
+      HttpRoutes.of[IO] { case GET -> Root / Lsp =>
+        e.needs.languageServer.fold(NotFound())(
+          LspBridge.wsResponse(wsb, _, e.needs.workspace)
+        )
+      } <+> Preview.routes(e.draft, e.pages)
+  )
 
-        def run(command: EditorCommand, input: Json): IO[Json] =
-          command match {
-            case EditorCommand.Open =>
-              EditorCommands
-                .read[Named](input)
-                .flatMap(f => files.text(f.segments))
-                .map(_.fold(Json.Null)(t => Json.obj("text" -> t.asJson)))
-            case EditorCommand.Save =>
-              EditorCommands
-                .read[Saving](input)
-                .flatMap(s =>
-                  files.save(Named(s.file).segments, s.text, s.replaces)
-                )
-                .flatMap(
-                  _.liftTo[IO](
-                    FHError(403, "that is no file the editor may write")
-                  )
-                )
-                .map(
-                  _.fold(now => Json.obj("now" -> now.asJson), _.asJson)
-                )
-            case EditorCommand.Cards => of.cards
-            case EditorCommand.Write =>
-              EditorCommands
-                .read[Written](input)
-                .flatMap(w => of.write(w.files))
-                .map(n => Json.obj("number" -> n.asJson))
-            case EditorCommand.Pick =>
-              EditorCommands
-                .read[Picked](input)
-                .flatMap(p =>
-                  of.placeOf(p.slug, NodeId.derived(p.node), p.built)
-                )
-                .map(
-                  _.fold(Json.Null)((card, place) =>
-                    place.asJson.deepMerge(cardJson(card))
-                  )
-                )
-            case EditorCommand.Find =>
-              EditorCommands
-                .read[CardPlaces.Item](input)
-                .flatMap(of.shown.cardAt)
-                .map(_.fold(Json.Null)(cardJson))
-            case edit: EditorCommand.OfText => commands.run(edit, input)
-          }
-      }
-    }
+  private val Lsp = "lsp"
 
   /** Again once what is served has moved, which a save or another program's
     * does.
@@ -164,11 +176,13 @@ private[runtime] object EditorProvider {
   private final case class Picked(slug: String, node: String, built: Long)
       derives Decoder
 
-  /** Takes the keys to tell `rolled` of once `answer` next moves. */
-  private def telling[A](
-      answer: Signal[IO, A],
+  /** An answer, for keys that are told of once it next moves. */
+  type Told = Iterable[FetchKey] => IO[Answer]
+
+  private def telling(
+      answer: Signal[IO, Answer],
       rolled: List[FetchKey] => IO[Unit]
-  ): Resource[IO, Iterable[FetchKey] => IO[Unit]] =
+  ): Resource[IO, Told] =
     for {
       asked <- Ref[IO].of(Set.empty[FetchKey]).toResource
       // Not `discrete`, which starts with the answer there is: begun after the
@@ -181,5 +195,6 @@ private[runtime] object EditorProvider {
         .compile
         .drain
         .background
-    } yield keys => asked.update(_ ++ keys)
+      // Before the answer is read, or a change in between is told to nobody.
+    } yield keys => asked.update(_ ++ keys) *> answer.get
 }

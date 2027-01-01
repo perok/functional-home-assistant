@@ -1,9 +1,16 @@
-package fh.view.build
+package fh.view.runtime
 
 import cats.effect.{ExitCode, IO, IOApp}
 import cats.effect.std.Env
 import cats.syntax.all.*
 import fh.api.FHApi
+import fh.view.build.{
+  AddonBootstrap,
+  BundledLib,
+  DashboardBuild,
+  PklCache,
+  Site
+}
 import org.typelevel.log4cats.slf4j.Slf4jLogger
 
 /** `sbt dashboardBuild`: bootstraps the workspace as the server does, then
@@ -41,7 +48,11 @@ object BuildApp extends IOApp {
       siteJson = result.value
 
       // Unlike the server, a half-built site fails the build.
-      decoded <- Site.decode(siteJson, result.imports)
+      decoded <- Site.decode(
+        siteJson,
+        result.imports,
+        providers = ServerApp.declared
+      )
       _ <- decoded.islands.collect { case (slug, Left(err)) =>
         s"'$slug': $err"
       } match {

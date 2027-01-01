@@ -197,7 +197,7 @@ private[model] object Validate:
             case Choice.Fixed(_)     => problems
             case c: Choice.Chosen[?] =>
               chosenErrors(at, "its window", "the window", c, scope) ++ problems
-        case _: FetchTemplate.Editor => Nil
+        case _: FetchTemplate.Asked => Nil
 
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
@@ -1295,9 +1295,9 @@ private[model] object Validate:
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>
         f match
-          case _ if f.provider.ofSession =>
+          case FetchTemplate.Asked(provider, _) =>
             List(
-              s"$where reads the ${f.provider.name}, whose answer is one " +
+              s"$where reads the $provider, whose answer is one " +
                 "page's own: a decision asks what is the same for every viewer"
             )
           case FetchTemplate.History(_, Choice.Chosen(by, _, _))

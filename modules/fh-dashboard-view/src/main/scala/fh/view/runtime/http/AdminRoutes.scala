@@ -1,5 +1,6 @@
 package fh.view.runtime.http
 
+import fh.view.fetch.Provider
 import cats.effect.IO
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
@@ -34,6 +35,7 @@ private[runtime] final class AdminRoutes(
     snapshots: Snapshots,
     dumpRefresh: Option[IO[DumpRefresh.Result]],
     minifier: Minifier,
+    providers: List[Provider.Declared],
     supervisor: Supervisor[IO],
     answerWithin: FiniteDuration,
     logger: SelfAwareStructuredLogger[IO]
@@ -161,6 +163,7 @@ private[runtime] final class AdminRoutes(
                   defaults,
                   slug = Some(slug),
                   minifier = minifier,
+                  providers = providers,
                   serving = serving.values,
                   placed = d =>
                     PlacedIslands(
@@ -182,7 +185,10 @@ private[runtime] final class AdminRoutes(
 
   private def pushSite(json: Json): IO[Response[IO]] =
     site.serving
-      .flatMap(live => Site.decode(json, minifier = minifier, live = live))
+      .flatMap(live =>
+        Site
+          .decode(json, minifier = minifier, live = live, providers = providers)
+      )
       .flatMap { site =>
         site.islands.collect { case (slug, Left(err)) =>
           s"${Dashboard.called(slug)}: $err"

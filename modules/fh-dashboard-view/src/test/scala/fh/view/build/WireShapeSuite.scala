@@ -30,7 +30,7 @@ import fh.view.model.{
   Theme
 }
 import fh.view.model.PostedJson
-import fh.view.fetch.{EditorCommand, EditorFetch, ProviderCommand}
+import fh.view.fetch.ProviderCommand
 import fh.view.history.Window
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
@@ -260,15 +260,11 @@ class WireShapeSuite extends munit.FunSuite {
     )
     check(
       "BuildFetch",
-      FetchTemplate.Editor(EditorFetch.Build),
-      scalaOnly = Set("fetch"),
-      pklOnly = Set("provider", "name")
+      FetchTemplate.Asked("editor", "build")
     )
     check(
       "FilesFetch",
-      FetchTemplate.Editor(EditorFetch.Files),
-      scalaOnly = Set("fetch"),
-      pklOnly = Set("provider", "name")
+      FetchTemplate.Asked("editor", "files")
     )
   }
 
@@ -312,7 +308,7 @@ class WireShapeSuite extends munit.FunSuite {
     check(
       "CommandCall",
       CallDecl.Command(
-        ProviderCommand.Editor(EditorCommand.Move),
+        ProviderCommand("editor", "move"),
         PostedJson("x")
       ),
       pklOnly = Set("kind")

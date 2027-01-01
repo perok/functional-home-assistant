@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.fetch.Provider
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
@@ -49,7 +50,8 @@ object Site {
       log: Logger[IO] = Logging.console.getLoggerFromName("fh.view.build.Site"),
       minifier: Minifier = Minifier.none,
       live: Map[String, Dashboard.Validated] = Map.empty,
-      beside: List[PagePath] = AdminSite.pages
+      beside: List[PagePath] = AdminSite.pages,
+      providers: List[Provider.Declared] = Nil
   ): IO[Decoded] =
     json.asObject.flatMap(_(IslandsKey)).flatMap(_.asObject) match {
       case None     => notASite.raiseError[IO, Decoded]
@@ -70,6 +72,7 @@ object Site {
             .traverse { (name, value) =>
               DashboardBuild
                 .parse(value, Some(name))
+                .flatTap(DashboardBuild.asksDeclared(_, providers))
                 // The root's settings are every island's ([[Defaults]]).
                 .map(d =>
                   if (d.isRoot) d.copy(theme = None, access = None) else d

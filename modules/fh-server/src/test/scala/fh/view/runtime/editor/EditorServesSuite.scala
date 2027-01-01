@@ -4,7 +4,6 @@ import cats.effect.{IO, Ref, Resource}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import cats.syntax.all.*
 import fh.view.build.Minifier
-import fh.view.fetch.EditorFetch
 import fh.view.model.{Access, PagePath}
 import fh.view.runtime.Mounts
 import fh.view.runtime.session.LiveSite
@@ -78,26 +77,29 @@ class EditorServesSuite extends CatsEffectSuite {
       }
     } yield Served(
       mounts
-        .mounting(
-          EditorProvider.open(
-            Draft.open(
+        .place(
+          EditorProvider.on(
+            EditorProvider.Needs(
+              Draft.open(
+                ws.dir,
+                ws.site,
+                reads,
+                Minifier.none,
+                Logging.console.getLoggerFromName("draft")
+              ),
+              draft =>
+                Resource.eval(
+                  shown.complete(draft.shown).as(Preview.Pages(pages, open.get))
+                ),
               ws.dir,
               ws.site,
-              reads,
-              Minifier.none,
-              Logging.console.getLoggerFromName("draft")
-            ),
-            draft =>
-              Resource.eval(
-                shown.complete(draft.shown).as(Preview.Pages(pages, open.get))
-              ),
-            ws.dir,
-            ws.site,
-            None
+              None
+            )
           )
-        )(_ => IO.unit)
+        )
+        .open(_ => IO.unit)
         .evalMap(
-          _.answer(EditorFetch.Build, Nil)
+          _.answer("build", Nil)
             .flatMap(_.data.hcursor.get[String]("draft").liftTo[IO])
         ),
       mounts,

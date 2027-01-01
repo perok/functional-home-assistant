@@ -660,7 +660,7 @@ chart. Only a component author writes a fetch slot.
 **Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
 exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
 request. `history` is shared by everyone; `editor`, for what a viewer has unsaved in the editor, is a
-**session's own** (`SessionProvider`): opened at its first question, closed by its own clock once it is
+**session's own** (an `Instance` of what a `Provider` declares): opened at its first question, closed by its own clock once it is
 neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a

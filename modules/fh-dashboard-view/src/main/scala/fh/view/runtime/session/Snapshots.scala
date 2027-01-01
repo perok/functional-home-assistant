@@ -13,7 +13,7 @@ import fh.view.fetch.{
   FetchSnapshot,
   Staged
 }
-import fh.view.model.{Access, SlotRead, Step}
+import fh.view.model.{SlotRead, Step}
 import fs2.Stream
 import org.typelevel.log4cats.Logger
 
@@ -285,16 +285,14 @@ private[runtime] final class Snapshots(
         )
     }
 
-  /** [[answer]] to `s`, which has the editor's too where its viewer is an
-    * admin: the text is an admin's to read, whatever island asks of it.
-    */
+  /** [[answer]] to `s`, which has providers of its own. */
   def answerFor(
       s: PagePart,
       wanted: List[SlotRead],
       env: VarEnv
   ): IO[FetchSnapshot] =
     answered(
-      s.fetches.filter(_ => Access.Admin.permits(s.viewer)).orElse(fetches),
+      s.fetches.map(_.as(s.viewer)).orElse(fetches),
       wanted,
       env
     )

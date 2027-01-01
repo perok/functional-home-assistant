@@ -1,16 +1,17 @@
 package fh.view.model
 
-import fh.view.fetch.EditorFetch
+import fh.view.fetch.{Provider, ProviderCommand}
 import fh.view.history.ChartStyle
 import fh.view.testkit.{Sets, Slots, TestCard}
 import io.github.iltotore.iron.autoRefine
 
-/** Where a card may show what its page is told by the editor: in a slot of its
-  * own, as JSON. Everywhere else one answer would be shared by every viewer.
+/** Where a card may show what its page is told by a provider of its session's
+  * own: in a slot of its own, as JSON. Everywhere else one answer would be
+  * shared by every viewer.
   */
-class EditorFetchShapeSuite extends munit.FunSuite {
+class OwnFetchShapeSuite extends munit.FunSuite {
 
-  private val asked = Value.Fetch(FetchTemplate.Editor(EditorFetch.Build))
+  private val asked = Value.Fetch(FetchTemplate.Asked("notes", "read"))
 
   private val json = ValueExpr(asked, List(Step.Json, Step.JsonText))
 
@@ -35,13 +36,13 @@ class EditorFetchShapeSuite extends munit.FunSuite {
   test("it is no series, for a chart or for an expression") {
     refused(
       shown(ValueExpr(asked, List(Step.Chart(ChartStyle(width = 600))))),
-      "draws 'editor.build' as a chart"
+      "draws 'notes.read' as a chart"
     )
     refused(
       shown(
         ValueExpr(Value.Cel("size(past)", Map("past" -> ValueExpr(asked))))
       ),
-      "reads 'editor.build' in an input"
+      "reads 'notes.read' in an input"
     )
   }
 
@@ -61,7 +62,39 @@ class EditorFetchShapeSuite extends munit.FunSuite {
           )
         )
       ),
-      "reads the editor, whose answer is one page's own"
+      "reads the notes, whose answer is one page's own"
+    )
+  }
+
+  test("it asks only what the providers there are have") {
+    val asks = shown(json)
+    val presses = asks.copy(card =
+      LayoutNode.Component(
+        "peek",
+        calls = Map(
+          "press" -> CallDecl.Command(
+            ProviderCommand("notes", "erase"),
+            PostedJson("input")
+          )
+        )
+      )
+    )
+    val notes = Provider.Declared(
+      "notes",
+      Access.Admin,
+      fetches = List("read"),
+      commands = List("move")
+    )
+    assertEquals(asks.undeclared(List(notes)), Nil)
+    assertEquals(
+      asks.undeclared(Nil),
+      List(
+        "unknown provider 'notes', asked for its fetch 'read' — one of history"
+      )
+    )
+    assertEquals(
+      presses.undeclared(List(notes)),
+      List("the provider 'notes' has no command 'erase' — one of move")
     )
   }
 }

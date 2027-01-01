@@ -1,10 +1,8 @@
 package fh.view.runtime.editor
 
 import cats.effect.IO
-import cats.syntax.all.*
-import fh.view.FHError
 import fh.view.build.{CardEdits, CardPlaces, NewCard}
-import fh.view.fetch.EditorCommand
+import fh.view.fetch.Provider
 import io.circe.syntax.*
 import io.circe.{Decoder, Json}
 
@@ -12,55 +10,43 @@ import io.circe.{Decoder, Json}
   * page's, and what is typed is on no disk, so nothing here is a draft's.
   */
 private[runtime] final class EditorCommands(dashboardsDir: os.Path) {
-  import EditorCommands.*
-
-  def run(command: EditorCommand.OfText, input: Json): IO[Json] =
-    command match {
-      case EditorCommand.Look =>
-        read[Looked](input).map(l => CardEdits.of(l.text, l.item).asJson)
-      case EditorCommand.Move =>
-        of[Moved](input)(m => IO(CardEdits.move(m.text, m.item, m.to, m.where)))
-      case EditorCommand.Add =>
-        of[Added](input)(a =>
-          ownComponents.map(CardEdits.add(a.text, a.to, a.where, a.card, _))
-        )
-      case EditorCommand.Set =>
-        of[Changed](input)(c =>
-          ownComponents.map(
-            CardEdits.set(c.text, c.item, c.option, c.index, c.arg, _)
-          )
-        )
-      case EditorCommand.Option =>
-        of[Called](input)(c =>
-          ownComponents.map(
-            CardEdits.option(c.text, c.item, c.name, c.takes, _)
-          )
-        )
-    }
-
   private val ownComponents: IO[Boolean] =
     IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
 }
 
 private[runtime] object EditorCommands {
 
-  def read[A: Decoder](input: Json): IO[A] =
-    input
-      .as[A]
-      .leftMap(e => FHError.badCondition(e.getMessage))
-      .liftTo[IO]
+  val all: List[Provider.Command[EditorCommands]] = List(
+    Provider.Command("look")((_: EditorCommands, l: Looked) =>
+      IO(CardEdits.of(l.text, l.item))
+    ),
+    edit("move")((_, m: Moved) =>
+      IO(CardEdits.move(m.text, m.item, m.to, m.where))
+    ),
+    edit("add")((e, a: Added) =>
+      e.ownComponents.map(CardEdits.add(a.text, a.to, a.where, a.card, _))
+    ),
+    edit("set")((e, c: Changed) =>
+      e.ownComponents.map(
+        CardEdits.set(c.text, c.item, c.option, c.index, c.arg, _)
+      )
+    ),
+    edit("option")((e, c: Called) =>
+      e.ownComponents.map(CardEdits.option(c.text, c.item, c.name, c.takes, _))
+    )
+  )
 
-  private def of[A: Decoder](input: Json)(
-      edit: A => IO[Either[String, CardEdits.Edit]]
-  ): IO[Json] =
-    read[A](input)
-      .flatMap(edit)
-      .map(
+  private def edit[I: Decoder](name: String)(
+      make: (EditorCommands, I) => IO[Either[String, CardEdits.Edit]]
+  ): Provider.Command[EditorCommands] =
+    Provider.Command(name)((e: EditorCommands, input: I) =>
+      make(e, input).map(
         _.fold(
           why => Json.obj("why" -> why.asJson),
           made => Json.obj("edit" -> made.asJson)
         )
       )
+    )
 
   private final case class Looked(text: String, item: CardPlaces.Item)
       derives Decoder
