@@ -16,11 +16,9 @@ import fh.view.build.{
   Site
 }
 import fh.view.model.{Dashboard, PagePath, SitePaths}
-import fh.view.runtime.http.Server
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.SignallingRef
-import org.http4s.HttpRoutes
 import org.typelevel.log4cats.SelfAwareStructuredLogger
 import org.typelevel.log4cats.noop.NoOpLogger
 
@@ -40,7 +38,6 @@ private[runtime] final class Draft private (
     workspace: os.Path,
     live: LiveSite,
     private[runtime] val shown: LiveSite,
-    server: Server,
     pkl: PklDraft,
     minifier: Minifier,
     asked: SignallingRef[IO, Asked],
@@ -53,8 +50,6 @@ private[runtime] final class Draft private (
     installing: Mutex[IO],
     log: SelfAwareStructuredLogger[IO]
 ) {
-
-  def routes: HttpRoutes[IO] = server.routes
 
   /** Why the text does not build; the preview then shows the last that did. */
   def problem: Stream[IO, Option[BuildError]] = failing.discrete
@@ -69,23 +64,27 @@ private[runtime] final class Draft private (
 
   /** The page at `path`, from here on; at once, as far as it is built. */
   def show(path: PagePath): IO[Unit] =
-    asked.update(_.copy(page = path)) *> install(path)
+    asked.update(_.copy(page = path)) *> install
 
-  private def install(page: PagePath): IO[Unit] =
+  /** Always for the page asked for last, whichever a build was for: what
+    * another page put here would take that one's islands from under it.
+    */
+  private def install: IO[Unit] =
     installing.lock.surround(
-      (live.taken, built.get.map(_.now)).flatMapN { (served, now) =>
-        val all = now.over(served)
-        all.paths
-          .at(page)
-          .traverse_(place =>
-            shown.take(
-              all.copy(islands =
-                all.islands.view
-                  .filterKeys(place.islands.toList.contains)
-                  .toMap
+      (live.taken, built.get.map(_.now), asked.get.map(_.page)).flatMapN {
+        (served, now, page) =>
+          val all = now.over(served)
+          all.paths
+            .at(page)
+            .traverse_(place =>
+              shown.take(
+                all.copy(islands =
+                  all.islands.view
+                    .filterKeys(place.islands.toList.contains)
+                    .toMap
+                )
               )
             )
-          )
       }
     )
 
@@ -138,7 +137,7 @@ private[runtime] final class Draft private (
                 .update(_.copy(wanted = Some(wanted)))
                 .as(Some(BuildError.of(Site.messageOf(e), workspace)))
           }
-          .flatMap(why => install(ask.page) *> failing.set(why))
+          .flatMap(why => install *> failing.set(why))
       )
     } yield ()
 
@@ -355,7 +354,6 @@ private[runtime] object Draft {
   def open(
       workspace: os.Path,
       live: LiveSite,
-      server: Server,
       reads: SignallingRef[IO, Map[String, Set[String]]],
       minifier: Minifier,
       log: SelfAwareStructuredLogger[IO]
@@ -365,7 +363,6 @@ private[runtime] object Draft {
       shown <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
-      own <- server.drafting(id, shown)
       pkl <- Resource.make(blocking(PklDraft(workspace)))(p =>
         blocking(p.close())
       )
@@ -382,7 +379,6 @@ private[runtime] object Draft {
         workspace,
         live,
         shown,
-        own,
         pkl,
         minifier,
         asked,

@@ -502,11 +502,11 @@ object ServerApp extends IOApp {
         Draft.open(
           workspace,
           site,
-          server,
           drafted,
           edges.minifier,
           loggerFactory.getLoggerFromClass(classOf[Draft])
-        )
+        ),
+        server.drafting(_, _).map(_.routes)
       )
 
       watcher <- edges.sourceWatcher
