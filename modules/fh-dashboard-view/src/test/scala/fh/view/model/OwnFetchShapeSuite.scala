@@ -1,6 +1,6 @@
 package fh.view.model
 
-import cats.effect.IO
+import cats.effect.{IO, Resource}
 import fh.view.fetch.{Lives, Provider, ProviderCommand}
 import fh.view.history.ChartStyle
 import fh.view.testkit.{Sets, Slots, TestCard}
@@ -12,6 +12,16 @@ import io.github.iltotore.iron.autoRefine
   * shared by every viewer.
   */
 class OwnFetchShapeSuite extends munit.FunSuite {
+
+  private class Notes(
+      val access: Access,
+      val lives: Lives,
+      override val fetches: List[Provider.Fetch[Unit]],
+      override val commands: List[Provider.Command[Unit]] = Nil
+  ) extends Provider[Unit, Unit] {
+    val name = "notes"
+    def start(needs: Unit, address: String): Resource[IO, Unit] = Resource.unit
+  }
 
   private val asked = Value.Fetch(
     FetchTemplate(
@@ -89,16 +99,13 @@ class OwnFetchShapeSuite extends munit.FunSuite {
         )
       )
     )
-    val notes = Provider.Declared(
-      "notes",
+    val notes = Notes(
       Access.Admin,
       Lives.WithSession,
-      fetches = List(
-        Provider
-          .Fetch("read", Gives.Json)((_: Unit, _: Unit) => IO.never)
-          .declared
+      List(
+        Provider.Fetch("read", Gives.Json)((_: Unit, _: Unit) => IO.never)
       ),
-      commands = List("move")
+      List(Provider.Command("move")((_: Unit, _: Json) => IO.never[Json]))
     )
     assertEquals(asks.undeclared(List(notes)), Nil)
     assertEquals(
@@ -113,20 +120,16 @@ class OwnFetchShapeSuite extends munit.FunSuite {
 
   /** One provider and its fetch, asked for by `Int`s under ten. */
   private def small(lives: Lives, access: Access) =
-    Provider.Declared(
-      "notes",
+    Notes(
       access,
       lives,
       List(
-        Provider
-          .Fetch(
-            "read",
-            Gives.Series,
-            (n: Int) => Option.when(n >= 10)(s"asks for $n, over nine")
-          )((_: Unit, _: Int) => IO.never)
-          .declared
-      ),
-      Nil
+        Provider.Fetch(
+          "read",
+          Gives.Series,
+          (n: Int) => Option.when(n >= 10)(s"asks for $n, over nine")
+        )((_: Unit, _: Int) => IO.never)
+      )
     )
 
   private val everyone = small(Lives.WithServer, Access.Public)

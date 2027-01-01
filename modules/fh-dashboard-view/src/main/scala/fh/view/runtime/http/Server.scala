@@ -132,7 +132,7 @@ class Server(
       snapshots,
       dumpRefresh,
       minifier,
-      providers.map(_.declared),
+      providers.map(_.provider),
       supervisor,
       windows.answer,
       logger
@@ -692,7 +692,7 @@ class Server(
     * before the session is.
     */
   private def fetchesFor(conn: String): IO[Option[Providers]] = {
-    val each = providers.filter(_.declared.lives == Lives.WithSession)
+    val each = providers.filter(_.provider.lives == Lives.WithSession)
     fetches
       .traverse(shared =>
         each
@@ -708,7 +708,7 @@ class Server(
                 windows.linger,
                 supervisor
               )
-              .map(i => p.declared.name -> (p.declared.access, i))
+              .map(i => p.provider.name -> (p.provider.access, i))
           )
           .map(own => shared.withOwn(own.toMap))
       )
@@ -887,7 +887,7 @@ object Server {
   ): Resource[IO, Providers] = {
     val log = loggerFactory.getLoggerFromName("fh.view.fetch")
     Providers.create(
-      providers.filter(_.declared.lives == Lives.WithServer),
+      providers.filter(_.provider.lives == Lives.WithServer),
       onFailure = (k, e) =>
         log.warn(e)(
           s"${Step.key(k.stage)} of ${k.question} failed; " +

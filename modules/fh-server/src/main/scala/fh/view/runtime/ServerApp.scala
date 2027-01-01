@@ -248,23 +248,22 @@ object ServerApp extends IOApp {
   )
 
   private final class Listed[N](
-      provider: Provider[N, ?],
+      val provider: Provider[N, ?],
       needs: Needs => N
   ) {
-    val declared: Provider.Declared = provider.declared
-    def on(all: Needs): Provider.Ready = provider.on(needs(all))
+    def placed(mounts: Mounts, all: Needs): Provider.Placed =
+      mounts.place(provider, needs(all))
   }
 
-  /** Every provider there is: what a dashboard may ask of, and what
-    * [[assemble]] starts.
-    */
-  private val providers = List(
+  private val listed = List(
     Listed(HistoryProvider, _.history),
     Listed(EditorProvider, _.editor)
   )
 
-  private[view] val declared: List[Provider.Declared] =
-    providers.map(_.declared)
+  /** Every provider there is: what a dashboard may ask of, and what
+    * [[assemble]] starts.
+    */
+  private[view] val providers: List[Provider[?, ?]] = listed.map(_.provider)
 
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
@@ -527,7 +526,7 @@ object ServerApp extends IOApp {
           edges.languageServer
         )
       )
-      running = providers.map(p => mounts.place(p.on(needs)))
+      running = listed.map(_.placed(mounts, needs))
       server <- Server.fromFeed(
         feed,
         site,
@@ -707,7 +706,7 @@ object ServerApp extends IOApp {
             .span("dashboard.prepare.eval")
             .surround(
               DashboardBuild
-                .evalSite(dashboardsDir, log, minifier, providers = declared)
+                .evalSite(dashboardsDir, log, minifier, providers = providers)
             )
             .attempt
             .flatMap {
@@ -967,7 +966,7 @@ object ServerApp extends IOApp {
     site.serving
       .flatMap(
         DashboardBuild
-          .evalSite(dashboardsDir, log, minifier, _, declared)
+          .evalSite(dashboardsDir, log, minifier, _, providers)
           .attempt
       )
       .flatMap {
@@ -1032,7 +1031,7 @@ object ServerApp extends IOApp {
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
       )
       .flatMap(dump => IO.blocking(PklDump.render(dump)))
-      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier, declared))
+      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier, providers))
       .flatTap {
         case DumpRefresh.Unchanged =>
           // The answer to most registry events.

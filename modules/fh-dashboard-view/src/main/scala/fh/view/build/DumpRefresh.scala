@@ -32,7 +32,7 @@ object DumpRefresh {
       newDump: String,
       dashboardsDir: os.Path,
       minifier: Minifier = Minifier.none,
-      providers: List[Provider.Declared]
+      providers: List[Provider[?, ?]]
   ): IO[Result] =
     IO.blocking(
       (
@@ -57,7 +57,7 @@ object DumpRefresh {
       newDump: String,
       dashboardsDir: os.Path,
       minifier: Minifier,
-      providers: List[Provider.Declared]
+      providers: List[Provider[?, ?]]
   ): IO[List[(String, String)]] = {
     val current =
       DashboardBuild

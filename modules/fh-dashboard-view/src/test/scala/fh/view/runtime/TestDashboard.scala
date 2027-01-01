@@ -532,7 +532,7 @@ object TestDashboard {
         .evalSite(
           dir,
           Logging.console.getLoggerFromName("test"),
-          providers = HistoryProvider.declared :: providers.map(_.declared)
+          providers = HistoryProvider :: providers.map(_.provider)
         )
         .toResource
       site <- siteOf(

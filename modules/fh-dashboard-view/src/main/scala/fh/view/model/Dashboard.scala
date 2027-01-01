@@ -1090,23 +1090,23 @@ case class Dashboard(
       .flatMap(_.fetch.by)
       .distinctBy(_.inputKey)
 
-  /** What it asks that none of `declared` answers, or answers otherwise than is
-    * written.
+  /** What it asks that none of `providers` answers, or answers otherwise than
+    * is written.
     */
-  def undeclared(declared: List[Provider.Declared]): List[String] = {
+  def undeclared(providers: List[Provider[?, ?]]): List[String] = {
     def offered[A](
         provider: String,
         name: String,
         what: String,
-        has: Provider.Declared => List[A],
+        has: Provider[?, ?] => List[A],
         nameOf: A => String
-    ): Either[String, (Provider.Declared, A)] =
+    ): Either[String, (Provider[?, ?], A)] =
       for {
-        p <- declared
+        p <- providers
           .find(_.name == provider)
           .toRight(
             s"unknown provider '$provider', asked for its $what '$name' — one of " +
-              declared.map(_.name).mkString(", ")
+              providers.map(_.name).mkString(", ")
           )
         one <- has(p)
           .find(nameOf(_) == name)
@@ -1162,7 +1162,7 @@ case class Dashboard(
     val pressed = calls.values.toList
       .flatMap(_.each)
       .collect { case CallDecl.Command(c, _) =>
-        offered(c.provider, c.name, "command", _.commands, identity[String])
+        offered(c.provider, c.name, "command", _.commands, _.name)
           .fold(List(_), _ => Nil)
       }
       .flatten

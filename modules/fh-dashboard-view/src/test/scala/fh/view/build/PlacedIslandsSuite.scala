@@ -19,7 +19,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
 
   private def decodedSite(body: String): IO[Site.Decoded] =
     evaluated(body).flatMap(
-      Site.decode(_, providers = List(HistoryProvider.declared))
+      Site.decode(_, providers = List(HistoryProvider))
     )
 
   private def evaluated(body: String): IO[io.circe.Json] =
@@ -263,13 +263,13 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     for {
       both <- siteJson(s"""$linking
         |  ["up"] = room""".stripMargin)
-      before <- Site.decode(both, providers = List(HistoryProvider.declared))
+      before <- Site.decode(both, providers = List(HistoryProvider))
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 3)
       alone <- siteJson(linking)
       after <- Site.decode(
         alone,
-        providers = List(HistoryProvider.declared),
+        providers = List(HistoryProvider),
         live = live
       )
     } yield assert(
@@ -424,12 +424,12 @@ class PlacedIslandsSuite extends DumpOnTimeout {
       )
     for {
       before <- site("day").flatMap(
-        Site.decode(_, providers = List(HistoryProvider.declared))
+        Site.decode(_, providers = List(HistoryProvider))
       )
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 4, clue = before.islands)
       after <- site("night").flatMap(
-        Site.decode(_, providers = List(HistoryProvider.declared), live = live)
+        Site.decode(_, providers = List(HistoryProvider), live = live)
       )
     } yield assertEquals(
       after.islands.collect {
@@ -449,7 +449,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           .top
           .get
       )
-      .flatMap(Site.decode(_, providers = List(HistoryProvider.declared)))
+      .flatMap(Site.decode(_, providers = List(HistoryProvider)))
       .map(d =>
         assert(
           failures(d)("reader").contains("island 'up' does not build"),
@@ -476,7 +476,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         )
         .value
     ).flatMap(
-      Site.decode(_, providers = List(HistoryProvider.declared)).attempt
+      Site.decode(_, providers = List(HistoryProvider)).attempt
     ).map(r =>
       assert(
         r.left.exists(_.getMessage.contains("'loop' is inside itself")),

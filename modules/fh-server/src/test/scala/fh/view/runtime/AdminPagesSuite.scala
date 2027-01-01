@@ -99,7 +99,7 @@ class AdminPagesSuite extends CatsEffectSuite {
 
   test("the site in the jar compiles, for admins, and opens on the editor") {
     AdminSite.json
-      .flatMap(Site.decode(_, beside = Nil, providers = ServerApp.declared))
+      .flatMap(Site.decode(_, beside = Nil, providers = ServerApp.providers))
       .map { site =>
         assertEquals(
           site.islands.collect { case (name, Left(why)) => name -> why },

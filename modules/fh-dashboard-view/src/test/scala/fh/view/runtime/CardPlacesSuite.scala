@@ -62,7 +62,7 @@ class CardPlacesSuite extends munit.FunSuite {
     val ask = for {
       (site, evaluated) <- DashboardBuild.evalSite(
         ws,
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       _ = assertEquals(site.islands.collect { case (_, Left(e)) => e }, Nil)
       islands = site.islands.collect { case (name, Right(v)) => name -> v }
@@ -234,7 +234,7 @@ class CardPlacesSuite extends munit.FunSuite {
       ) ++ entries.zipWithIndex.map((e, i) => s"e$i.pkl" -> e.source)*
     )
     val (site, evaluated) = DashboardBuild
-      .evalSite(ws, providers = List(HistoryProvider.declared))
+      .evalSite(ws, providers = List(HistoryProvider))
       .unsafeRunSync()
     val cards = for {
       case (slug, Right(v)) <- site.islands

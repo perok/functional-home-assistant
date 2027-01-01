@@ -242,7 +242,7 @@ object Providers {
       rolls <- Rolls.create(now, failureTtl)
       running <- shared.traverse(p =>
         p.open.map(i =>
-          p.declared.name -> (p.declared.access, Instance.shared(i, rolls))
+          p.provider.name -> (p.provider.access, Instance.shared(i, rolls))
         )
       )
     } yield new Providers(chart, staged, rolls, running.toMap, Map.empty, None)

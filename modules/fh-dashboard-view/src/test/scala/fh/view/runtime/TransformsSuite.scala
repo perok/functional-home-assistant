@@ -158,7 +158,7 @@ class TransformsSuite extends DumpOnTimeout {
       )
     )
     DashboardBuild
-      .decode(simpleWire, site, providers = List(HistoryProvider.declared))
+      .decode(simpleWire, site, providers = List(HistoryProvider))
       .map { validated =>
         validated.dashboard.card match {
           case c: LayoutNode.Component =>
@@ -365,7 +365,7 @@ class TransformsSuite extends DumpOnTimeout {
         wire("as-authored"),
         site,
         slug = Some("renamed"),
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       .map(v => assertEquals(v.dashboard.slug, "renamed"))
   }
@@ -375,7 +375,7 @@ class TransformsSuite extends DumpOnTimeout {
       .decode(
         wire("as-authored"),
         site,
-        providers = List(HistoryProvider.declared)
+        providers = List(HistoryProvider)
       )
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }

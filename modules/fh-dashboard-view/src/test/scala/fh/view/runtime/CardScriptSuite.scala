@@ -41,7 +41,7 @@ class CardScriptSuite extends DumpOnTimeout {
 
   private val written: IO[List[CardScript]] =
     DashboardBuild
-      .decode(wire, site(), providers = List(HistoryProvider.declared))
+      .decode(wire, site(), providers = List(HistoryProvider))
       .map(v => scriptsOf(InlinePieces.of(v)))
 
   private val minified: IO[List[CardScript]] =
@@ -51,7 +51,7 @@ class CardScriptSuite extends DumpOnTimeout {
         DashboardBuild.decode(
           wire,
           site(),
-          providers = List(HistoryProvider.declared),
+          providers = List(HistoryProvider),
           minifier = m
         )
       )
@@ -139,7 +139,7 @@ class CardScriptSuite extends DumpOnTimeout {
         DashboardBuild.decode(
           wire,
           site(Theme(inlineScripts = List(js))),
-          providers = List(HistoryProvider.declared),
+          providers = List(HistoryProvider),
           minifier = m
         )
       )

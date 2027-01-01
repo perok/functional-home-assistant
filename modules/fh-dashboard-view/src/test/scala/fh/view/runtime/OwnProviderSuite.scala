@@ -126,10 +126,7 @@ class OwnProviderSuite extends DumpOnTimeout {
       )
     }
 
-    val placed: Provider.Placed = {
-      val ready = notes.on(())
-      Provider.Placed(ready.declared, ready.open(""))
-    }
+    val placed: Provider.Placed = Provider.Placed(notes, notes.instance((), ""))
 
     def move(n: Int): IO[Unit] = tellings.get.flatMap(_(n))
   }

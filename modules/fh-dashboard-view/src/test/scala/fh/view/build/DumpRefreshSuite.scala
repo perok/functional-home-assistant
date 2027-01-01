@@ -105,7 +105,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val ws = stage()
     val before = Pins.homeVersion(ws)
     DumpRefresh
-      .refresh(currentDump, ws, providers = List(HistoryProvider.declared))
+      .refresh(currentDump, ws, providers = List(HistoryProvider))
       .map { result =>
         assertEquals(result, DumpRefresh.Unchanged)
         assertEquals(Pins.homeVersion(ws), before)
@@ -118,7 +118,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     // No dashboard references the TV.
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider.declared))
+      .refresh(next, ws, providers = List(HistoryProvider))
       .map {
         case DumpRefresh.Swapped(version, seedLog, moved) =>
           assertNotEquals(version, before)
@@ -149,7 +149,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val next =
       dumpText(HouseFixture.all.filterNot(_ == HouseFixture.kitchenLight))
     DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider.declared))
+      .refresh(next, ws, providers = List(HistoryProvider))
       .map {
         case DumpRefresh.Rejected(errors) =>
           // Losing a named entity fails the entrypoint outright, so the rejection
@@ -177,7 +177,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = eval()
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider.declared))
+      .refresh(next, ws, providers = List(HistoryProvider))
       .map {
         case DumpRefresh.Swapped(_, _, _) =>
           val reload = eval()
@@ -201,7 +201,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     )
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider.declared))
+      .refresh(next, ws, providers = List(HistoryProvider))
       .map {
         case DumpRefresh.Swapped(version, _, _) =>
           assertEquals(Pins.homeVersion(ws), Some(version))
