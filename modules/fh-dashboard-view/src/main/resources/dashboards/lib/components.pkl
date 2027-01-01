@@ -129,10 +129,6 @@ hidden defaults: defaultsMod.Defaults = new {}
 /// `site.pkl`'s for every page (#89).
 hidden access: accessMod = accessMod
 
-/// Who is looking: `c.iff(c.viewer.isAdmin).then(…)` is there for admins alone.
-/// It only shows; what may be opened or pressed is [[access]]'s.
-hidden viewer: varMod.Viewer = new {}
-
 // ---- classes an author names ----
 
 typealias LayoutNode = nodeMod.LayoutNode

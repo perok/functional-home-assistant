@@ -1,5 +1,6 @@
 package fh.view.runtime.http
 
+import api.homeassistant.ws.domain.HaUser
 import api.homeassistant.HomeAssistantApi
 import cats.effect.{IO, Resource}
 import cats.effect.kernel.Ref
@@ -32,7 +33,6 @@ import fh.view.model.{
   CallId,
   ChromeColors,
   PagePath,
-  Role,
   Shown,
   SignalId,
   Step
@@ -220,7 +220,7 @@ class Server(
       req,
       Requirement.FromSite(Shown.Page(path)),
       AuthGate.orLogIn(req)
-    )(gate.roleOf(req).flatMap(pages.pageResponse(path, _, req)))
+    )(gate.of(req).flatMap(pages.pageResponse(path, _, req)))
 
   /** Whether a page of this server's goes by `conn`. */
   private[runtime] def has(conn: String): IO[Boolean] =
@@ -394,7 +394,7 @@ class Server(
       pageOpt <- site.pageOf(path)
       // Only for a stream that will run: nothing else gives a session back.
       adopted <- pageOpt.traverse(page =>
-        adoptOrMint(page, conn, gate.roleOf(req)).tupleLeft(page)
+        adoptOrMint(page, conn, gate.of(req)).tupleLeft(page)
       )
       _ <- PageWire
         .cursorAnomaly(req)
@@ -448,9 +448,9 @@ class Server(
                   // leaves the page as it is.
                   .concurrently(
                     gate
-                      .roles(req)
+                      .viewers(req)
                       .handleErrorWith(_ => Stream.empty)
-                      .evalMap(role => session.run(steps.seenBy(role)))
+                      .evalMap(v => session.run(steps.seenBy(v)))
                   )
                   .merge(heldOf(req))
                   .merge(keepAliveComments))
@@ -669,7 +669,7 @@ class Server(
   private def adoptOrMint(
       page: LivePage,
       conn: String,
-      role: IO[Role]
+      viewer: IO[Option[HaUser]]
   ): IO[(Session, Int)] =
     sessions
       .get(conn)
@@ -678,9 +678,9 @@ class Server(
         case Some(adopted) => IO.pure(adopted)
         // A session minted by its own stream is Held(1) from birth.
         case None =>
-          (role, fetchesFor(conn))
-            .flatMapN((r, own) =>
-              Session.create(SessionState.on(page, r, own), supervisor, logger)
+          (viewer, fetchesFor(conn))
+            .flatMapN((v, own) =>
+              Session.create(SessionState.on(page, v, own), supervisor, logger)
             )
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))

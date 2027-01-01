@@ -73,7 +73,7 @@ class SiteAccessSuite extends DumpOnTimeout {
     */
   test("an unreadable site rule is treated as the default, not as public") {
     decodeSite(
-      s"""access { kind = "not-a-rule" }
+      s"""access { rule { kind = "not-a-rule" } }
          |card = (c.islands) { islands { ["home"] { $oneCard } } }""".stripMargin
     ).map(a => assertEquals(a.get("home"), Some(Access.default)))
   }

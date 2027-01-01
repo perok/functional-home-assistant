@@ -60,13 +60,15 @@ class Cell {
 /// How `site.pkl` and `entry.pkl` render the wire: a [[Cell]]'s empty fields are
 /// left out. They stay non-null for the author, since a null default cannot be
 /// amended (`new c.Cell { classes { … } }`). A declaration's flags are left out
-/// at their defaults, which Scala decodes them as.
+/// at their defaults, which Scala decodes them as. An island's `access` is its
+/// rule, without the condition it also is.
 ///
 /// No indentation: it is most of the text on a tree this deep, and Pkl keeps
 /// the text of its last evaluations.
 const wireRenderer: JsonRenderer = new {
   indent = ""
   converters {
+    ["access"] = (a) -> a?.rule
     [Cell] = (cell) -> cell.toMap().filter((_, v) -> !((v is Listing || v is Mapping) && v.isEmpty))
     [varMod.Declaration] = (d) ->
       let (unset = new varMod.Declaration { variable = d.variable; default = d.default }.toMap())

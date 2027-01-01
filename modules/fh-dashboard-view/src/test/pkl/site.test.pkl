@@ -147,7 +147,7 @@ facts {
   // null-means-inherit shape, which is what lets the backend tell "this
   // dashboard has no opinion" apart from "this dashboard chose the default".
   ["a site requires a logged-in user unless it says otherwise"] {
-    inlineSite.access.kind == "Authenticated"
+    inlineSite.access.rule.kind == "Authenticated"
   }
 
   ["a dashboard that names no rule inherits — it does not pick one"] {
@@ -155,11 +155,11 @@ facts {
   }
 
   ["a dashboard can override its site, in both directions"] {
-    accessSite.every["wall"].access.kind == "Public"
-    accessSite.every["secret"].access.kind == "Admin"
-    accessSite.every["mine"].access.kind == "Users"
-    accessSite.every["mine"].access.ids.toList() == List("u1", "u2")
+    accessSite.every["wall"].access.rule.kind == "Public"
+    accessSite.every["secret"].access.rule.kind == "Admin"
+    accessSite.every["mine"].access.rule.kind == "Users"
+    accessSite.every["mine"].access.rule.ids!!.toList() == List("u1", "u2")
     // The site's own rule is still the one the others inherit.
-    accessSite.access.kind == "Admin"
+    accessSite.access.rule.kind == "Admin"
   }
 }

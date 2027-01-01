@@ -1,12 +1,13 @@
 package fh.view.runtime.http
 
+import api.homeassistant.ws.domain.HaUser
 import scala.util.chaining.*
 import cats.data.NonEmptyList
 import cats.effect.{FiberIO, IO, Resource}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{PagePath, Role}
+import fh.view.model.PagePath
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.{Renderer, Sink}
 import fh.view.runtime.session.{
@@ -57,7 +58,7 @@ private[runtime] final class Pages(
 
   def pageResponse(
       path: PagePath,
-      role: Role,
+      viewer: Option[HaUser],
       req: Request[IO]
   ): IO[Response[IO]] =
     site.pageOf(path).flatMap {
@@ -71,7 +72,7 @@ private[runtime] final class Pages(
               fetchesFor(conn)
                 .flatMap(fetches =>
                   PagePart.inward(
-                    parts.zip(SessionState.on(page, role, fetches).parts)
+                    parts.zip(SessionState.on(page, viewer, fetches).parts)
                   )((on, part, outer) =>
                     opened(on, part.within(outer), req).map(p => p.state -> p)
                   )

@@ -653,10 +653,10 @@ object ValueType:
       case Step.IndexOfTrue =>
         takes(in == List(Bool), "a list of bools", Int)
       case _: Step.Compare => takes(numberLike(in), "a number or text", Bool)
-      case _: Step.Inside  => takes(in == Text, "text", Bool)
-      case Step.Not        => takes(in == Bool, "a bool", Bool)
-      case _: Step.First   => takes(in == List(Text), "a list of ids", Text)
-      case Step.Json       =>
+      case _: Step.Inside | _: Step.Admits => takes(in == Text, "text", Bool)
+      case Step.Not                        => takes(in == Bool, "a bool", Bool)
+      case _: Step.First => takes(in == List(Text), "a list of ids", Text)
+      case Step.Json     =>
         takes(in == Series || in == Json, "a fetch's answer", Json)
       case Step.JsonText     => takes(in == Json, "json", Text)
       case _: Step.Chart     => takes(in == Series, "a fetch's series", TextRaw)
@@ -980,6 +980,11 @@ object Step:
   /** Whether the value, a path, is `path` or one inside it. */
   final case class Inside(path: String) extends Simple
 
+  /** Whether the value, who is looking ([[Access.Viewer]]), is someone `by`
+    * admits.
+    */
+  final case class Admits(by: Access) extends Simple
+
   case object Not extends Simple
 
   /** The first of a list of ids under `orderBy`, each id's entity read as its
@@ -1082,9 +1087,9 @@ object Step:
       case Match(cs, o)   => Match(cs, v(o))
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
-      case s @ (_: Cel | _: First | _: Duration | _: Inside | _: Element |
-          Count | AllOf | AnyOf | IndexOfTrue | Not | Number | Round |
-          ThemeClasses | Json | JsonText | _: Chart) =>
+      case s @ (_: Cel | _: First | _: Duration | _: Inside | _: Admits |
+          _: Element | Count | AllOf | AnyOf | IndexOfTrue | Not | Number |
+          Round | ThemeClasses | Json | JsonText | _: Chart) =>
         s
 
   /** Its outcomes are all Booleans. */
@@ -1112,6 +1117,7 @@ object Step:
     case _: Element   => "element"
     case _: Compare   => "compare"
     case _: Inside    => "inside"
+    case _: Admits    => "access"
     case Not          => "not"
     case _: First     => "first"
     case ThemeClasses => "theme classes"
@@ -1133,9 +1139,9 @@ object Step:
       case Cel(_, inputs) => inputs.values.toList.map(Input(_))
       case First(orderBy) => orderBy.map(o => PerMember(o.by))
       case Check(ss)      => ss.flatMap(parts)
-      case _: Duration | _: Inside | _: Element | Count | AllOf | AnyOf |
-          IndexOfTrue | Not | Number | Round | ThemeClasses | Json | JsonText |
-          _: Chart =>
+      case _: Duration | _: Inside | _: Admits | _: Element | Count | AllOf |
+          AnyOf | IndexOfTrue | Not | Number | Round | ThemeClasses | Json |
+          JsonText | _: Chart =>
         Nil
 
   def operands(s: Step): List[Value.Operand] =
@@ -1167,6 +1173,10 @@ object Step:
       case Element(at)    => s"element:$at"
       case Compare(op, t) => s"compare:$op(${Value.key(t)})"
       case Inside(path)   => s"inside:${sized(path)}"
+      case Admits(by)     =>
+        by match
+          case Access.Users(ids) => ids.map(sized).mkString("admits(", "", ")")
+          case rule              => s"admits:$rule"
       case Not            => "not"
       case First(orderBy) => orderBy.map(_.key).mkString("first(", ";", ")")
       case ThemeClasses   => "themeClasses"

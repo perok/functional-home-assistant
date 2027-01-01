@@ -12,6 +12,7 @@
 /// of the same name and fields, which `WireShapeSuite` checks.
 module core.simple
 
+import "access.pkl" as accessMod
 import "node.pkl" as nodeMod
 import "slot.pkl" as slotMod
 
@@ -21,7 +22,7 @@ abstract class Step {
 
 /// CEL over `value`, the value before it (a whole entity reads as
 /// `value.state`, `value.attr[?'x']`), its named `inputs`, `time_zone`,
-/// `page_path` and `viewer_role` ([[slotMod.CelRead]]).
+/// and `page_path` ([[slotMod.CelRead]]).
 class Cel extends Step {
   kind: "Cel" = "Cel"
   src: String
@@ -87,6 +88,13 @@ class CompareStep extends Simple {
 class InsideStep extends Simple {
   kind: "Inside" = "Inside"
   path: String
+}
+
+/// Whether the value, who is looking, is someone the rule [[by]] admits
+/// (`core/access.pkl`).
+class AdmitsStep extends Simple {
+  kind: "Admits" = "Admits"
+  by: accessMod.Rule
 }
 
 /// The value while the [[steps]] over it come out `true`, and no value

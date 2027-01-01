@@ -1,9 +1,10 @@
 package fh.view.auth
 
 import api.homeassistant.ws.domain.HaUser
+import cats.Eq
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{Access, Admits, Role, Shown}
+import fh.view.model.{Access, Admits, Shown}
 import com.comcast.ip4s.Ipv4Address
 import fs2.Stream
 import org.http4s.headers.{Authorization, Location}
@@ -78,15 +79,13 @@ open class AuthGate(
         }
     }
 
-  def roleOf(req: Request[IO]): IO[Role] = of(req).map(Role.of)
-
-  /** [[roleOf]], and again as it changes under a login. */
-  def roles(req: Request[IO]): Stream[IO, Role] =
+  /** [[of]], and again as it changes under a login. */
+  def viewers(req: Request[IO]): Stream[IO, Option[HaUser]] =
     Stream
       .eval(watchable(req))
       .flatMap(
-        _.fold(Stream.eval(roleOf(req)))(id =>
-          sessions.watch(Some(id), Role.of)
+        _.fold(Stream.eval(of(req)))(id =>
+          sessions.watch(Some(id), identity)(using Eq.fromUniversalEquals)
         )
       )
 

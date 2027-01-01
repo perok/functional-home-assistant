@@ -99,7 +99,7 @@ class SiteFrameSuite extends ServerHarness {
       """nav = c.row(new {
         |  c.button("Menu", c.view.popup("menu", c.column(new {
         |    c.button("Home", c.view.navigate("home"))
-        |    c.iff(c.viewer.isAdmin).then(c.button("Admin", c.view.navigate("manage")))
+        |    c.iff(c.access.admin).then(c.button("Admin", c.view.navigate("manage")))
         |  }))).icon("mdi:menu")
         |})""".stripMargin
     val admin =

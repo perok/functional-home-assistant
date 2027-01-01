@@ -175,14 +175,15 @@ brings the new one without touching your files.
   island for itself and what is inside it: `access = c.access.admin`,
   `c.access.users(…)`, `c.access.public`. Every island on the address that sets
   one must let the person in. The site's counts where none of them does.
-- **`c.viewer.isAdmin` shows a card to Home Assistant admins only.** A menu in a
-  bar can have a link the rest do not see:
+- **`c.iff(c.access.admin)` shows a card to Home Assistant admins only**, and
+  `c.iff(c.access.users(…))` to the people you name. A menu in a bar can have a
+  link the rest do not see:
 
   ```pkl
   nav = c.row(new {
     c.button("Menu", c.view.popup("menu", c.column(new {
       c.button("Home", c.view.navigate("home"))
-      c.iff(c.viewer.isAdmin).then(c.button("Edit", c.view.navigate("admin/edit")))
+      c.iff(c.access.admin).then(c.button("Edit", c.view.navigate("admin/edit")))
     }))).icon("mdi:menu")
   })
   ```

@@ -638,7 +638,10 @@ private[model] object Validate:
               "something else"
           )
           .toList ++ Option
-          .when(!d.name.matches("[A-Za-z][A-Za-z0-9_]*"))(
+          .when(
+            !Dashboard.PageVars(d.name) &&
+              !d.name.matches("[A-Za-z][A-Za-z0-9_]*")
+          )(
             s"$nodeId: variable '${d.name}' is not a plain name " +
               "([A-Za-z][A-Za-z0-9_]*) — it is spelled into signal names and " +
               "the URL mirror"
