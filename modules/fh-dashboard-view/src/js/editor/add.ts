@@ -1,5 +1,6 @@
-import { type Arg, type Card, type Catalogue, docOf, el, type Field, fieldsOf, has, labelled, type Option } from "./fields"
-import { part } from "./dom"
+import { has, type Option } from "./combo"
+import { el, part } from "./dom"
+import { type Arg, type Card, type Catalogue, docOf, type Field, fieldsOf, labelled } from "./fields"
 import type { Where } from "./card"
 
 /** A card as chosen (`NewCard`). */

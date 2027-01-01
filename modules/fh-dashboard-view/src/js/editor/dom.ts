@@ -8,3 +8,10 @@ tree.innerHTML = `<style>${css}</style>${html}`
 
 /** The element of the editor called `id`. */
 export const part = <E extends HTMLElement>(id: string) => tree.querySelector("#" + id) as E
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string | boolean> = {}, ...children: (Node | string)[]) {
+  const made: HTMLElementTagNameMap[K] = document.createElement(tag)
+  Object.assign(made, props)
+  made.append(...children)
+  return made
+}

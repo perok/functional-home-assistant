@@ -191,6 +191,8 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **What can be called on a card is read off its class** (`optionsOf` in `catalogue.pkl`): the methods
   that return the card itself and take what can be asked for. So an author's own class has its own,
   and one that takes a condition or a list is the text's, with completion.
+- **One of many, as an entity, is found by typing** a part of its name or id, in the field itself. Typing is no
+  choice: what was chosen stays until another is picked, so a text half written never reaches the file.
 - **A card with no form says so in the form's place**: one in a loop or a function, as for moving it,
   or one made by no function of the list.
 - **What is done to a card is over the text, and nothing over the preview**, which is for looking and

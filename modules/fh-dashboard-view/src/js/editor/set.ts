@@ -1,6 +1,7 @@
-import { type Arg, type Catalogue, docOf, el, type Extra, type Field, fieldsOf, labelled, type Option } from "./fields"
+import { type Arg, type Catalogue, docOf, type Extra, type Field, fieldsOf, labelled } from "./fields"
 import type { Edit } from "./card"
-import { part } from "./dom"
+import type { Option } from "./combo"
+import { el, part } from "./dom"
 
 /** `arg` where the form can show what is given. */
 type Given = { text: string; arg: Arg | null }

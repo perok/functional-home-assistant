@@ -1,3 +1,6 @@
+import { combo, type Option } from "./combo"
+import { el } from "./dom"
+
 /** What an argument is asked for as (`catalogue.pkl`). */
 type Input = {
   kind: "entity" | "area" | "floor" | "text" | "icon" | "number" | "choice" | "tap" | "cards"
@@ -40,49 +43,20 @@ export type Field = {
   /** Whether it can be shown here. */
   set: (to: Arg) => boolean
 }
-export type Option = { value: string; text: string }
 
 const Labels: Record<Input["kind"], string> = {
   entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", choice: "Kind", tap: "When tapped", cards: "",
 }
 
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string | boolean> = {}, ...children: (Node | string)[]) {
-  const made: HTMLElementTagNameMap[K] = document.createElement(tag)
-  Object.assign(made, props)
-  made.append(...children)
-  return made
-}
-
-export const has = (text: string, find: string) => find.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
-
-/** One of `all`, with a text to find it by where they are many. */
+/** One of `all`: a list to choose from, or a field to find it in where they are many. */
 function oneOf(all: Option[]) {
-  const select = el("select")
-  const draw = (find: string) =>
-    select.replaceChildren(...all.filter((o) => has(o.text, find)).map((o) => el("option", { value: o.value, textContent: o.text })))
-  draw("")
-  const value = () => select.value || null
-  // What it was given stays chosen while another is looked for.
-  let given: string | null = null
-  const set = (to: string) => {
-    if (!all.some((o) => o.value === to)) return false
-    select.value = given = to
-    return true
+  if (all.length >= 9) return combo(all)
+  const element = el("select", {}, ...all.map((o) => el("option", { value: o.value, textContent: o.text })))
+  return {
+    element,
+    value: () => element.value || null,
+    set: (to: string) => all.some((o) => o.value === to) && ((element.value = to), true),
   }
-  select.addEventListener("change", () => { if (given !== null) given = select.value })
-  if (all.length < 9) return { element: select, value, set }
-  const find = el("input", { type: "search", placeholder: "Find…" })
-  find.addEventListener("input", (e) => {
-    e.stopPropagation()
-    draw(find.value)
-    const kept = all.find((o) => o.value === given)
-    if (!kept) return
-    if (!has(kept.text, find.value)) select.prepend(el("option", { value: kept.value, textContent: kept.text }))
-    select.value = kept.value
-  })
-  // Looking is no choice.
-  find.addEventListener("change", (e) => e.stopPropagation())
-  return { element: el("span", {}, find, " ", select), value, set }
 }
 
 function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {

@@ -12,7 +12,7 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.build.AdminSite
 import fh.view.runtime.TestServer
 import fh.view.runtime.http.Server
-import fh.view.testkit.{HouseFixture, LspClient}
+import fh.view.testkit.{FixtureEntity, HouseFixture, LspClient}
 
 import io.circe.Json
 import io.circe.syntax.*
@@ -54,18 +54,20 @@ class EditorSmokeSuite extends SmokeSuite {
 
   /** The entry open in the editor; `route` gets the socket's traffic first. */
   private def editing(
-      route: Option[WebSocketRoute => Unit] = None
+      route: Option[WebSocketRoute => Unit] = None,
+      home: List[FixtureEntity] = List(HouseFixture.kitchenLight)
   )(f: Page => Unit): IO[Unit] =
-    editingOn(route)((page, _) => f(page))
+    editingOn(route, home)((page, _) => f(page))
 
   private def editingOn(
-      route: Option[WebSocketRoute => Unit] = None
+      route: Option[WebSocketRoute => Unit] = None,
+      home: List[FixtureEntity] = List(HouseFixture.kitchenLight)
   )(f: (Page, TestServer) => Unit): IO[Unit] =
     withPageOn(
       TestServer.servedWorkspace(
         "home",
         Entry,
-        List(HouseFixture.kitchenLight),
+        home,
         bars = "header = c.title(\"Over it\")",
         languageServer = Some(LspClient.pkls)
       )
@@ -552,6 +554,57 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText("c.entityCard(dump.entities.light_kitchen)")
       assertThat(page.locator("#fh-add")).isHidden()
       assertThat(page.locator("#fh-card-remove")).isEnabled()
+    }
+  }
+
+  test("one of many entities is found by a part of its name") {
+    val lamps = (1 to 60).toList.map(n =>
+      FixtureEntity(
+        s"light.lamp_$n",
+        "on",
+        Map("friendly_name" -> s"Lamp $n".asJson)
+      )
+    )
+    editing(home = HouseFixture.kitchenLight :: lamps) { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val field = page.locator("#fh-set [role=combobox]")
+      val offers = page.locator("#fh-set [role=option]")
+      card(
+        page,
+        "c.column(new {\n  c.title(\"lamps\")\n  c.entityCard(dump.entities.light_kitchen)\n})"
+      )
+      page.locator("#fh-pick").click()
+      assertThat(preview.getByText("lamps").first).isVisible()
+      preview
+        .getByText("Kitchen")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      assertThat(field).hasValue("Kitchen (light.kitchen)")
+
+      // All of them at first, as far as anybody reads.
+      field.click()
+      assertThat(offers).hasCount(50)
+      field.fill("lamp 33")
+      assertThat(offers).hasText("Lamp 33 (light.lamp_33)")
+      // Looking is no choice.
+      page.keyboard().press("Escape")
+      assertThat(field).hasValue("Kitchen (light.kitchen)")
+      assertThat(offers.first).isHidden()
+
+      // By its id, and a tap.
+      field.fill("lamp_33")
+      offers.first.click()
+      assertThat(field).hasValue("Lamp 33 (light.lamp_33)")
+      assertThat(offers.first).isHidden()
+      assertThat(text).containsText("c.entityCard(dump.entities.light_lamp_33)")
+
+      // And by the keys alone.
+      field.fill("lamp 4")
+      page.keyboard().press("ArrowDown")
+      page.keyboard().press("Enter")
+      assertThat(text).containsText("c.entityCard(dump.entities.light_lamp_40)")
     }
   }
 

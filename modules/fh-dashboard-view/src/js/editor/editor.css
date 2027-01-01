@@ -86,6 +86,13 @@
 :is(#fh-add, #fh-set) label span { display: flex; flex-wrap: wrap; gap: 6px }
 :is(#fh-add, #fh-set) label span > * { flex: 1 1 8em; min-width: 0 }
 :is(#fh-add, #fh-set) label [hidden] { display: none }
+.combo { position: relative }
+:is(#fh-add, #fh-set) .combo input { width: 100%; box-sizing: border-box }
+.combo > div { position: absolute; z-index: 1; inset-inline: 0; max-height: 16em; overflow: auto; padding: 4px; background: #252526; border: 1px solid #555; border-radius: 3px; box-shadow: 0 4px 12px #0008 }
+.combo [role=option] { padding: 7px 8px; border-radius: 3px; cursor: pointer }
+.combo [role=option]:hover { background: #37373d }
+.combo [role=option][aria-selected=true] { color: #fff; background: var(--accent) }
+.combo small { display: block; padding: 6px 8px; color: #aaa }
 :is(#fh-add, #fh-set) label [type=number] { width: 8em }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
 #fh-bar [data-pane] { display: none }
