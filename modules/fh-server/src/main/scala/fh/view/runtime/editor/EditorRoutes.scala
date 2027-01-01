@@ -97,6 +97,20 @@ final class EditorRoutes(
           .asJsonDecode[EditorRoutes.Written]
           .flatMap(w => Ok(CardEdits.of(w.text, w.item).asJson))
 
+      case req @ POST -> Root / "edit" / "card" / "move" =>
+        req
+          .asJsonDecode[EditorRoutes.Moved]
+          .flatMap(m =>
+            Ok(
+              CardEdits
+                .move(m.text, m.item, m.to, m.where)
+                .fold(
+                  why => Json.obj("why" -> why.asJson),
+                  edit => Json.obj("edit" -> edit.asJson)
+                )
+            )
+          )
+
       case GET -> Root / "lsp" / "pkl" =>
         (languageServer match {
           case Some(server) => LspBridge.wsResponse(wsb, server, dashboardsDir)
@@ -245,6 +259,13 @@ object EditorRoutes {
   /** A card, by where it stands in a text. */
   private final case class Written(text: String, item: CardPlaces.Item)
       derives Decoder
+
+  private final case class Moved(
+      text: String,
+      item: CardPlaces.Item,
+      to: CardPlaces.Item,
+      where: CardEdits.Where
+  ) derives Decoder
 
   /** Each of `events`, for as long as who asked is an admin. */
   def told(gate: AuthGate, req: Request[IO])(

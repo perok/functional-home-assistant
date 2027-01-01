@@ -73,6 +73,11 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
   after them; what stands between them stays. So moving back gives the text there was.
 - **Removing takes what is about the card alone**: those comments, and the blank line or the `;` that set
   it apart. A comment on a line it shares is left.
+- **A card is put after another, or last inside one that holds cards** (`POST /edit/card/move`), as two
+  changes of one text. What holds cards is told by how it is written: a `new { … }` of items given to the
+  function that makes the card, or a `children { … }`. It takes the indentation of where it comes, but
+  for a text of several lines (`"""`), whose own is part of it.
+- **Within one file.** A name a card uses is one of its file's.
 
 ### `/edit` runs a language server beside itself
 

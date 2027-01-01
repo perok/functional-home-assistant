@@ -8,7 +8,19 @@ export type Item = { file: string; line: number; column: number }
 export type Edit = { changes: { from: number; to: number; insert: string }[]; item: Item | null }
 
 /** `why` is said where a card can go neither way. */
-export type Can = { up: Edit | null; down: Edit | null; remove: Edit | null; why: string | null }
+export type Can = {
+  up: Edit | null
+  down: Edit | null
+  remove: Edit | null
+  /** Whether another can be put there. */
+  after: boolean
+  inside: boolean
+  why: string | null
+}
+
+export type Where = "after" | "inside"
+/** The edit, or why there is none. */
+export type Put = { edit?: Edit; why?: string }
 
 /** Where a card of the preview is written (`CardPlaces.Place`): `card` is the one that is, itself or around it. */
 export type Written = {
@@ -25,6 +37,8 @@ type Editor = {
   fromDraft: (path: string) => Promise<Response>
   textOf: (file: string) => Promise<string | null>
   can: (text: string, item: Item) => Promise<Can | null>
+  /** `item` put by the one at `to`. */
+  move: (text: string, item: Item, to: Item, where: Where) => Promise<Put>
   /** Whether it was made: not in another text than the one it is for. */
   edit: (file: string, text: string, edit: Edit) => Promise<boolean>
   toLine: (page: string, card: string) => void
@@ -40,6 +54,11 @@ export function cardPanel(editor: Editor) {
   }
   type Way = keyof typeof buttons
   const ways = Object.keys(buttons) as Way[]
+  const moveButton = part<HTMLButtonElement>("fh-card-move")
+  const puts = { after: part<HTMLButtonElement>("fh-card-after"), inside: part<HTMLButtonElement>("fh-card-inside") }
+  const places = Object.keys(puts) as Where[]
+  // The card that is on its way to where the next one picked is.
+  let moving: { item: Item; text: string } | null = null
   let shown: string | null = null
   let page = ""
   let item: Item | null = null
@@ -54,14 +73,22 @@ export function cardPanel(editor: Editor) {
 
   function say(why: string, edits?: Can) {
     panel.hidden = false
+    panel.classList.toggle("moving", moving !== null)
     for (const way of ways) buttons[way].disabled = !edits?.[way]
+    moveButton.disabled = !edits?.remove
+    for (const where of places) puts[where].disabled = !edits?.[where]
     part("fh-card-why").textContent = why
   }
 
   function forget() {
     turn++
-    shown = item = can = null
+    shown = item = can = moving = null
     panel.hidden = true
+  }
+
+  async function written(slug: string, id: string): Promise<Written | null> {
+    const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
+    return res.ok ? res.json() : null
   }
 
   async function pick(slug: string, id: string) {
@@ -71,16 +98,22 @@ export function cardPanel(editor: Editor) {
     shown = id
     part("fh-card-text").textContent = ""
     say("Looking it up…")
+    // An id is by place, so one tapped before the preview has what is unsaved
+    // can be another card's once it has.
+    const tapped = await written(slug, id)
     const builds = await editor.drafted()
-    const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
-    const place: Written | null = res.ok ? await res.json() : null
+    const place = await written(slug, id)
     if (mine !== turn) return
+    if (tapped && tapped.text !== place?.text) {
+      show(null)
+      return say("The preview was behind the text. Tap the card again.")
+    }
     part("fh-card-text").textContent = place?.text ?? ""
     if (!place) return say("No line of these files makes it.")
     show(place.card)
     const made = place.card === id ? "" : "What you tapped is made by this card. "
     if (!builds) return say(made + "The unsaved text does not compile, so nothing can be done to it.")
-    if (!place.item) return say(made + "It is not written in a list, so it has no order to change.")
+    if (!place.item) return say(made + "It is not written in a list, so it has no place to change.")
     await lookUp(place.item, made)
   }
 
@@ -95,15 +128,28 @@ export function cardPanel(editor: Editor) {
     const edits = await editor.can(text, at)
     if (mine !== turn) return
     if (!edits) return say("The server did not say what can be done to it.")
+    if (moving && moving.item.file !== at.file) return say(moving.text + " is written in " + moving.item.file + ", and can only be moved within that.")
     can = { text, edits }
-    say(made + (edits.why ?? ""), edits)
+    // That it is alone in its list is nothing to a card that is to join it.
+    const why = moving && edits.after ? "Put " + moving.text + " here?" : edits.why
+    say(made + (why ?? ""), edits)
   }
 
-  async function change(way: Way) {
-    const edit = can?.edits[way]
-    if (!can || !edit || !item) return
-    const mine = ++turn
+  async function put(where: Where) {
+    if (!moving || !can || !item) return
+    const mine = turn
     const { text } = can
+    const { edit, why } = await editor.move(text, moving.item, item, where)
+    if (mine !== turn) return
+    if (!edit) return say(why ?? "The server did not say how.", can.edits)
+    part("fh-card-text").textContent = moving.text
+    moving = null
+    await make(edit, text)
+  }
+
+  async function make(edit: Edit, text: string) {
+    if (!item) return
+    const mine = ++turn
     can = null
     say("")
     if (!(await editor.edit(item.file, text, edit))) return say("The text is not what it was. Pick the card again.")
@@ -121,7 +167,22 @@ export function cardPanel(editor: Editor) {
     if (mine === turn) show(now?.card ?? null)
   }
 
-  for (const way of ways) buttons[way].addEventListener("click", () => change(way))
+  for (const way of ways)
+    buttons[way].addEventListener("click", () => {
+      const edit = can?.edits[way]
+      if (can && edit) make(edit, can.text)
+    })
+  for (const where of places) puts[where].addEventListener("click", () => put(where))
+  moveButton.addEventListener("click", () => {
+    if (!item || !can) return
+    moving = { item, text: part("fh-card-text").textContent ?? "" }
+    can = null
+    say("Tap the card it is to stand after, or in.")
+  })
+  part("fh-card-stay").addEventListener("click", () => {
+    forget()
+    show(null)
+  })
   part("fh-card-line").addEventListener("click", () => {
     if (shown) editor.toLine(page, shown)
   })
@@ -137,7 +198,7 @@ export function cardPanel(editor: Editor) {
     },
     /** `file` was edited otherwise, so where the card stands in it is not known. */
     changed: (file: string) => {
-      if (item?.file !== file) return
+      if (item?.file !== file && moving?.item.file !== file) return
       forget()
       show(null)
     },

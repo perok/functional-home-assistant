@@ -195,7 +195,9 @@ brings the new one without touching your files.
   until you save, and *Undo* takes a change back. A loop, a `when` and
   a `...` are passed as one. A card can be moved where it is written as an item
   of a list; where a loop or a function of yours makes it, the editor says so.
-  *Remove* takes it out of the text, with the comments about it.
+  *Remove* takes it out of the text, with the comments about it. *Move to…*
+  takes it further: tap another card, and put it *After it*, or *Inside it* where
+  that is a row, a column or another that holds cards. It stays in its file.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, `/edit` shows why

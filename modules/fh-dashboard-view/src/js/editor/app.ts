@@ -8,7 +8,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
-import { cardPanel, type Can, type Written } from "./card"
+import { cardPanel, type Can, type Put, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
@@ -290,15 +290,20 @@ listen<{ id: string } | { problem: BuildError | null }>(cfg.basePath + "edit/dra
 })
 
 let drafted: string | null = "{}"
+let sent: Promise<void> = Promise.resolve()
 /** Shows what is unsaved. Not at each letter: half of an edit does not build. */
 async function draftText() {
   if (!draft) return
   if (current && view) current.left = view.state
   const texts = JSON.stringify(Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()])))
-  if (texts === drafted) return
+  // On its way is not there yet: what asks next would be answered of the text before.
+  if (texts === drafted) return sent
   drafted = texts
-  const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
-  if (!res.ok) drafted = null
+  sent = sent.then(async () => {
+    const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
+    if (!res.ok) drafted = null
+  }).catch(() => { drafted = null })
+  return sent
 }
 
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
@@ -323,6 +328,11 @@ const card = cardPanel({
     const body = JSON.stringify({ text, item })
     const res = await fetch(cfg.basePath + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : null
+  },
+  async move(text, item, to, where): Promise<Put> {
+    const body = JSON.stringify({ text, item, to, where })
+    const res = await fetch(cfg.basePath + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : {}
   },
   async edit(name, text, { changes: made, item }) {
     const file = files.find((f) => f.name === name)
