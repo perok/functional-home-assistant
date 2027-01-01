@@ -180,6 +180,9 @@ The editor's place shows the *Text* or the picked card's *Form*. The form has a 
 makes it, the same as *Add…* has, and for each option it is given; each change is an edit of that argument alone
 (`CardCall`, the command `set`).
 
+- **What a card is called is an annotation on its function**, `@c.InEditor { title = … }`, which an author's
+  own takes as well. Pkl refuses a misspelled one, where a convention inside a doc comment would be
+  passed over in silence. An argument can have none, so a field is called what the argument is.
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a

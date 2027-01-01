@@ -511,14 +511,7 @@ class EditorSmokeSuite extends SmokeSuite {
       val inside = page.locator("#fh-add-inside")
       def add(name: String): Unit = {
         page.locator("#fh-card-add").click()
-        page
-          .locator("#fh-add-cards button")
-          .filter(
-            new Locator.FilterOptions()
-              .setHasText(java.util.regex.Pattern.compile(s"^$name\\b"))
-          )
-          .first
-          .click()
+        page.locator(s"#fh-add-cards button[data-name='$name']").click()
       }
       card(page, "c.column(new {\n  c.title(\"one\")\n})")
       page.locator("#fh-pick").click()
@@ -534,14 +527,15 @@ class EditorSmokeSuite extends SmokeSuite {
 
       page.locator("#fh-card-add").click()
       // There, and not to be chosen.
-      assertThat(
-        page
-          .locator("#fh-add-cards button")
-          .filter(
-            new Locator.FilterOptions()
-              .setHasText(java.util.regex.Pattern.compile("^iff\\b"))
-          )
-      ).isDisabled()
+      assertThat(page.locator("#fh-add-cards button[data-name=iff]"))
+        .isDisabled()
+      // Found by what it is called, and by its name in the text.
+      for (find <- List("heading", "title")) {
+        page.locator("#fh-add-find").fill(find)
+        assertThat(page.locator("#fh-add-cards button[data-name=title]"))
+          .containsText("Heading")
+      }
+      page.locator("#fh-add-close").click()
       add("title")
       assertThat(inside).isDisabled()
       page.locator("#fh-add-takes input").fill("two")

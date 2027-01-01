@@ -1,6 +1,6 @@
 import { has, type Option } from "./combo"
 import { el, part } from "./dom"
-import { type Arg, type Card, type Catalogue, docOf, type Field, fieldsOf, labelled } from "./fields"
+import { type Arg, type Card, type Catalogue, docOf, type Field, fieldsOf, labelled, titleOf } from "./fields"
 import type { Where } from "./card"
 
 /** A card as chosen (`NewCard`). */
@@ -44,10 +44,11 @@ export function addForm(on: {
     list.hidden = false
     one.hidden = true
     if (!all) return
-    const found = all.cards.filter((c) => has(`${c.name} ${c.doc} ${c.from}`, find.value))
+    const found = all.cards.filter((c) => has(`${titleOf(c)} ${c.name} ${c.doc} ${c.from}`, find.value))
     const listed = (c: Card) => {
       const own = c.from.startsWith("@") ? "" : ` ${c.from}`
-      const button = el("button", { type: "button", disabled: !askable(c) }, c.name, " ", el("small", {}, ...docOf(c.doc.split("\n\n")[0]), own))
+      const button = el("button", { type: "button", disabled: !askable(c) }, titleOf(c), " ", el("small", {}, ...(c.title ? docOf(`\`${c.name}\` `) : []), ...docOf(c.doc.split("\n\n")[0]), own))
+      button.dataset.name = c.name
       button.addEventListener("click", () => choose(c))
       return el("li", {}, button)
     }
@@ -63,7 +64,7 @@ export function addForm(on: {
     if (!all) return
     const fields = fieldsOf(card, all, on.pages()).filter((f) => f !== null)
     chosen = { card, fields }
-    part("fh-add-name").textContent = card.name
+    part("fh-add-name").textContent = titleOf(card)
     part("fh-add-doc").replaceChildren(...docOf(card.doc))
     part("fh-add-takes").replaceChildren(
       ...fields.flatMap(({ element }, i) => (element ? [labelled(card.takes![i], element)] : [])),

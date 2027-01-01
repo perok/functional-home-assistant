@@ -27,6 +27,8 @@ class Card {
   from: String
   /// `climate.thermostat` where `from` has it in a module of its own.
   name: String
+  /// Of its `@c.InEditor`, where it has one.
+  title: String?
   doc: String
   /// It returns a list of cards.
   several: Boolean
@@ -134,6 +136,7 @@ local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<C
     functions.map((f) -> new Card {
       from = file
       name = prefix + f.name
+      title = titleOf(f)
       doc = f.docComment ?? ""
       several = isCards(f.returnType)
       takes = parametersOf(f)
@@ -144,11 +147,15 @@ local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<C
         .map((p) -> new Card {
           from = file
           name = prefix + p.name
+          title = titleOf(p)
           doc = p.docComment ?? ""
           several = false
           takes = null
           options = null
         })
+
+local function titleOf(m: reflect.Property|reflect.Method): String? =
+  (m.annotations.findOrNull((a) -> a is nodeMod.InEditor) as nodeMod.InEditor?)?.title
 
 local function classesOf(cls: reflect.Class): List<String> =
   if (cls.superclass == null) List() else List(cls.name) + classesOf(cls.superclass)
