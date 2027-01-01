@@ -1,5 +1,6 @@
 package fh.view.functional
 
+import fh.view.history.{HistoryFetch}
 import fh.view.testkit.DumpOnTimeout
 
 import fh.view.testkit.Sets
@@ -49,7 +50,7 @@ class DecisionFetchServedSuite extends DumpOnTimeout {
                         Map(
                           "past" -> ValueExpr(
                             Value.Fetch(
-                              FetchTemplate.History(
+                              HistoryFetch(
                                 left.entityId,
                                 Choice.Fixed(Windows.hour)
                               )

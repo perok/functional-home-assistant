@@ -26,8 +26,7 @@ import fh.view.runtime.session.{
 import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.{Instance, Provider, Providers}
+import fh.view.fetch.{Instance, Lives, Provider, Providers}
 import fh.view.model.{
   Access,
   CallId,
@@ -692,11 +691,12 @@ class Server(
     * own of each provider. It looks the session up by name, so it can be had
     * before the session is.
     */
-  private def fetchesFor(conn: String): IO[Option[Providers]] =
+  private def fetchesFor(conn: String): IO[Option[Providers]] = {
+    val each = providers.filter(_.declared.lives == Lives.WithSession)
     fetches
-      .filter(_ => providers.nonEmpty)
+      .filter(_ => each.nonEmpty)
       .traverse(shared =>
-        providers
+        each
           .traverse(p =>
             Instance
               .whileShown(
@@ -713,6 +713,7 @@ class Server(
           )
           .map(own => shared.withOwn(own.toMap))
       )
+  }
 
   /** A stream registers the session it minted only once its body runs. One that
     * never does (the slug is not served, or the response was dropped first)
@@ -854,10 +855,10 @@ object Server {
       meters: Meters,
       windows: SessionWindows,
       minifier: Minifier,
-      historyClock: IO[java.time.Instant],
+      clock: IO[java.time.Instant],
       providers: List[Provider.Placed]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, loggerFactory, historyClock)
+    fetchesOf(providers, loggerFactory, clock)
       .flatMap(fetches =>
         withSite(
           actions(feed.api),
@@ -879,35 +880,22 @@ object Server {
         )
       )
 
-  private[runtime] def historyFetches(
-      api: HomeAssistantApi[IO],
+  /** What everyone is answered from, started here. */
+  private[runtime] def fetchesOf(
+      providers: List[Provider.Placed],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
   ): Resource[IO, Providers] = {
-    val log = loggerFactory.getLoggerFromName("fh.view.history")
-    for {
-      history <- History
-        .create(
-          SeriesSource.fromApi(api),
-          onFailure = (k, e) =>
-            log.warn(e)(
-              s"history of ${k.entityId} over ${k.window.key} could not " +
-                "be fetched; its charts show their error until a retry"
-            ),
-          now = clock
-        )
-        .toResource
-      resolver <- Providers
-        .create(
-          history,
-          onFailure = (k, e) =>
-            log.warn(e)(
-              s"${Step.key(k.stage)} of ${k.question._2} failed; " +
-                "it shows its error until a retry"
-            ),
-          now = clock
-        )
-    } yield resolver
+    val log = loggerFactory.getLoggerFromName("fh.view.fetch")
+    Providers.create(
+      providers.filter(_.declared.lives == Lives.WithServer),
+      onFailure = (k, e) =>
+        log.warn(e)(
+          s"${Step.key(k.stage)} of ${k.question} failed; " +
+            "it shows its error until a retry"
+        ),
+      now = clock
+    )
   }
 
   /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind

@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import fh.view.testkit.{HouseFixture, PklWorkspace}
@@ -35,7 +36,7 @@ class BuildErrorSuite extends munit.FunSuite {
          |""".stripMargin
     )
     DashboardBuild
-      .evalSite(ws)
+      .evalSite(ws, providers = List(HistoryProvider.declared))
       .flatMap((site, _) =>
         IO.fromOption(site.islands.collectFirst { case (_, Left(why)) => why })(
           AssertionError("the site compiles")

@@ -3,7 +3,7 @@ package fh.view.fetch
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.history.{ChartDraw, ChartStage, History, Window}
+import fh.view.history.{ChartDraw, ChartStage}
 import fh.view.model.{NodeId, Step}
 
 import api.homeassistant.ws.domain.HaUser
@@ -13,18 +13,6 @@ import io.circe.{Decoder, Json}
 
 import java.time.Instant
 import scala.concurrent.duration.FiniteDuration
-
-/** Who a fetch reads as — part of every provider cache key, because HA scopes
-  * recorder data by user and a per-user provider must not share by omission.
-  */
-opaque type FetchIdentity = String
-
-object FetchIdentity {
-
-  val Instance: FetchIdentity = "instance"
-
-  def user(id: String): FetchIdentity = s"user:$id"
-}
 
 /** What a provider answers with: data (never markup — that is the stage's), the
   * version it became current at, and how long it is the newest.
@@ -76,20 +64,28 @@ object Staged {
       Staged(FailedVersion, "Chart unavailable", isLabel = true)
 }
 
-/** A fetch as a provider answers it, with any node variable's choice already
-  * made.
+/** A fetch as a provider answers it, with any choice of its input already made.
   */
-enum FetchRequest derives CanEqual {
-  case History(entityId: String, window: Window)
+final case class FetchRequest(provider: String, name: String, input: Json)
+    derives CanEqual {
 
-  /** One of what a [[Provider]] declares. Each session has an instance of its
-    * own, so whatever reads one is per viewer, as what reads a variable is.
-    */
-  case Asked(provider: String, name: String)
+  // A key in every render, where hashing its JSON each time would show.
+  override val hashCode: Int = (provider, name, input).hashCode
 
-  def ofSession: Boolean = this match
-    case _: History => false
-    case _: Asked   => true
+  override def toString: String =
+    FetchRequest.text(provider, name, FetchRequest.inputText(input))
+}
+
+object FetchRequest {
+  private[view] def inputText(input: Json): String =
+    if (input.isNull) "" else input.noSpaces
+
+  private[view] def text(
+      provider: String,
+      name: String,
+      input: String
+  ): String =
+    s"$provider.$name" + (if (input.isEmpty) "" else s"($input)")
 }
 
 /** A command as a call declares it: one of what the [[Provider]] `provider`
@@ -107,10 +103,10 @@ final case class ProviderCommand(provider: String, name: String)
   */
 enum FetchKey derives CanEqual {
 
-  /** Its window written down: the one request it can ask. */
+  /** Its input written down: the one request it can ask. */
   case Closed(request: FetchRequest)
 
-  /** Its window chosen: the declaration's content, and each node variable it
+  /** Its input chosen: the declaration's content, and each node variable it
     * reads named by its declaration, its value left free. A reader's values
     * close it into a request.
     */
@@ -136,10 +132,10 @@ object FetchKey {
   * to be known to share one.
   */
 final class Providers private (
-    history: History,
     chart: ChartDraw,
     staged: SharedCache[Providers.StageKey, String],
     rolls: Rolls,
+    shared: Map[String, (Access, Running)],
     own: Map[String, (Access, Running)],
     viewer: Option[HaUser]
 ) {
@@ -147,28 +143,20 @@ final class Providers private (
 
   /** As one session asks: what is shared, and its `own` instances. */
   def withOwn(own: Map[String, (Access, Running)]): Providers =
-    new Providers(history, chart, staged, rolls, own, viewer)
+    new Providers(chart, staged, rolls, shared, own, viewer)
 
   /** Asked by `viewer`; by nobody until this says. */
   def as(viewer: Option[HaUser]): Providers =
-    new Providers(history, chart, staged, rolls, own, viewer)
+    new Providers(chart, staged, rolls, shared, own, viewer)
 
   /** `keys` are the declarations closed into `request`, told of once the answer
     * holds no more.
     */
   def answer(
-      identity: FetchIdentity,
       request: FetchRequest,
       keys: Iterable[FetchKey]
   ): IO[Answer] =
-    request match {
-      case FetchRequest.History(entityId, window) =>
-        rolls.watched(request, keys)(
-          history.answer(identity, entityId, window)
-        )
-      case asked: FetchRequest.Asked =>
-        instance(asked.provider).flatMap(_.answer(asked, keys))
-    }
+    instance(request.provider).flatMap(_.answer(request, keys))
 
   /** Runs `command` once, for the session these are; what it gives back. */
   def run(command: ProviderCommand, input: Json): IO[Json] =
@@ -178,6 +166,7 @@ final class Providers private (
   private def instance(provider: String): IO[Running] =
     own
       .get(provider)
+      .orElse(shared.get(provider))
       .toRight(FHError.badCondition(s"this page has no provider '$provider'"))
       .flatMap((access, i) =>
         Either.cond(
@@ -197,15 +186,14 @@ final class Providers private (
     rolls.ticks(rolled)
 
   def stage(
-      identity: FetchIdentity,
       fetch: FetchRequest,
       stage: Step.FetchStage,
       answered: Answer
   ): IO[Staged] =
     // A session's has nobody to share it with, and would outlive it.
-    (if (fetch.ofSession) run(stage, answered.data)
+    (if (own.contains(fetch.provider)) run(stage, answered.data)
      else
-       staged.get(StageKey((identity, fetch), stage, answered.version))(
+       staged.get(StageKey(fetch, stage, answered.version))(
          run(stage, answered.data)
        )).map(Staged(answered.version, _))
 
@@ -219,42 +207,43 @@ final class Providers private (
 
 object Providers {
 
-  /** Who asked, and what: identity is part of it because what a provider
-    * answers may depend on who reads.
-    */
-  type Question = (FetchIdentity, FetchRequest)
-
   /** The question is in the key because a version alone does not name an answer
     * — two sensors over one window share a bucket. The stage carries every
     * style field: a 600px drawing served for a 300px ask is a squashed axis
     * rather than a visible error.
     */
   final case class StageKey(
-      question: Question,
+      question: FetchRequest,
       stage: Step.FetchStage,
       version: Long
   )
 
-  /** A staged value needs no expiry: it is replaced in place when its answer's
+  /** `shared` are started here, and end with it.
+    *
+    * A staged value needs no expiry: it is replaced in place when its answer's
     * version moves.
     */
   def create(
-      history: History,
+      shared: List[Provider.Placed],
       chart: ChartDraw = ChartStage.svg,
       failureTtl: FiniteDuration = SharedCache.FailureTtl,
       onFailure: SharedCache.OnFailure[StageKey] = SharedCache.ignore,
       now: IO[Instant] = IO.realTimeInstant
   ): Resource[IO, Providers] =
-    (
-      SharedCache
+    for {
+      staged <- SharedCache
         .create[StageKey, String](
           (added, other) =>
             other.question != added.question || other.stage != added.stage,
           failureTtl,
           onFailure
         )
-        .toResource,
-      Rolls.create(now, failureTtl)
-    )
-      .mapN(new Providers(history, chart, _, _, Map.empty, None))
+        .toResource
+      rolls <- Rolls.create(now, failureTtl)
+      running <- shared.traverse(p =>
+        p.open.map(i =>
+          p.declared.name -> (p.declared.access, Instance.shared(i, rolls))
+        )
+      )
+    } yield new Providers(chart, staged, rolls, running.toMap, Map.empty, None)
 }

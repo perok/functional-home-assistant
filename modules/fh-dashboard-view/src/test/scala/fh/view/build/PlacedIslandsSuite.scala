@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{Dashboard, LayoutNode, PagePath, SitePaths, Theme}
@@ -17,7 +18,9 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     evaluated(s"card = (c.islands) { islands {\n$islands\n} }")
 
   private def decodedSite(body: String): IO[Site.Decoded] =
-    evaluated(body).flatMap(Site.decode(_))
+    evaluated(body).flatMap(
+      Site.decode(_, providers = List(HistoryProvider.declared))
+    )
 
   private def evaluated(body: String): IO[io.circe.Json] =
     IO.blocking(
@@ -260,11 +263,15 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     for {
       both <- siteJson(s"""$linking
         |  ["up"] = room""".stripMargin)
-      before <- Site.decode(both)
+      before <- Site.decode(both, providers = List(HistoryProvider.declared))
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 3)
       alone <- siteJson(linking)
-      after <- Site.decode(alone, live = live)
+      after <- Site.decode(
+        alone,
+        providers = List(HistoryProvider.declared),
+        live = live
+      )
     } yield assert(
       after.islands.toMap.apply("home").left.exists(_.contains("'up'")),
       clue = after.islands
@@ -416,10 +423,14 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         )
       )
     for {
-      before <- site("day").flatMap(Site.decode(_))
+      before <- site("day").flatMap(
+        Site.decode(_, providers = List(HistoryProvider.declared))
+      )
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 4, clue = before.islands)
-      after <- site("night").flatMap(Site.decode(_, live = live))
+      after <- site("night").flatMap(
+        Site.decode(_, providers = List(HistoryProvider.declared), live = live)
+      )
     } yield assertEquals(
       after.islands.collect {
         case (n, Right(v)) if v.dashboard ne live(n).dashboard => n
@@ -438,7 +449,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           .top
           .get
       )
-      .flatMap(Site.decode(_))
+      .flatMap(Site.decode(_, providers = List(HistoryProvider.declared)))
       .map(d =>
         assert(
           failures(d)("reader").contains("island 'up' does not build"),
@@ -464,13 +475,14 @@ class PlacedIslandsSuite extends DumpOnTimeout {
             |""".stripMargin
         )
         .value
-    ).flatMap(Site.decode(_).attempt)
-      .map(r =>
-        assert(
-          r.left.exists(_.getMessage.contains("'loop' is inside itself")),
-          clue = r
-        )
+    ).flatMap(
+      Site.decode(_, providers = List(HistoryProvider.declared)).attempt
+    ).map(r =>
+      assert(
+        r.left.exists(_.getMessage.contains("'loop' is inside itself")),
+        clue = r
       )
+    )
   }
 
   test("a link may go to the add-on's own pages, and no island has their key") {

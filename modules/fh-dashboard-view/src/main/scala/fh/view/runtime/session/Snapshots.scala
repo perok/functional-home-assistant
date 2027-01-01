@@ -5,14 +5,7 @@ import cats.syntax.all.*
 import fh.view.runtime.decide.{Shared, SourceKey, Viewer}
 import fh.view.runtime.homeassistant.{HeldAnswer, StateStore}
 import fh.view.runtime.render.{Renderer, VarEnv}
-import fh.view.fetch.{
-  FetchIdentity,
-  FetchKey,
-  FetchRequest,
-  Providers,
-  FetchSnapshot,
-  Staged
-}
+import fh.view.fetch.{FetchKey, FetchRequest, Providers, FetchSnapshot, Staged}
 import fh.view.model.{SlotRead, Step}
 import fs2.Stream
 import org.typelevel.log4cats.Logger
@@ -314,8 +307,7 @@ private[runtime] final class Snapshots(
           .resolve(
             resolver,
             qs,
-            env,
-            FetchIdentity.Instance
+            env
           )
       // Keep the env: `FetchSnapshot.empty` would resolve declared values.
       case _ => IO.pure(FetchSnapshot.of(Map.empty, env))

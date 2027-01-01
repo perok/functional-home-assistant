@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, SourceKey}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.render.{Patches, VarEnv}
@@ -15,7 +16,6 @@ import fh.view.model.{
   CardDef,
   Dashboard,
   LayoutNode,
-  FetchTemplate,
   Choice,
   SlotRead,
   Step,
@@ -23,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   TemplateSlot
 }
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.testkit.PklFixture
 
 /** A pull asks for the reads of what it renders, and nothing else — most pulls
@@ -50,7 +50,7 @@ class PullReadsSuite extends munit.FunSuite {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate.History(entity, Choice.Fixed(Windows.day))
+                HistoryFetch(entity, Choice.Fixed(Windows.day))
               ),
               List(Step.Chart())
             ),
@@ -117,7 +117,7 @@ class PullReadsSuite extends munit.FunSuite {
         Reached(0L, 0L)
       )
       reads <- seen.get
-    } yield reads.collect { case SlotRead(FetchRequest.History(e, _), _, _) =>
+    } yield reads.collect { case SlotRead(HistoryRequest(e, _), _, _) =>
       e
     }.toSet).unsafeRunSync()
   }

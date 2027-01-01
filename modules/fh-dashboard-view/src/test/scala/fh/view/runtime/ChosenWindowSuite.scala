@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.PagePart
@@ -7,7 +8,7 @@ import fh.view.testkit.{Conds, Sets}
 
 import fh.view.testkit.Slots
 
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.{ChartStyle, Window, Windows}
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.{declared, st}
@@ -40,7 +41,7 @@ class ChosenWindowSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate.History("sensor.t", window)),
+              Value.Fetch(HistoryFetch("sensor.t", window)),
               List(style),
               default = Some(Lit.Text("no window"))
             ),
@@ -63,7 +64,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     )
 
   private def readOf(w: Window) =
-    SlotRead(FetchRequest.History("sensor.t", w), style)
+    SlotRead(HistoryRequest("sensor.t", w), style)
 
   private def at(state: String) =
     Shared.of(Map(span -> st(span, state), "sensor.t" -> st("sensor.t", "1")))
@@ -113,7 +114,7 @@ class ChosenWindowSuite extends munit.FunSuite {
   test("a key is text, a bool or a whole number, and each case spells it") {
     refused(
       dash(chosenBy(ValueExpr(Value.Literal(Lit.Real(1.5))))),
-      "chooses its window by a real"
+      "chooses its question by a real"
     )
     refused(
       dash(
@@ -122,7 +123,7 @@ class ChosenWindowSuite extends munit.FunSuite {
           Case(Lit.Bool(true), Windows.day)
         )
       ),
-      "has the case 'true', a bool, where its window is chosen by a text"
+      "has the case 'true', a bool, where its question is chosen by a text"
     )
     refused(
       dash(
@@ -138,7 +139,7 @@ class ChosenWindowSuite extends munit.FunSuite {
 
   test("a decision's window is written down, even one state would pick") {
     val past =
-      ValueExpr(Value.Fetch(FetchTemplate.History("sensor.t", byState())))
+      ValueExpr(Value.Fetch(HistoryFetch("sensor.t", byState())))
     val guard = ValueExpr(Value.Cel("size(past) > 0", Map("past" -> past)))
     val set = Sets.node(
       candidates = List("sensor.t"),
@@ -152,7 +153,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     )
     refused(
       dash(set),
-      "whose window is chosen: a decision's window is written down"
+      "whose question is chosen: a decision's question is written down"
     )
   }
 
@@ -215,7 +216,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     "a `by` that reads a fetch is refused, not thrown at its declared value"
   ) {
     val past = ValueExpr(
-      Value.Fetch(FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day)))
+      Value.Fetch(HistoryFetch("sensor.t", Choice.Fixed(Windows.day)))
     )
     val by = ValueExpr(
       Value.Cel("size(past) > 0 ? '24h' : '4h'", Map("past" -> past))
@@ -225,7 +226,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     // It types, so only the fetch rule stands between it and evaluating `by`.
     assert(!errs.exists(_.contains("does not type")), clue = errs)
     assert(
-      errs.exists(_.contains("chooses its window by a fetch")),
+      errs.exists(_.contains("chooses its question by a fetch")),
       clue = errs
     )
   }
@@ -235,7 +236,7 @@ class ChosenWindowSuite extends munit.FunSuite {
       dash(
         chosenBy(ValueExpr.literal("4h"), Case(Lit.Text("24h"), Windows.day))
       ),
-      "chooses its window by a value no case takes: '4h' is not one of 24h"
+      "chooses its question by a value no case takes: '4h' is not one of 24h"
     )
   }
 }

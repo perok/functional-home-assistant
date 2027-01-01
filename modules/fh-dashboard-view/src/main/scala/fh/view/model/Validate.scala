@@ -179,8 +179,8 @@ private[model] object Validate:
             .flatten
       }
 
-    /** A chosen window's `by` ([[chosenErrors]]); every window it could pick is
-      * one HA answers. A viewer's value is checked at the write.
+    /** A chosen input's `by` ([[chosenErrors]]). What is asked is checked where
+      * the providers are known ([[Dashboard.undeclared]]).
       */
     def askErrors(
         nodeId: String,
@@ -188,16 +188,16 @@ private[model] object Validate:
         template: FetchTemplate,
         scope: Dashboard.Declared
     ): List[String] =
-      val at = s"$nodeId: slot '$name'"
-      template match
-        case FetchTemplate.History(_, window) =>
-          val problems =
-            window.all.flatMap(_.problem).distinct.map(p => s"$at $p")
-          window match
-            case Choice.Fixed(_)     => problems
-            case c: Choice.Chosen[?] =>
-              chosenErrors(at, "its window", "the window", c, scope) ++ problems
-        case _: FetchTemplate.Asked => Nil
+      template.input match
+        case Choice.Fixed(_)     => Nil
+        case c: Choice.Chosen[?] =>
+          chosenErrors(
+            s"$nodeId: slot '$name'",
+            "its question",
+            "the question",
+            c,
+            scope
+          )
 
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
@@ -1286,30 +1286,29 @@ private[model] object Validate:
         }
 
     // A decision's reads are what it asks every version, whoever is viewing,
-    // so its window is written down: one chosen by state would be a pick per
+    // so its question is written down: one chosen by state would be a pick per
     // version, and one a viewer's variable chooses would be asked per viewer.
     // Lifting it: resolve the decision's fetches at the viewer's values (the
     // memo's key already carries them) and answer them with the viewer's env
     // (`Snapshots.decisionAnswers`); reopen when a card needs a decision over a
-    // chosen window.
+    // chosen question.
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>
-        f match
-          case FetchTemplate.Asked(provider, _) =>
+        f.input match
+          case _ if f.ofSession =>
             List(
-              s"$where reads the $provider, whose answer is one " +
+              s"$where reads the ${f.provider}, whose answer is one " +
                 "page's own: a decision asks what is the same for every viewer"
             )
-          case FetchTemplate.History(_, Choice.Chosen(by, _, _))
-              if by.variables.nonEmpty =>
+          case Choice.Chosen(by, _, _) if by.variables.nonEmpty =>
             by.variables.map(v =>
-              s"$where reads the fetch '${f.key}': a decision asks for its " +
-                s"fetches every version, so its window cannot read the variable '$v'"
+              s"$where reads the fetch '${f.provider}.${f.name}': a decision asks for its " +
+                s"fetches every version, so its question cannot read the variable '$v'"
             )
-          case FetchTemplate.History(_, _: Choice.Chosen[?]) =>
+          case _: Choice.Chosen[?] =>
             List(
-              s"$where reads the fetch '${f.key}', whose window is chosen: a " +
-                "decision's window is written down"
+              s"$where reads the fetch '${f.provider}.${f.name}', whose question is chosen: a " +
+                "decision's question is written down"
             )
           case _ => Nil
       )

@@ -1,17 +1,17 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.Datastar
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.{ChartStyle, Windows}
 import fh.view.model.{
   CardDef,
   Choice,
   Dashboard,
-  FetchTemplate,
   LayoutNode,
   Lit,
   Op,
@@ -30,7 +30,7 @@ import fh.view.model.{
 class SlotTypeSuite extends munit.FunSuite {
 
   private val fetch =
-    FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day))
+    HistoryFetch("sensor.t", Choice.Fixed(Windows.day))
 
   private def errors(hole: String, slot: TemplateSlot) =
     Dashboard(
@@ -199,7 +199,7 @@ class SlotTypeSuite extends munit.FunSuite {
       )
     )
     val read =
-      SlotRead(FetchRequest.History("sensor.t", Windows.day), Step.Json)
+      SlotRead(HistoryRequest("sensor.t", Windows.day), Step.Json)
     val html = TestRenderer(d)
       .renderBodyTraced(
         Shared.of(Map.empty),

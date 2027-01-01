@@ -8,6 +8,7 @@ import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
 import fh.view.fetch.Provider
+import fh.view.history.{HistoryProvider, SeriesSource}
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
 import fh.view.runtime.http.{AssetCache, Server}
 import fh.view.runtime.editor.{
@@ -242,7 +243,7 @@ object ServerApp extends IOApp {
 
   /** What a dashboard may ask of, which [[assemble]] starts. */
   private[view] val declared: List[Provider.Declared] =
-    List(EditorProvider.declared)
+    List(HistoryProvider.declared, EditorProvider.declared)
 
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
@@ -489,6 +490,13 @@ object ServerApp extends IOApp {
       // A draft's pages are served by one beside the server that opens it.
       ownServer <- Deferred[IO, Server].toResource
       running = List(
+        HistoryProvider.on(
+          HistoryProvider.Needs(
+            SeriesSource.fromApi(feed.api),
+            edges.historyClock,
+            loggerFactory.getLoggerFromName("fh.view.history")
+          )
+        ),
         EditorProvider.on(
           EditorProvider.Needs(
             openDraft,
@@ -523,7 +531,7 @@ object ServerApp extends IOApp {
         meters = meters,
         windows = edges.sessionWindows,
         minifier = edges.minifier,
-        historyClock = edges.historyClock,
+        clock = edges.historyClock,
         providers = running
       )
       _ <- ownServer.complete(server).toResource

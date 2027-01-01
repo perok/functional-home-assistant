@@ -60,7 +60,7 @@ passes the suites.
 1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
    current value, and reports only real changes: it owns its "is different". It knows which of its
    keys are read and nothing else about a dashboard (the store is told by each dashboard,
-   `StateStore.watch`; a fetch provider learns its keys from the requests it answers, and is asked again at a roll only while a page shows a reader, ADR 0031). Adding a
+   `StateStore.watch`; the fetches' keys come from the requests answered (`Rolls`), and a provider is asked again at a roll only while a page shows a reader, ADR 0031). Adding a
    source touches the source and the index, nothing in the core. The core asks a key for its scope,
    never its kind.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
@@ -706,8 +706,8 @@ be read by a decision (ADR 0034, §1a).
 
 ```
 which fetches   Renderer.fetchesForPage / readsForPull: walked over the INDEX, only what will show,
-                a slot's only while its `valueWhile` holds, a chosen window at the viewer's values
-the answers     FetchSnapshot.resolve -> Providers.answer -> History, or the session's own
+                a slot's only while its `valueWhile` holds, a chosen input at the viewer's values
+the answers     FetchSnapshot.resolve -> Providers.answer -> the provider's instance, the session's own or the shared
                 one call per question, one stage (a drawing, its JSON) per (question, stage, version)
 the walk        reads them, with the viewer's values beside them in the same snapshot
 ```
@@ -869,7 +869,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | the member graph | `runtime/decide/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/decide/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| what one page alone is answered, and for how long | `fetch/Provider.scala`, what is declared; `fetch/Instance.scala` · `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the editor's, `runtime/editor/EditorProvider.scala`, and what it does at a press, `runtime/editor/EditorCommands.scala` |
+| what a provider is asked, by whom and for how long | `fetch/Provider.scala`, what is declared; `history/HistoryProvider.scala`, the shared one; `fetch/Instance.scala` · `shared`, `whileShown`; `runtime/http/Server.scala` · `fetchesFor`; `runtime/session/Snapshots.scala` · `answerFor`, `shows`; the editor's, `runtime/editor/EditorProvider.scala`, and what it does at a press, `runtime/editor/EditorCommands.scala` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |

@@ -1,5 +1,7 @@
 package fh.view.runtime.editor
 
+import fh.view.fetch.FetchRequest
+import io.circe.Json
 import cats.effect.{IO, Ref, Resource}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import cats.syntax.all.*
@@ -99,7 +101,7 @@ class EditorServesSuite extends CatsEffectSuite {
         )
         .open
         .evalMap(
-          _.answer("build")
+          _.answer(FetchRequest("editor", "build", Json.Null))
             .flatMap(_.data.hcursor.get[String]("draft").liftTo[IO])
         ),
       mounts,

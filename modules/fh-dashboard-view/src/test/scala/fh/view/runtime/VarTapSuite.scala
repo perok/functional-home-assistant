@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.{PageActions, PageWire}
 import fh.view.runtime.render.SseFrame
@@ -21,7 +22,6 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   NodeId,
-  FetchTemplate,
   Value,
   ValueExpr,
   TemplateSlot
@@ -61,7 +61,7 @@ class VarTapSuite extends ServerHarness {
         "chart" -> TemplateSlot(
           ValueExpr(
             Value.Fetch(
-              FetchTemplate.History(
+              HistoryFetch(
                 "sensor.a",
                 DashboardBuilders.chosenBy("window", Windows.presets)
               )
@@ -95,7 +95,7 @@ class VarTapSuite extends ServerHarness {
               "chart" -> TemplateSlot(
                 ValueExpr(
                   Value.Fetch(
-                    FetchTemplate.History(
+                    HistoryFetch(
                       "sensor.b",
                       DashboardBuilders.chosenBy("w", Windows.presets)
                     )
@@ -317,7 +317,7 @@ class VarTapSuite extends ServerHarness {
                 "chart" -> TemplateSlot(
                   ValueExpr(
                     Value.Fetch(
-                      FetchTemplate.History(
+                      HistoryFetch(
                         entity,
                         DashboardBuilders.chosenBy("window", Windows.presets)
                       )

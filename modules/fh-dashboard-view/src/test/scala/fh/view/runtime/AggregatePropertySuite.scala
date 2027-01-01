@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.{Evaluator, Shared, SourceKey, SourceLog, Viewer}
 import fh.view.runtime.homeassistant.{
   EntityState,
@@ -358,7 +359,7 @@ class AggregatePropertySuite extends HedgehogSuite {
         "size(past) > 0",
         Map(
           "past" -> ValueExpr(
-            Value.Fetch(FetchTemplate.History("sensor.t", window))
+            Value.Fetch(HistoryFetch("sensor.t", window))
           )
         )
       )

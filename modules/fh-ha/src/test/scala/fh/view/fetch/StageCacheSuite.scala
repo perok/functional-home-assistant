@@ -6,7 +6,14 @@ import io.github.iltotore.iron.autoRefine
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.history.{ChartStyle, History, Series, SeriesSource, Windows}
+import fh.view.history.{
+  ChartStyle,
+  Histories,
+  HistoryRequest,
+  Series,
+  SeriesSource,
+  Windows
+}
 import fh.view.model.Step
 import io.circe.Json
 import io.circe.syntax.*
@@ -18,7 +25,7 @@ import io.circe.syntax.*
 class StageCacheSuite extends DumpOnTimeout {
 
   private def question(entity: String): FetchRequest =
-    FetchRequest.History(entity, Windows.day)
+    HistoryRequest(entity, Windows.day)
 
   private val q = question("sensor.t")
 
@@ -49,9 +56,10 @@ class StageCacheSuite extends DumpOnTimeout {
       failureTtl: scala.concurrent.duration.FiniteDuration =
         SharedCache.FailureTtl
   ): IO[Providers] =
-    History
-      .create(unused)
-      .flatMap(Providers.create(_, draw, failureTtl).allocated.map(_._1))
+    Providers
+      .create(List(Histories.over(unused)), draw, failureTtl)
+      .allocated
+      .map(_._1)
 
   private def fixture(
       draw: (Series, ChartStyle) => IO[String] = (_, s) =>
@@ -72,7 +80,6 @@ class StageCacheSuite extends DumpOnTimeout {
       answer: Json = data
   ): IO[String] =
     r.stage(
-      FetchIdentity.Instance,
       request,
       st,
       Answer(version, answer, Holds.Always)

@@ -12,13 +12,17 @@ import "../core/slot.pkl" as slotMod
 /// built.
 class BuildFetch extends slotMod.Fetch {
   provider = "editor"
-  name: "build" = "build"
+  name = "build"
+  gives = "json"
+  ofSession = true
 }
 
 /// The files there are to edit, and the pages there are to look at.
 class FilesFetch extends slotMod.Fetch {
   provider = "editor"
-  name: "files" = "files"
+  name = "files"
+  gives = "json"
+  ofSession = true
 }
 
 const local function command(n: String): slotMod.Command =

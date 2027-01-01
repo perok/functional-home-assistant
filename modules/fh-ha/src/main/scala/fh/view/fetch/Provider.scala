@@ -3,11 +3,13 @@ package fh.view.fetch
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.Access
+import fh.view.model.{Access, Gives}
 import io.circe.syntax.*
 import io.circe.{Decoder, Encoder, Json}
 import org.http4s.HttpRoutes
 import org.http4s.server.websocket.WebSocketBuilder2
+
+import java.util.{Collections, WeakHashMap}
 
 /** What a page can ask besides live state (ADR 0031), declared as a plain
   * value: the build reads it with nothing running. `A` is what runs, and
@@ -20,10 +22,10 @@ trait Provider[-Needs, A] {
   /** Who is answered, whatever the island that asks lets in. */
   def access: Access
 
+  def lives: Lives
+
   /** All that one instance holds, `address` being where what it serves is
-    * found, relative to the server's base as a page's links are. Each session
-    * has its own, from its first question until nothing asks or shows it
-    * ([[Instance.whileShown]]).
+    * found, relative to the server's base as a page's links are.
     */
   def start(needs: Needs, address: String): Resource[IO, A]
 
@@ -35,7 +37,13 @@ trait Provider[-Needs, A] {
   def serves: Option[A => Provider.Serving] = None
 
   final def declared: Provider.Declared =
-    Provider.Declared(name, access, fetches.map(_.name), commands.map(_.name))
+    Provider.Declared(
+      name,
+      access,
+      lives,
+      fetches.map(_.declared),
+      commands.map(_.name)
+    )
 
   final def on(needs: Needs): Provider.Ready =
     Provider.Ready(
@@ -44,11 +52,69 @@ trait Provider[-Needs, A] {
     )
 }
 
+/** When an instance starts and ends. */
+enum Lives derives CanEqual {
+
+  /** One for everyone, from server start to server stop. */
+  case WithServer
+
+  /** One each, from a session's first question until nothing asks or shows it
+    * ([[Instance.whileShown]]).
+    */
+  case WithSession
+}
+
 object Provider {
 
   type Serving = WebSocketBuilder2[IO] => HttpRoutes[IO]
 
-  final class Fetch[-A](val name: String, val answer: A => IO[Answer])
+  final class Fetch[-A] private (
+      val declared: FetchDeclared,
+      val answer: (A, FetchRequest) => IO[Answer]
+  ) {
+    def name: String = declared.name
+  }
+
+  object Fetch {
+
+    /** `problem` is why an input it can read is none to ask. */
+    def apply[A, I](
+        name: String,
+        gives: Gives,
+        problem: I => Option[String] = (_: I) => None
+    )(answer: (A, I) => IO[Answer])(using input: Decoder[I]): Fetch[A] = {
+      // A warm chart is asked for again and again by the same request, which its
+      // dashboard holds, and the entry goes with it.
+      val read = Collections.synchronizedMap(
+        new WeakHashMap[FetchRequest, Decoder.Result[I]]
+      )
+      new Fetch(
+        FetchDeclared(
+          name,
+          gives,
+          input
+            .decodeJson(_)
+            .fold(
+              e => Some(s"asks $name what it does not take: ${e.getMessage}"),
+              problem
+            )
+        ),
+        (a, request) =>
+          IO(read.computeIfAbsent(request, r => input.decodeJson(r.input)))
+            .flatMap(
+              _.leftMap(e => FHError.badCondition(e.getMessage)).liftTo[IO]
+            )
+            .flatMap(answer(a, _))
+      )
+    }
+  }
+
+  /** A fetch as the build checks one that asks it. */
+  final class FetchDeclared(
+      val name: String,
+      val gives: Gives,
+      val problem: Json => Option[String]
+  )
 
   final class Command[-A] private (
       val name: String,
@@ -84,7 +150,8 @@ object Provider {
   final case class Declared(
       name: String,
       access: Access,
-      fetches: List[String],
+      lives: Lives,
+      fetches: List[FetchDeclared],
       commands: List[String]
   )
 

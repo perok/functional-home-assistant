@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.effect.kernel.Ref
 import fh.view.runtime.decide.{Cel, Field, SourceKey, SourceLog}
 import fh.view.fetch.{FetchKey, FetchRequest}
-import fh.view.history.Series
+import fh.view.model.Gives
 import dev.cel.common.exceptions.CelAttributeNotFoundException
 import dev.cel.common.types.{CelType, MapType, SimpleType}
 import dev.cel.common.values.{CelValue, SelectableValue}
@@ -264,11 +264,15 @@ private[runtime] case class StoreState(
     answers: Map[FetchRequest, HeldAnswer] = Map.empty
 )
 
-/** A provider's answer as a decision reads it: its points, parsed once however
+/** A provider's answer as a decision reads it: a series parsed once however
   * many decisions read it.
   */
 private[runtime] final class HeldAnswer(json: String) {
-  lazy val points: Object = Series.celPoints(json)
+  private lazy val series = Gives.Series.read(json)
+
+  def read(gives: Gives): Object = gives match
+    case Gives.Series => series
+    case other        => other.read(json)
 }
 
 /** All entity state, driven by [[HaFeed]]; each change is published as a

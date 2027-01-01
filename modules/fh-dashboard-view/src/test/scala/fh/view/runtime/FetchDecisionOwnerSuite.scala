@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, Viewing}
@@ -23,7 +24,7 @@ import io.circe.Json
 class FetchDecisionOwnerSuite extends HedgehogSuite {
 
   private def ask(sensor: String) =
-    SlotAsk(FetchTemplate.History(sensor, Choice.Fixed(Windows.day)), Step.Json)
+    SlotAsk(HistoryFetch(sensor, Choice.Fixed(Windows.day)), Step.Json)
 
   // Holds while the sensor has any history.
   private def hasPast(sensor: String) = ValueExpr(

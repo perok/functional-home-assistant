@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.http.PageWire
@@ -10,13 +11,12 @@ import fh.view.testkit.Sets
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.runtime.RendererTestOps.*
 
 import fh.view.model.{
   Choice,
-  FetchTemplate,
   Part,
   SlotRead,
   SlotType,
@@ -673,7 +673,7 @@ class SignalSlotSuite extends ServerHarness {
       moved: Option[String],
       ticked: Boolean
   ): Set[String] = {
-    val history = FetchTemplate.History("sensor.a", Choice.Fixed(Windows.day))
+    val history = HistoryFetch("sensor.a", Choice.Fixed(Windows.day))
     def state(id: String) = ValueExpr(Value.Entity(Some(id)))
     def text(value: ValueExpr) =
       TemplateSlot(value, signal = Some(SignalBind.Text))
@@ -715,7 +715,7 @@ class SignalSlotSuite extends ServerHarness {
       .map(id => id -> st(id, "1"))
       .toMap
     val read =
-      SlotRead(FetchRequest.History("sensor.a", Windows.day), Step.Json)
+      SlotRead(HistoryRequest("sensor.a", Windows.day), Step.Json)
     resumeNow(
       r,
       moved.toList,

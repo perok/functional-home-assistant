@@ -1,5 +1,6 @@
 package fh.view.model
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.validated
 import fh.view.testkit.Sets
 
@@ -275,7 +276,7 @@ object CallDeclPropertySuite {
           "s" -> state("light.a").expr,
           "past" -> ValueExpr(
             Value.Fetch(
-              FetchTemplate.History("light.a", Choice.Fixed(Windows.day))
+              HistoryFetch("light.a", Choice.Fixed(Windows.day))
             )
           )
         )

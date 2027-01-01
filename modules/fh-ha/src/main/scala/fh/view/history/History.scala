@@ -2,11 +2,23 @@ package fh.view.history
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, FetchIdentity, Holds, SharedCache}
+import fh.view.fetch.{Answer, Holds, SharedCache}
 import io.circe.syntax.*
 
 import java.time.Instant
 import scala.concurrent.duration.*
+
+/** Who a history is read as: part of its key, because HA scopes recorder data
+  * by user.
+  */
+opaque type FetchIdentity = String
+
+object FetchIdentity {
+
+  val Instance: FetchIdentity = "instance"
+
+  def user(id: String): FetchIdentity = s"user:$id"
+}
 
 /** `bucket` is the window's floor of "now", so an entry expires by its bucket
   * rolling rather than by a timer. Identity is in the key because HA scopes

@@ -2,8 +2,8 @@ package fh.view.runtime.editor
 
 import cats.effect.{IO, Resource}
 import fh.view.build.{CardPlaces, PklDraft}
-import fh.view.model.{Access, NodeId}
-import fh.view.fetch.{Answer, Provider}
+import fh.view.model.{Access, Gives, NodeId}
+import fh.view.fetch.{Answer, Lives, Provider}
 import fs2.Stream
 import fs2.concurrent.Signal
 import cats.syntax.all.*
@@ -46,6 +46,8 @@ private[view] object EditorProvider
 
   val access: Access = Access.Admin
 
+  val lives: Lives = Lives.WithSession
+
   def start(needs: Needs, address: String): Resource[IO, Opened] = {
     val files = EditorFiles(needs.workspace)
     for {
@@ -71,18 +73,16 @@ private[view] object EditorProvider
 
   override val fetches: List[Provider.Fetch[Opened]] = List(
     // Which draft it is, and why neither the site nor its text is built.
-    Provider.Fetch(
-      "build",
-      e =>
-        Answer
-          .of(e.build)
-          .map(b =>
-            b.copy(data =
-              b.data.deepMerge(Json.obj("draft" -> e.address.asJson))
-            )
-          )
+    Provider.Fetch("build", Gives.Json)((e: Opened, _: Unit) =>
+      Answer
+        .of(e.build)
+        .map(b =>
+          b.copy(data = b.data.deepMerge(Json.obj("draft" -> e.address.asJson)))
+        )
     ),
-    Provider.Fetch("files", e => Answer.of(e.listed))
+    Provider.Fetch("files", Gives.Json)((e: Opened, _: Unit) =>
+      Answer.of(e.listed)
+    )
   )
 
   /** None waits for a build, since a card's presses are one at a time: the

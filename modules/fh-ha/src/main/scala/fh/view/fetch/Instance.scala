@@ -11,7 +11,7 @@ import scala.concurrent.duration.FiniteDuration
 /** A [[Provider]] that runs, asked by the names it declares. */
 trait Instance {
 
-  def answer(fetch: String): IO[Answer]
+  def answer(request: FetchRequest): IO[Answer]
 
   def run(command: String, input: Json): IO[Json]
 
@@ -24,7 +24,7 @@ trait Instance {
 private[view] trait Running {
 
   def answer(
-      request: FetchRequest.Asked,
+      request: FetchRequest,
       keys: Iterable[FetchKey]
   ): IO[Answer]
 
@@ -40,8 +40,8 @@ object Instance {
     private val fetches = provider.fetches.map(f => f.name -> f).toMap
     private val commands = provider.commands.map(c => c.name -> c).toMap
 
-    def answer(fetch: String): IO[Answer] =
-      found(fetches, fetch).flatMap(_.answer(a))
+    def answer(request: FetchRequest): IO[Answer] =
+      found(fetches, request.name).flatMap(_.answer(a, request))
 
     def run(command: String, input: Json): IO[Json] =
       found(commands, command).flatMap(_.run(a, input))
@@ -55,6 +55,14 @@ object Instance {
         .liftTo[IO](
           FHError.badCondition(s"${provider.name} has no '$name'")
         )
+  }
+
+  /** Everyone's, there for as long as the server is. */
+  private[view] def shared(i: Instance, rolls: Rolls): Running = new Running {
+    def answer(request: FetchRequest, keys: Iterable[FetchKey]): IO[Answer] =
+      rolls.watched(request, keys)(i.answer(request))
+
+    def run(command: String, input: Json): IO[Json] = i.run(command, input)
   }
 
   /** One session's: `open` from its first question, until `limit` goes by with
@@ -103,11 +111,13 @@ object Instance {
   ) extends Running {
 
     def answer(
-        request: FetchRequest.Asked,
+        request: FetchRequest,
         keys: Iterable[FetchKey]
     ): IO[Answer] =
       used(_.keys.update(_ ++ keys)).flatMap(i =>
-        i.rolls.watched(request, keys)(i.provider.answer(request.name))
+        i.rolls.watched(request, keys)(
+          i.provider.answer(request)
+        )
       )
 
     def run(command: String, input: Json): IO[Json] =

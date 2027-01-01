@@ -611,6 +611,6 @@ object Ready:
         .getOrElse(
           by.inputKey,
           throw fh.view.FHError.internal(
-            "a chosen window the compile did not see"
+            "a chosen input the compile did not see"
           )
         )(null, states, in)

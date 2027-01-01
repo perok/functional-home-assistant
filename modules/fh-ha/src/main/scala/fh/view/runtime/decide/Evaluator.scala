@@ -63,7 +63,7 @@ private[view] object Evaluator {
       def fetched(f: FetchTemplate): Object = answer(f)
       def variable(name: String): String | Null = noVariable(name)
 
-    /** Variables and no answers: what a chosen window's `by` reads. */
+    /** Variables and no answers: what a chosen input's `by` reads. */
     def of(vars: Map[String, String]): Lookup = new Lookup:
       def fetched(f: FetchTemplate): Object = unanswered.fetched(f)
       def variable(name: String): String | Null = held(vars, name)
@@ -161,7 +161,7 @@ private[view] object Evaluator {
     /** What can move it. */
     def fields: List[EntityRead]
 
-    /** The fetches it reads, each of a window written down. */
+    /** The fetches it reads, each of an input written down. */
     def reads: Set[SlotRead]
 
   object Aggregate:

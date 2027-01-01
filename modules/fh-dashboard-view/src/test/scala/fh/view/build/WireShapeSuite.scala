@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
+import fh.view.history.{HistoryFetch}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Conds
@@ -15,7 +17,6 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   Choice,
-  FetchTemplate,
   Fill,
   Lit,
   Op,
@@ -252,20 +253,16 @@ class WireShapeSuite extends munit.FunSuite {
     // none.
     check("ChosenNodes", Choice.Chosen(ValueExpr(Value.Var("x")), Nil))
     check("NodesCase", Case(Lit.Bool(true), List.empty[LayoutNode]))
-    // `provider` picks the decoder rather than filling a field.
     check(
       "HistoryFetch",
-      FetchTemplate.History("sensor.t", Choice.Fixed(Window.Raw(1L))),
-      pklOnly = Set("provider")
+      HistoryFetch("sensor.t", Choice.Fixed(Window.Raw(1L)))
     )
     check(
-      "BuildFetch",
-      FetchTemplate.Asked("editor", "build")
+      "ChosenInput",
+      Choice.Chosen(ValueExpr(Value.Var("w")), Nil),
+      pklOnly = Set("kind")
     )
-    check(
-      "FilesFetch",
-      FetchTemplate.Asked("editor", "files")
-    )
+    check("InputCase", Case(Lit.Text("1h"), Json.Null))
   }
 
   test("each history window agrees with its case on both sides") {
@@ -277,16 +274,11 @@ class WireShapeSuite extends munit.FunSuite {
       Window.Statistics(1L, StatisticsPeriod.Hour),
       pklOnly = Set("kind")
     )
-    check(
-      "Chosen",
-      Choice.Chosen(ValueExpr(Value.Var("w")), Nil),
-      pklOnly = Set("kind")
-    )
-    check("Case", Case(Lit.Text("1h"), Window.Raw(1L)))
+    check("Question", HistoryProvider.Question("sensor.t", Window.Raw(1L)))
   }
 
   test("the value model agrees on both sides") {
-    val fetch = FetchTemplate.History("sensor.t", Choice.Fixed(Window.Raw(1L)))
+    val fetch = HistoryFetch("sensor.t", Choice.Fixed(Window.Raw(1L)))
     val lit: Value.Operand = Value.Literal(Lit.Whole(0))
     check("EntityRead", Value.Entity())
     check("FetchRead", Value.Fetch(fetch))
@@ -426,7 +418,7 @@ class WireShapeSuite extends munit.FunSuite {
       ),
       caseNames[Window] -> Set("Raw", "Statistics"),
       caseNames[Choice[Window]] - "Fixed" ->
-        Set("Chosen", "MemberChosen", "ChosenNodes"),
+        Set("ChosenInput", "MemberChosen", "ChosenNodes"),
       caseNames[CallDecl] -> Set(
         "ServiceCall",
         "SetVarCall",

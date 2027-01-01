@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Ref}
@@ -54,11 +55,20 @@ class MinifierSuite extends DumpOnTimeout {
     )
 
   private def compiled(json: Json) =
-    DashboardBuild.decode(json, siteDefaults)
+    DashboardBuild.decode(
+      json,
+      siteDefaults,
+      providers = List(HistoryProvider.declared)
+    )
 
   private def minified(m: Minifier, json: Json) =
     DashboardBuild
-      .decode(json, siteDefaults, minifier = m)
+      .decode(
+        json,
+        siteDefaults,
+        minifier = m,
+        providers = List(HistoryProvider.declared)
+      )
       .attempt
       .map(_.left.map(_.getMessage))
 
@@ -159,7 +169,13 @@ class MinifierSuite extends DumpOnTimeout {
     val good = entry.built.value
     val site = siteOf(Json.obj(), "good" -> good, "bad" -> brokenWire)
     stored(os.temp.dir())
-      .flatMap(m => Site.decode(site, minifier = m))
+      .flatMap(m =>
+        Site.decode(
+          site,
+          minifier = m,
+          providers = List(HistoryProvider.declared)
+        )
+      )
       .map { decoded =>
         val bySlug = decoded.islands.toMap
         assert(
@@ -180,7 +196,11 @@ class MinifierSuite extends DumpOnTimeout {
       starts <- Ref.of[IO, Int](0)
       counted = starts.update(_ + 1) *> IO.blocking(WasmTool())
       m <- Minifier.withTool(os.temp.dir(), counted, log)
-      decoded <- Site.decode(site, minifier = m)
+      decoded <- Site.decode(
+        site,
+        minifier = m,
+        providers = List(HistoryProvider.declared)
+      )
       started <- starts.get
     } yield {
       assertEquals(started, 1)

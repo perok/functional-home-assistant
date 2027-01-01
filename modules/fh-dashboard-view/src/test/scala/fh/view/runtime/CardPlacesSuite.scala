@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
@@ -59,7 +60,10 @@ class CardPlacesSuite extends munit.FunSuite {
       pushed: Option[String] = None
   ): Map[String, Option[CardPlaces.Place]] = {
     val ask = for {
-      (site, evaluated) <- DashboardBuild.evalSite(ws)
+      (site, evaluated) <- DashboardBuild.evalSite(
+        ws,
+        providers = List(HistoryProvider.declared)
+      )
       _ = assertEquals(site.islands.collect { case (_, Left(e)) => e }, Nil)
       islands = site.islands.collect { case (name, Right(v)) => name -> v }
       states <- islands.traverse((name, v) =>
@@ -229,7 +233,9 @@ class CardPlacesSuite extends munit.FunSuite {
         )
       ) ++ entries.zipWithIndex.map((e, i) => s"e$i.pkl" -> e.source)*
     )
-    val (site, evaluated) = DashboardBuild.evalSite(ws).unsafeRunSync()
+    val (site, evaluated) = DashboardBuild
+      .evalSite(ws, providers = List(HistoryProvider.declared))
+      .unsafeRunSync()
     val cards = for {
       case (slug, Right(v)) <- site.islands
       index = v.dashboard.index

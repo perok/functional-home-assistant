@@ -2,8 +2,8 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, Provider}
-import fh.view.model.Access
+import fh.view.fetch.{Answer, Lives, Provider}
+import fh.view.model.{Access, Gives}
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
 import fs2.concurrent.SignallingRef
@@ -35,7 +35,9 @@ class OwnProviderSuite extends DumpOnTimeout {
       |
       |local class Read extends slotMod.Fetch {
       |  provider = "notes"
-      |  name: "read" = "read"
+      |  name = "read"
+      |  gives = "json"
+      |  ofSession = true
       |}
       |const local move: slotMod.Command = new { provider = "notes"; name = "move" }
       |
@@ -87,6 +89,7 @@ class OwnProviderSuite extends DumpOnTimeout {
     private val notes = new Provider[Unit, Draft] {
       val name = "notes"
       val access: Access = Access.Admin
+      val lives: Lives = Lives.WithSession
 
       def start(needs: Unit, address: String) =
         for {
@@ -103,7 +106,9 @@ class OwnProviderSuite extends DumpOnTimeout {
         Json.fromString(s"draft $n, text $moves") -> moves
 
       override val fetches: List[Provider.Fetch[Draft]] = List(
-        Provider.Fetch("read", d => Answer.of(d.text))
+        Provider.Fetch("read", Gives.Json)((d: Draft, _: Unit) =>
+          Answer.of(d.text)
+        )
       )
 
       override val commands: List[Provider.Command[Draft]] = List(

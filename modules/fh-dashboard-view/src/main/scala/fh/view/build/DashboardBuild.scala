@@ -182,7 +182,7 @@ object DashboardBuild {
       minifier: Minifier = Minifier.none,
       serving: Iterable[Dashboard.Validated] = Nil,
       placed: Dashboard => Either[String, Dashboard] = Right(_),
-      providers: List[Provider.Declared] = Nil
+      providers: List[Provider.Declared]
   ): IO[Dashboard.Validated] =
     for {
       d <- parse(json, slug)
@@ -307,7 +307,7 @@ object DashboardBuild {
       log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName),
       minifier: Minifier = Minifier.none,
       live: Map[String, Dashboard.Validated] = Map.empty,
-      providers: List[Provider.Declared] = Nil
+      providers: List[Provider.Declared]
   ): IO[(Site.Decoded, SourceEval.Result)] =
     evalSource(dashboardsDir, Site.EntryFile).timed.flatMap { (took, r) =>
       val how = if (r.fromCache) "read from the eval cache" else "evaluated"

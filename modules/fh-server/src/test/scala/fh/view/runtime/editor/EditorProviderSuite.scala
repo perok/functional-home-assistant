@@ -39,13 +39,13 @@ class EditorProviderSuite extends CatsEffectSuite {
   ) {
     def answer(question: String): IO[Json] =
       provider
-        .answer(new FetchRequest.Asked("editor", question), List(key))
+        .answer(FetchRequest("editor", question, Json.Null), List(key))
         .map(_.data)
 
     /** As [[answer]], asked by nobody who would be told of it. */
     def unheard(question: String): IO[Json] =
       provider
-        .answer(new FetchRequest.Asked("editor", question), Nil)
+        .answer(FetchRequest("editor", question, Json.Null), Nil)
         .map(_.data)
 
     def run(command: String, input: (String, Json)*): IO[Json] =
@@ -341,8 +341,8 @@ class EditorProviderSuite extends CatsEffectSuite {
       (1 to 200).toList.traverse_(_ =>
         opened(a.ws, a.draft, a.told.offer(_))
           .use(p =>
-            p.answer(new FetchRequest.Asked("editor", "build"), List(key)) *>
-              p.answer(new FetchRequest.Asked("editor", "files"), List(key)) *>
+            p.answer(FetchRequest("editor", "build", Json.Null), List(key)) *>
+              p.answer(FetchRequest("editor", "files", Json.Null), List(key)) *>
               IO.sleep(2.millis)
           )
       ) *> a.nothingTold

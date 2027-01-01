@@ -18,15 +18,27 @@ import "../hass.pkl"
 /// because substituting it is an access question (ADR 0023).
 class HistoryFetch extends slotMod.Fetch {
   provider = "history"
+  name = "series"
+  gives = "series"
   hidden sensor: hass.SensorEntity
-  fixed entity: String = sensor.entity_id
-  window: Over
+  hidden fixed entity: String = sensor.entity_id
+  hidden window: Over
+  input =
+    let (e = entity) let (w = window)
+      if (w is Chosen) w.wire((one) -> new Question { entity = e; window = one })
+      else new Question { entity = e; window = w }
 
   /// Whatever reads this is read again when the sensor changes: a decision
   /// over it is made again, a slot re-rendered. Off, a history is read again
   /// only when something else it is read with moves.
   function updateOnEntityChange(): this =
     (this) { dependsOn = List(entity) }
+}
+
+/// What is asked (`fh.view.history.HistoryProvider.Question`).
+class Question {
+  entity: String
+  window: Window
 }
 
 /// `e` over `w`.
@@ -66,10 +78,16 @@ class Statistics extends Window {
 /// or an entity's state, decided once per state change. With no `otherwise`,
 /// the server refuses a viewer's value no case takes.
 class Chosen {
-  kind: "Chosen" = "Chosen"
   by: slotMod.Expr
   cases: Listing<Case>
   otherwise: Window? = null
+
+  function wire(ask: (Window) -> Question): slotMod.ChosenInput =
+    let (c = this) new slotMod.ChosenInput {
+      by = c.by
+      cases { for (k in c.cases) { new slotMod.InputCase { `is` = k.`is`; value = ask.apply(k.value) } } }
+      otherwise = c.otherwise.ifNonNull((w) -> ask.apply(w))
+    }
 }
 
 /// One of a [[Chosen]]'s windows, and the key that picks it.

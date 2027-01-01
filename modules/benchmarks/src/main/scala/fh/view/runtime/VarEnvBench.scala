@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
 import fh.view.runtime.render.{Patches, Renderer, Send}
 import fh.view.runtime.session.Reached
@@ -14,7 +15,6 @@ import fh.view.model.{
   LayoutNode,
   NodeId,
   SlotRead,
-  FetchTemplate,
   Value,
   ValueExpr,
   TemplateSlot
@@ -104,8 +104,7 @@ object VarEnvBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate
-                  .History(entity, chosenBy("window", Windows.presets))
+                HistoryFetch(entity, chosenBy("window", Windows.presets))
               ),
               List(Step.Json, Step.JsonText)
             )

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.HistoryProvider
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.render.SiteFiles
 import fh.view.testkit.DumpOnTimeout
@@ -40,13 +41,20 @@ class CardScriptSuite extends DumpOnTimeout {
 
   private val written: IO[List[CardScript]] =
     DashboardBuild
-      .decode(wire, site())
+      .decode(wire, site(), providers = List(HistoryProvider.declared))
       .map(v => scriptsOf(InlinePieces.of(v)))
 
   private val minified: IO[List[CardScript]] =
     Minifier
       .stored(os.temp.dir())
-      .flatMap(m => DashboardBuild.decode(wire, site(), minifier = m))
+      .flatMap(m =>
+        DashboardBuild.decode(
+          wire,
+          site(),
+          providers = List(HistoryProvider.declared),
+          minifier = m
+        )
+      )
       .map(out => scriptsOf(InlinePieces.of(out)))
 
   /** A page with only what the shell and the scripts touch: the scripts'
@@ -131,6 +139,7 @@ class CardScriptSuite extends DumpOnTimeout {
         DashboardBuild.decode(
           wire,
           site(Theme(inlineScripts = List(js))),
+          providers = List(HistoryProvider.declared),
           minifier = m
         )
       )

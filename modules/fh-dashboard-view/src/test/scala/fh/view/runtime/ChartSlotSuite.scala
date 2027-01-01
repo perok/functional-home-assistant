@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.Slots
@@ -13,7 +14,6 @@ import fh.view.model.{
   CardDef,
   Dashboard,
   LayoutNode,
-  FetchTemplate,
   Choice,
   SlotRead,
   Step,
@@ -24,7 +24,7 @@ import fh.view.model.{
   ThemeClasses
 }
 import fh.view.history.ChartStyle
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.testkit.{PklFixture, PklWorkspace}
 import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 
@@ -34,12 +34,12 @@ import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 class ChartSlotSuite extends munit.FunSuite {
 
   private val chartFetch =
-    FetchTemplate.History("sensor.t", Choice.Fixed(Windows.day))
+    HistoryFetch("sensor.t", Choice.Fixed(Windows.day))
   private val stage = Step.Chart(ChartStyle(width = 600))
   // Every parameter is written down, so the ask resolves to this whatever the
   // environment — which is what keeps this suite about the chart slot.
   private val read = SlotRead(
-    FetchRequest.History("sensor.t", Windows.day),
+    HistoryRequest("sensor.t", Windows.day),
     stage
   )
   private val svg = """<svg width="600"><path d="M0 0"/></svg>"""
