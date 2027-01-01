@@ -39,38 +39,42 @@ private[view] final class Rolls private (
   def watched(request: FetchRequest, keys: Iterable[FetchKey])(
       answer: IO[Answer]
   ): IO[Answer] =
-    inTime(answer)
+    answer
+      .flatMap(held(request, keys, _, Some(answer)))
       .onError(_ =>
         now.flatMap(t => rollAt(keys, t.plusNanos(failureTtl.toNanos)))
       )
-      .flatTap(a =>
-        a.holds match {
-          case Holds.Until(at)    => rollAt(keys, at)
-          case Holds.While(moved) => await((request, a.version), keys, moved)
-          case Holds.Always       => IO.unit
+
+  // `again`: one whose time was up before it came is asked for once more, since
+  // its keys would roll before the page that asked is there to be told. Once,
+  // or a provider slower than its answers hold never answers.
+  private def held(
+      request: FetchRequest,
+      keys: Iterable[FetchKey],
+      a: Answer,
+      again: Option[IO[Answer]]
+  ): IO[Answer] =
+    a.holds match {
+      case Holds.Until(at) =>
+        due.get.flatMap { m =>
+          // It waits for its roll, so its time is not up: no clock to read.
+          if (keys.forall(rollsBy(m, _, at))) IO.pure(a)
+          else
+            now.flatMap(t =>
+              again
+                .filterNot(_ => t.isBefore(at))
+                .fold(rollAt(keys, at).as(a))(
+                  _.flatMap(held(request, keys, _, None))
+                )
+            )
         }
-      )
-
-  // One whose time was up before it came is asked for once more: its keys would
-  // roll before the page that asked is there to be told, and the next ask would
-  // be this one. Once, or a provider slower than its answers hold never answers.
-  private def inTime(answer: IO[Answer]): IO[Answer] =
-    answer.flatMap(a =>
-      a.holds match {
-        case Holds.Until(at) =>
-          now.flatMap(t => if (t.isBefore(at)) IO.pure(a) else answer)
-        case _ => IO.pure(a)
-      }
-    )
-
-  // Only a key's first roll is kept: it forgets every request under it. Read
-  // first, so an ask that changes nothing wakes no ticker.
-  private def rollAt(keys: Iterable[FetchKey], at: Instant): IO[Unit] =
-    due.get.flatMap { m =>
-      IO.whenA(keys.exists(k => !rollsBy(m, k, at)))(
-        due.update(m => keys.foldLeft(m)(earliest(at)))
-      )
+      case Holds.While(moved) => await((request, a.version), keys, moved).as(a)
+      case Holds.Always       => IO.pure(a)
     }
+
+  // Only a key's first roll is kept: it forgets every request under it.
+  private def rollAt(keys: Iterable[FetchKey], at: Instant): IO[Unit] =
+    due.update(m => keys.foldLeft(m)(earliest(at)))
 
   // Every chart pull asks, and almost always for a key already held.
   private def rollsBy(
