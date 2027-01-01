@@ -190,6 +190,51 @@ class DraftSuite extends CatsEffectSuite {
     }
   }
 
+  test(
+    "a card is where the text had it that was shown, while another is built"
+  ) {
+    editing { (_, mine) =>
+      import mine.draft
+      for {
+        told <- IO.ref(0L)
+        _ <- draft.show(page("home"))
+        index <- draft.shown.serving.map(_("home").dashboard.index)
+        id = index.all
+          .filter(index.node(_).toString.contains("at home"))
+          .map(index.id)
+          .toList
+          .last
+        was <- draft.placeOf("home", id, 0L).map(_.get._2.line)
+        write = (above: Int) =>
+          draft
+            .write(Map("home.pkl" -> ("// new\n" * above + island("at home"))))
+            .flatMap(n => eventually(told.get)(_ >= n, s"text $n built"))
+        // The next is shown a moment before it is told of: asked without a
+        // pause, for many texts.
+        asked =
+          for {
+            n <- told.get
+            at <- draft.placeOf("home", id, n)
+            now <- told.get
+            // None only once three more were built while it was asked.
+            _ = if (at.nonEmpty || now < n + 3)
+              assertEquals(at.map(_._2.line), Some(was + n.toInt), clue = now)
+          } yield ()
+        telling = draft.build.use(
+          _.discrete
+            .evalMap(a =>
+              told.set(a.data.hcursor.get[Long]("built").toOption.get)
+            )
+            .compile
+            .drain
+        )
+        _ <- telling
+          .race(asked.foreverM.parReplicateA_(4))
+          .race((1 to 30).toList.traverse_(write))
+      } yield ()
+    }
+  }
+
   // The served site changes for other reasons meanwhile, an earlier save among
   // them.
   test("a saved file is drafted as it is until its reload is done") {

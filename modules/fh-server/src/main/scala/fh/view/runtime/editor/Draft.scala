@@ -165,9 +165,17 @@ private[runtime] final class Draft private (
       card: NodeId,
       built: Long
   ): IO[Option[(NodeId, CardPlaces.Place)]] =
-    ended.get.flatMap(last =>
-      if (last.writing == built) shown.placeOf(slug, card)
-      else before.get.map(_.get(built).flatMap(_(slug, card)))
+    // In this order: a later text has the earlier's places kept before it is
+    // shown, so with none kept since, what was read is of `built`.
+    (ended.get, shown.placeOf(slug, card), before.get).mapN(
+      (last, now, earlier) =>
+        earlier.get(built) match {
+          case Some(places) => places(slug, card)
+          case None         =>
+            now.filter(_ =>
+              last.writing == built && earlier.lastOption.forall(_._1 < built)
+            )
+        }
     )
 
   /** The page at `path`, from here on, and those of `others`, which are open
@@ -201,15 +209,20 @@ private[runtime] final class Draft private (
   private def run: Stream[IO, Nothing] =
     asked.discrete
       .evalMap(ask =>
-        (shown.placesNow, told(step(ask))).flatMapN((places, why) =>
-          ended
-            .getAndSet(Ended(ask.writing, why))
-            .flatMap(was =>
-              before.update(b =>
-                (b + (was.writing -> places)).takeRight(KeptPlaces)
-              )
+        for {
+          // Kept first: the step has the preview show the next text a moment
+          // before that is the one built last.
+          places <- shown.placesNow
+          was <- ended.get
+          // Another page of the same text leaves the cards where they are.
+          _ <- IO.unlessA(was.writing == ask.writing)(
+            before.update(b =>
+              (b + (was.writing -> places)).takeRight(KeptPlaces)
             )
-        )
+          )
+          why <- told(step(ask))
+          _ <- ended.set(Ended(ask.writing, why))
+        } yield ()
       )
       .switchMap(_ =>
         Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))

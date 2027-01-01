@@ -23,6 +23,7 @@ class SessionProviderSuite extends DumpOnTimeout {
       val opened: Ref[IO, Int],
       val closed: Ref[IO, Int],
       val shown: Ref[IO, Set[FetchKey]],
+      val told: Ref[IO, List[FetchKey]],
       val failing: Ref[IO, Boolean]
   ) {
 
@@ -42,6 +43,7 @@ class SessionProviderSuite extends DumpOnTimeout {
           opened <- Ref[IO].of(0)
           closed <- Ref[IO].of(0)
           shown <- Ref[IO].of(Set[FetchKey](key))
+          told <- Ref[IO].of(List.empty[FetchKey])
           failing <- Ref[IO].of(false)
           open = Resource
             .eval(failing.get.flatMap(IO.raiseWhen(_)(Exception("no"))))
@@ -58,12 +60,13 @@ class SessionProviderSuite extends DumpOnTimeout {
               }
             )
           provider <- SessionProvider.whileShown[Unit, Unit](
-            open,
+            _ => open,
+            keys => told.update(_ ++ keys),
             keys => shown.get.map(s => keys.exists(s)),
             limit,
             supervisor
           )
-          a <- f(Session(provider, opened, closed, shown, failing))
+          a <- f(Session(provider, opened, closed, shown, told, failing))
         } yield a
       )
     )
@@ -95,6 +98,20 @@ class SessionProviderSuite extends DumpOnTimeout {
         gone <- s.there
         next <- s.ask
       } yield assertEquals((still, gone, next), (1, 0, 2L))
+    )
+  }
+
+  // A page that was slow to draw shows what the closed one answered.
+  test("its keys are told of as it closes, and not before") {
+    session(s =>
+      for {
+        _ <- s.ask
+        _ <- s.shown.set(Set.empty)
+        _ <- IO.sleep(limit + 1.second)
+        before <- s.told.get
+        _ <- IO.sleep(limit)
+        after <- s.told.get
+      } yield assertEquals((before, after), (Nil, List(key)))
     )
   }
 
@@ -138,13 +155,15 @@ class SessionProviderSuite extends DumpOnTimeout {
       _ <- Supervisor[IO].use(
         SessionProvider
           .whileShown[Unit, Unit](
-            Resource.make(
-              IO.pure(new SessionProvider[Unit, Unit] {
-                def answer(question: Unit, keys: Iterable[FetchKey]) =
-                  IO.pure(Answer(0L, Json.Null))
-                def run(command: Unit, input: Json) = IO.pure(Json.Null)
-              })
-            )(_ => closed.set(true)),
+            _ =>
+              Resource.make(
+                IO.pure(new SessionProvider[Unit, Unit] {
+                  def answer(question: Unit, keys: Iterable[FetchKey]) =
+                    IO.pure(Answer(0L, Json.Null))
+                  def run(command: Unit, input: Json) = IO.pure(Json.Null)
+                })
+              )(_ => closed.set(true)),
+            _ => IO.unit,
             _ => IO.pure(true),
             limit,
             _

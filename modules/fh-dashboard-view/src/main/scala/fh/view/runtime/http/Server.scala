@@ -695,7 +695,8 @@ class Server(
     (fetches, editor).tupled.traverse((shared, open) =>
       SessionProvider
         .whileShown(
-          open(keys => supervisor.supervise(taps.rolled(conn, keys)).void),
+          open,
+          keys => supervisor.supervise(taps.rolled(conn, keys)).void,
           keys =>
             sessions.get(conn).flatMap(_.existsM(snapshots.shows(_, keys))),
           windows.linger,
