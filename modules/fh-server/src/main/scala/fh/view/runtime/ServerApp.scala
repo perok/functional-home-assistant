@@ -13,6 +13,7 @@ import fh.view.runtime.http.{
   Draft,
   DraftRoutes,
   EditorRoutes,
+  LanguageServer,
   Server
 }
 import fh.view.runtime.render.Renderer
@@ -97,7 +98,7 @@ object ServerApp extends IOApp {
       bindHost: Host,
       bindPort: Port,
       watchRegistry: Boolean,
-      pklLspJar: Option[String]
+      languageServers: List[LanguageServer]
   )
 
   private object Config {
@@ -130,7 +131,9 @@ object ServerApp extends IOApp {
         watchRegistry <- Env[IO]
           .get("FH_WATCH_REGISTRY")
           .map(v => !v.map(_.trim.toLowerCase).exists(RegistryWatchOff))
-        pklLspJar <- Env[IO].get("PKL_LSP_JAR")
+        pkls <- Env[IO].get("PKLS_BIN")
+        pklLsp <- Env[IO].get("PKL_LSP_JAR")
+        preferred <- Env[IO].get("FH_LANGUAGE_SERVER")
       } yield Config(
         dashboardsDir,
         cacheDir,
@@ -138,7 +141,7 @@ object ServerApp extends IOApp {
         bindHost,
         bindPort,
         watchRegistry,
-        pklLspJar
+        languageServers(pkls, pklLsp, preferred)
       )
   }
 
@@ -187,7 +190,7 @@ object ServerApp extends IOApp {
           case Some(raw) => Ipv4Address.fromString(raw.trim)
         }
         .toResource
-      pklLspJar <- resolvePklLspJar(config.pklLspJar, log).toResource
+      languageServer <- installed(config.languageServers, log).toResource
       minifier <- Minifier
         .stored(
           config.cacheDir / "fh-minified",
@@ -210,7 +213,7 @@ object ServerApp extends IOApp {
             minifier
           ),
           trustedProxy = trustedProxy,
-          pklLspJar = pklLspJar,
+          languageServer = languageServer,
           watchRegistry = config.watchRegistry,
           otel = otel,
           loggerFactory = loggerFactory,
@@ -249,7 +252,7 @@ object ServerApp extends IOApp {
       // What the site starts with; production evaluates the workspace.
       prepare: HaFeed => IO[Prepared],
       trustedProxy: Option[Ipv4Address],
-      pklLspJar: Option[os.Path],
+      languageServer: Option[LanguageServer],
       watchRegistry: Boolean,
       otel: Telemetry.Otel,
       loggerFactory: LoggerFactory[IO],
@@ -495,7 +498,7 @@ object ServerApp extends IOApp {
       editor = new EditorRoutes(
         workspace,
         gate,
-        edges.pklLspJar,
+        edges.languageServer,
         site.defaultPath,
         site.paths,
         site.problem
@@ -1107,24 +1110,36 @@ object ServerApp extends IOApp {
         )
     }
 
-  /** `None` degrades the editor (no completion or diagnostics) rather than
-    * failing boot.
+  /** Those the environment names, the one to use first: pkls unless `preferred`
+    * is another.
     */
-  private def resolvePklLspJar(
-      jarOverride: Option[String],
+  private[runtime] def languageServers(
+      pkls: Option[String],
+      pklLsp: Option[String],
+      preferred: Option[String]
+  ): List[LanguageServer] = {
+    def at(raw: Option[String]) =
+      raw.filter(_.nonEmpty).map(os.Path(_, os.pwd)).toList
+    val all = at(pkls).map(LanguageServer.Pkls(_)) ++
+      at(pklLsp).map(LanguageServer.PklLsp(_))
+    val (first, rest) = all.partition(s => preferred.contains(s.name))
+    first ++ rest
+  }
+
+  /** The first that is there. `None` degrades the editor (no completion or
+    * diagnostics) rather than failing boot.
+    */
+  private def installed(
+      servers: List[LanguageServer],
       log: SelfAwareStructuredLogger[IO]
-  ): IO[Option[os.Path]] =
-    jarOverride.filter(_.nonEmpty) match {
-      case None =>
-        log.warn("pkl-lsp: PKL_LSP_JAR unset; LSP features disabled").as(None)
-      case Some(p) =>
-        val path = os.Path(p, os.pwd)
-        IO.blocking(os.exists(path)).flatMap {
-          case true  => IO.pure(Some(path))
-          case false =>
-            log
-              .warn(s"pkl-lsp: PKL_LSP_JAR=$p does not exist; LSP disabled")
-              .as(None)
-        }
-    }
+  ): IO[Option[LanguageServer]] =
+    servers
+      .findM(s => IO.blocking(os.exists(s.path)))
+      .flatTap {
+        case Some(s) => log.info(s"/edit's language server is ${s.name}")
+        case None    =>
+          log.warn(
+            "no language server at PKLS_BIN or PKL_LSP_JAR: /edit has no completion"
+          )
+      }
 }

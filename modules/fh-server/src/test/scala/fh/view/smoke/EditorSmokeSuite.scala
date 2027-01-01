@@ -11,7 +11,7 @@ import fh.view.testkit.{HouseFixture, LspClient}
 import scala.jdk.CollectionConverters.*
 
 /** `/edit` as an author has it: the page's own client, its socket and the
-  * pkl-lsp the image ships. What pkl-lsp knows of the library is
+  * language server it runs by default. What that knows of the library is
   * `PklEditorSupportSuite`'s; here, that its answers reach the page.
   */
 class EditorSmokeSuite extends SmokeSuite {
@@ -39,7 +39,7 @@ class EditorSmokeSuite extends SmokeSuite {
         Entry,
         List(HouseFixture.kitchenLight),
         bars = "header = c.title(\"Over it\")",
-        pklLspJar = Some(LspClient.jar)
+        languageServer = Some(LspClient.pkls)
       )
     ) { (page, ts) =>
       IO.blocking {
@@ -92,14 +92,14 @@ class EditorSmokeSuite extends SmokeSuite {
       page.keyboard().press("Escape")
       write(page, "local b: Int = \"no\"")
       assertThat(page.locator(".cm-lintRange-error").first).isVisible()
-      // Where pkl-lsp's own messages show, such as the one asking for a CLI.
+      // Where the server's own messages show, such as those about a CLI.
       assertThat(page.locator(".cm-panel")).hasCount(0)
       page.getByText("entityCard").first.hover()
       assertThat(page.locator(".cm-lsp-hover-tooltip")).hasCount(1)
     }
   }
 
-  // pkl-lsp is a JVM of its own, seconds in starting on a Pi.
+  // pkl-lsp, which one can go back to, is a JVM, seconds in starting on a Pi.
   test("a language server that is slow to start still answers") {
     editing(Some { ws =>
       val server = ws.connectToServer()

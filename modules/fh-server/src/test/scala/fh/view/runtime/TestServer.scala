@@ -10,7 +10,7 @@ import cats.syntax.all.*
 import com.comcast.ip4s.{Port, host, port}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{HaFeed, StateChange, StateStore}
-import fh.view.runtime.http.{PageWire, Server}
+import fh.view.runtime.http.{LanguageServer, PageWire, Server}
 import fh.view.runtime.render.{Renderer, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
@@ -791,8 +791,8 @@ object TestServer {
       settings: String = "",
       // The frame's `header` and `nav`.
       bars: String = "",
-      // `/edit`'s language server ([[LspClient.jar]]), a process per page.
-      pklLspJar: Option[os.Path] = None
+      // `/edit`'s language server ([[LspClient.pkls]]), a process per page.
+      languageServer: Option[LanguageServer] = None
   ): Resource[IO, (TestServer, Uri)] =
     for {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
@@ -805,7 +805,7 @@ object TestServer {
         ServerApp.prepareRenderers(_, tmp, None, minifier = minifier),
         cdnClient,
         minifier = minifier,
-        pklLspJar = pklLspJar
+        languageServer = languageServer
       )
       prepared = booted.assembled.prepared
       _ <- IO
@@ -946,7 +946,7 @@ object TestServer {
       // change drops attributes the dump holds, so a refresh reading it swaps
       // the dashboard under the test.
       refreshed: Boolean = false,
-      pklLspJar: Option[os.Path] = None
+      languageServer: Option[LanguageServer] = None
   ): Resource[IO, Booted] =
     for {
       assetsDir <- tempDir("fh-assets")
@@ -963,7 +963,7 @@ object TestServer {
             p.copy(fromLastDump = p.fromLastDump && refreshed)
           ),
           trustedProxy = None,
-          pklLspJar = pklLspJar,
+          languageServer = languageServer,
           watchRegistry = false,
           otel = otel,
           loggerFactory = Logging.console,

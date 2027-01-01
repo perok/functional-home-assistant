@@ -21,12 +21,13 @@ shift
 
 JAR=${FH_MEM_JAR:-$ROOT/target/addon/fh-dashboard.jar}
 LSP=${FH_MEM_PKL_LSP_JAR:-$ROOT/target/addon/pkl-lsp.jar}
+PKLS=${FH_MEM_PKLS_BIN:-$ROOT/target/addon/pkls-amd64}
 # One collector flag, overridable: passing a second one as an extra arg is a
 # JVM startup error ("Multiple garbage collectors selected").
 GC=${FH_MEM_GC:--XX:+UseSerialGC}
 MAX_HEAP=${FH_MEM_MAX_HEAP:-512M}
 MIN_HEAP=${FH_MEM_MIN_HEAP:-64M}
-for f in "$JAR" "$LSP"; do
+for f in "$JAR" "$LSP" "$PKLS"; do
   [ -f "$f" ] || {
     echo "missing $f — run 'sbt fh-server/assembly' first" >&2
     exit 1
@@ -45,7 +46,7 @@ export DASHBOARDS_DIR=$W/ws
 export FH_ASSETS_DIR=$W/assets
 export FH_PKL_CACHE_DIR=$OUT/pkl-cache
 export FH_INSTANCE_URL="http://127.0.0.1:$PORT"
-export PKL_LSP_JAR=$LSP
+export PKL_LSP_JAR=$LSP PKLS_BIN=$PKLS
 unset SERVER_WS
 
 cd "$W"

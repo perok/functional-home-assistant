@@ -86,7 +86,7 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
-  test("no pkl-lsp jar disables the socket, not the editor") {
+  test("no language server disables the socket, not the editor") {
     // `wsb` is null here, safe only because the None branch answers first: this
     // pins that ordering.
     workspace { ws =>
