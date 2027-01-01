@@ -534,12 +534,12 @@ class FailedDashboardSuite extends ServerHarness {
     val lockfile = fs2.io.file.Path("/ws/PklProject.deps.json")
     val source = fs2.io.file.Path("/ws/kitchen.dashboard.pkl")
     val manifest = fs2.io.file.Path("/ws/PklProject")
-    assert(!ServerApp.isSourceEvent(modified(os.Path(lockfile.toString))))
-    assert(ServerApp.isSourceEvent(created(os.Path(source.toString))))
-    assert(ServerApp.isSourceEvent(modified(os.Path(manifest.toString))))
+    assert(!SiteUpkeep.isSourceEvent(modified(os.Path(lockfile.toString))))
+    assert(SiteUpkeep.isSourceEvent(created(os.Path(source.toString))))
+    assert(SiteUpkeep.isSourceEvent(modified(os.Path(manifest.toString))))
     // Overflow names no path and must pass: events were lost, so a reload is
     // owed.
-    assert(ServerApp.isSourceEvent(fs2.io.file.Watcher.Event.Overflow(1)))
+    assert(SiteUpkeep.isSourceEvent(fs2.io.file.Watcher.Event.Overflow(1)))
   }
 
   test("a reload that changes nothing does not touch the registry") {
@@ -561,7 +561,7 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        reload = ServerApp.reloadSite(ws, site, imports)
+        reload = SiteUpkeep.reloadSite(ws, site, imports)
         _ <- reload
         built <- ref.get
         _ <- reload
@@ -602,12 +602,12 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         before <- site.permissionFor("dash")
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(access = "public"))
         )
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         after <- site.permissionFor("dash")
       } yield {
         assertEquals(before.access.rules, List(Access.Admin))
@@ -635,7 +635,7 @@ class FailedDashboardSuite extends ServerHarness {
     staged(Broken).use { ws =>
       def eval(live: Map[String, Dashboard.Validated]) =
         DashboardBuild
-          .evalSite(ws, live = live, providers = ServerApp.providers)
+          .evalSite(ws, live = live, providers = ShippedProviders.all)
           .map(
             _._1.islands.collect { case (slug, Right(v)) => slug -> v }.toMap
           )
@@ -682,10 +682,10 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         chosen <- site.defaultPath
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         fallback <- site.defaultPath
       } yield {
         assertEquals(chosen.text, "second")
@@ -719,10 +719,10 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(secondKey, "second"))
         )
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         withSecond <- site.names
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
-        _ <- ServerApp.reloadSite(ws, site, imports)
+        _ <- SiteUpkeep.reloadSite(ws, site, imports)
         after <- site.names
         preview <- site.liveFor("preview").flatMap(_.get.renderer.get)
       } yield {

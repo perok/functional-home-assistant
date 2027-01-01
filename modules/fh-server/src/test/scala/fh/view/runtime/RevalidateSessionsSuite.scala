@@ -6,7 +6,13 @@ import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.effect.Ref
 import fh.view.FHError
-import fh.view.auth.{AuthRoutes, AuthSessions, HaOAuth, SessionStore}
+import fh.view.auth.{
+  AuthRoutes,
+  AuthSessions,
+  HaOAuth,
+  Revalidation,
+  SessionStore
+}
 import fh.view.testkit.TestAuth
 import org.http4s.client.Client
 import org.http4s.dsl.io.*
@@ -80,7 +86,7 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
       sessions <- AuthSessions.create(SessionStore.ephemeral)
       id <-
         sessions.create(user, "r1", Uri.unsafeFromString(clientId))
-      _ <- ServerApp.revalidateOnce(
+      _ <- Revalidation.once(
         sessions,
         oauth,
         identify,
@@ -205,7 +211,7 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
       sid <- IO.fromOption(id)(
         new IllegalStateException("login set no session cookie")
       )
-      _ <- ServerApp.revalidateOnce(
+      _ <- Revalidation.once(
         sessions,
         oauth,
         _ => IO.pure(user),
@@ -273,7 +279,7 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
   }
 
   /** `verifiedAt` is persisted, so a session that survived downtime is stale on
-    * boot, and `awakeEvery` sleeps before its first element. `every = 1.hour`
+    * boot, and `awakeEvery` sleeps before its first element. `pause = 1.hour`
     * is the assertion: nothing can pass by waiting.
     */
   test("the first sweep does not wait for the interval") {
@@ -281,12 +287,12 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
       sessions <- AuthSessions.create(SessionStore.ephemeral)
       id <-
         sessions.create(user, "r1", Uri.unsafeFromString(MintedClient))
-      _ <- ServerApp
-        .revalidateSessions(
+      _ <- Revalidation
+        .every(
           sessions,
           haStub(revoked),
           _ => IO.pure(user),
-          every = 1.hour,
+          pause = 1.hour,
           after = 0.seconds
         )
         .head

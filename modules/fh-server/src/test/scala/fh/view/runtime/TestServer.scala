@@ -104,7 +104,7 @@ object TestServer {
   final class FakeWatcher(
       queue: Queue[IO, Watcher.Event],
       watched: SignallingRef[IO, Set[Path]]
-  ) extends ServerApp.SourceWatcher {
+  ) extends SiteUpkeep.SourceWatcher {
 
     def watch(path: Path): IO[IO[Unit]] =
       watched.update(_ + path).as(watched.update(_ - path))
@@ -179,8 +179,8 @@ object TestServer {
     } yield ts
 
   /** [[resource]], but from a Pkl entry source through the real build path
-    * (`ServerApp.prepareRenderers`): the Tier-A seam (ADR 0009) where authoring
-    * and runtime meet with only the HA socket stubbed.
+    * (`Prepared.boot`): the Tier-A seam (ADR 0009) where authoring and runtime
+    * meet with only the HA socket stubbed.
     *
     * The entry is its own module, named under `slug` by the one entrypoint (ADR
     * 0021). The dump and the fake are both made of `entities`, so the dashboard
@@ -203,7 +203,7 @@ object TestServer {
       booted <- assemble(
         fake,
         tmp,
-        ServerApp.prepareRenderers(_, tmp, None),
+        Prepared.boot(_, tmp, None),
         historyClock = historyClock,
         windows = windows
       )
@@ -237,7 +237,7 @@ object TestServer {
       booted <- assemble(
         fake,
         tmp,
-        ServerApp.prepareRenderers(_, tmp, None, minifier = minifier),
+        Prepared.boot(_, tmp, None, minifier = minifier),
         cdnClient,
         minifier = minifier,
         languageServer = languageServer,
@@ -261,13 +261,13 @@ object TestServer {
       config: FakeConfig = FakeConfig(),
       windows: Server.SessionWindows = Server.SessionWindows.default,
       refreshed: Boolean = false
-  ): Resource[IO, (TestServer, ServerApp.Prepared)] =
+  ): Resource[IO, (TestServer, Prepared)] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource
       booted <- assemble(
         fake,
         workspace,
-        ServerApp.prepareRenderers(_, workspace, None),
+        Prepared.boot(_, workspace, None),
         windows = windows,
         refreshed = refreshed
       )
@@ -321,7 +321,7 @@ object TestServer {
   private def assemble(
       fake: FakeHomeAssistant,
       workspace: os.Path,
-      prepare: HaFeed => IO[ServerApp.Prepared],
+      prepare: HaFeed => IO[Prepared],
       assetsClient: Client[IO] = NoCdn,
       windows: Server.SessionWindows,
       minifier: Minifier = Minifier.none,
@@ -485,10 +485,10 @@ object TestServer {
   private def startingWith(
       validated: List[Dashboard.Validated],
       paths: Option[SitePaths] = None
-  ): HaFeed => IO[ServerApp.Prepared] =
+  ): HaFeed => IO[Prepared] =
     _ =>
       IO.pure(
-        ServerApp.Prepared(
+        Prepared(
           validated.map(v => v.dashboard.slug -> Right(v)).toMap,
           paths.getOrElse(
             SitePaths.flat(validated.headOption.map(_.dashboard.slug))

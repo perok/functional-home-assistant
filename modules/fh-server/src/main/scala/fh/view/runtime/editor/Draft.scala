@@ -1,5 +1,6 @@
 package fh.view.runtime.editor
 
+import fh.view.runtime.ShippedProviders
 import cats.effect.kernel.Ref
 import cats.effect.std.{Mutex, Supervisor}
 import cats.effect.{IO, Resource}
@@ -17,7 +18,6 @@ import fh.view.build.{
 }
 import fh.view.build.edit.CardCatalogue
 import fh.view.model.{Dashboard, NodeId, PagePath, SitePaths}
-import fh.view.runtime.ServerApp
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
@@ -339,7 +339,7 @@ private[runtime] final class Draft private (
                   .updated(slug, Right(d)),
                 served.paths
               )(slug),
-            ServerApp.providers
+            ShippedProviders.all
           )
           .adaptError(e => failed(slug, Site.messageOf(e)))
           .map(around.updated(slug, _))
@@ -372,7 +372,7 @@ private[runtime] final class Draft private (
         NoOpLogger[IO],
         minifier,
         serving,
-        providers = ServerApp.providers
+        providers = ShippedProviders.all
       )
       islands <- decoded.islands
         .traverse((slug, r) => r.leftMap(failed(slug, _)).map(slug -> _))

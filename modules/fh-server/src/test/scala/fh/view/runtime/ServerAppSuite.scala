@@ -193,7 +193,7 @@ class ServerAppSuite extends DumpOnTimeout {
         .flatMap(n => IO.raiseError(Exception("dropped")).whenA(n == 1))
       reached = (n: Int) =>
         tries.discrete.find(_ >= n).compile.drain.timeout(10.seconds)
-      running <- ServerApp.refreshOnceConnected(healthy, refresh, log).start
+      running <- SiteUpkeep.refreshOnceConnected(healthy, refresh, log).start
       _ <- reached(1)
       _ <- healthy.set(false) *> IO.sleep(50.millis) *> healthy.set(true)
       _ <- running.joinWithNever.timeout(10.seconds)
@@ -201,17 +201,17 @@ class ServerAppSuite extends DumpOnTimeout {
     } yield assertEquals(n, 2)
   }
 
-  private def allFailed: Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =
+  private def allFailed: Resource[IO, (Prepared, HttpApp[IO])] =
     staged("this is not valid pkl")
 
   private def staged(
       entrypoint: String
-  ): Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =
+  ): Resource[IO, (Prepared, HttpApp[IO])] =
     served(entrypoint).map((ts, prepared) => (prepared, ts.gatedApp))
 
   private def served(
       entrypoint: String
-  ): Resource[IO, (TestServer, ServerApp.Prepared)] =
+  ): Resource[IO, (TestServer, Prepared)] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-all-failed")).toResource
       _ <- IO.blocking {

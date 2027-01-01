@@ -1,9 +1,8 @@
 package fh.view.build
 
-import fh.view.runtime.ServerApp
 import cats.effect.IO
 import fh.view.model.Dashboard
-import fh.view.runtime.TestServer
+import fh.view.runtime.{ShippedProviders, TestServer}
 import fh.view.testkit.{PklFixture, PklWorkspace}
 import io.circe.Json
 import org.http4s.{Method, Request, Status, Uri}
@@ -46,7 +45,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     assert(sitePrimary.isDefined, clue = themeOf(Dashboard.RootSlug))
     assertEquals(themeOf("home"), None)
     Site
-      .decode(result.value, result.imports, providers = ServerApp.providers)
+      .decode(result.value, result.imports, providers = ShippedProviders.all)
       .map { site =>
         assertEquals(
           site.islands.collect { case (slug, Right(v)) =>
@@ -71,10 +70,10 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     }.toMap
     for {
       before <- Site
-        .decode(site("a"), providers = ServerApp.providers)
+        .decode(site("a"), providers = ShippedProviders.all)
         .map(built)
       after <- Site
-        .decode(site("b"), providers = ServerApp.providers, live = before)
+        .decode(site("b"), providers = ShippedProviders.all, live = before)
         .map(built)
     } yield {
       assert(after("same").ready eq before("same").ready)
@@ -161,7 +160,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       Site.IslandsKey -> Json.obj(Dashboard.RootSlug -> Json.obj()),
       "inside" -> Json.obj()
     )
-    Site.decode(site, providers = ServerApp.providers).attempt.map {
+    Site.decode(site, providers = ShippedProviders.all).attempt.map {
       case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
       case ok      => fail(s"expected a refusal, got $ok")
     }

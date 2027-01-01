@@ -11,7 +11,7 @@ import io.circe.Decoder
   */
 class ShippedProvidersSuite extends munit.FunSuite {
 
-  ServerApp.providers.foreach { p =>
+  ShippedProviders.all.foreach { p =>
     test(s"${p.name}: a card can ask for what is answered, and nothing else") {
       assertEquals(
         written(p.name),
