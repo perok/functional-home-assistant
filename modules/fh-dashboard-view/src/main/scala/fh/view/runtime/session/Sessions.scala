@@ -7,7 +7,7 @@ import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
-import fh.view.model.{Dashboard, PagePath}
+import fh.view.model.{Dashboard, PagePath, Role}
 import io.circe.Json
 import fh.view.runtime.decide.{
   SessionDecisions,
@@ -72,12 +72,15 @@ enum Tenure derives CanEqual {
   *     ([[Painter]]).
   *   - `path`: the page's, the same on each of its parts: what their cards read
   *     as `page_path` ([[Dashboard.PathKey]]).
+  *   - `role`: the viewer's, on each part as well ([[Dashboard.RoleKey]],
+  *     [[SessionSteps.seenBy]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
 final case class PagePart(
     slug: String,
     path: PagePath,
+    role: Role,
     place: Int,
     vars: Map[VarKey, String],
     position: Long,
@@ -142,7 +145,9 @@ final case class PagePart(
     * hold and what no viewer chooses.
     */
   def values: Map[VarKey, String] =
-    (initialValues ++ vars ++ around).updated(Dashboard.PathKey, path.text)
+    (initialValues ++ vars ++ around)
+      .updated(Dashboard.PathKey, path.text)
+      .updated(Dashboard.RoleKey, role.text)
 
   /** As it is with `outer` around it, none for the outermost or where that has
     * not changed: a value is held by the part declaring it alone, so no two can
@@ -168,11 +173,12 @@ object PagePart {
       )
       .runA(None)
 
-  /** `slug` alone on a page of its own name. */
-  def on(slug: String): PagePart = at(slug, PagePath(List(slug)), 0)
+  /** `slug` alone on a page of its own name, for anyone. */
+  def on(slug: String): PagePart =
+    at(slug, PagePath(List(slug)), Role.Guest, 0)
 
-  def at(slug: String, path: PagePath, place: Int): PagePart =
-    PagePart(slug, path, place, Map.empty, 0L, Reached(0L, 0L))
+  def at(slug: String, path: PagePath, role: Role, place: Int): PagePart =
+    PagePart(slug, path, role, place, Map.empty, 0L, Reached(0L, 0L))
 }
 
 /** What one client's session knows of its page.
@@ -196,6 +202,11 @@ final case class SessionState(
 
   /** Written out to the last island ([[LivePage.path]]). */
   def path: PagePath = parts.head.path
+
+  def role: Role = parts.head.role
+
+  private[runtime] def withRole(role: Role): SessionState =
+    copy(parts = parts.map(_.copy(role = role)))
 
   /** The last island on the page's path. */
   def innermost: PagePart = parts.last
@@ -232,7 +243,7 @@ final case class SessionState(
     */
   private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
-    val on = SessionState.on(page)
+    val on = SessionState.on(page, role)
     on.copy(
       head = head,
       nav = nav,
@@ -275,8 +286,10 @@ object SessionState {
   def on(slug: String): SessionState =
     SessionState(NonEmptyList.one(PagePart.on(slug)))
 
-  def on(page: LivePage): SessionState =
-    SessionState(page.slugs.zipWithIndex.map(PagePart.at(_, page.path, _)))
+  def on(page: LivePage, role: Role): SessionState =
+    SessionState(
+      page.slugs.zipWithIndex.map(PagePart.at(_, page.path, role, _))
+    )
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the

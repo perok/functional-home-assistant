@@ -85,7 +85,7 @@ private[view] final class PlacedIslands(
       .distinct
       .exists(served(_).forall(!_.scopeInside.keySet.subsetOf(own)))
     val wanted =
-      if (offered) (d.readsAround - PagePath.Name).toList.sorted else Nil
+      if (offered) (d.readsAround -- Dashboard.PageVars).toList.sorted else Nil
     if (wanted.isEmpty) Right(d)
     else
       places

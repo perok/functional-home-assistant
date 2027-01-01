@@ -124,6 +124,18 @@ class NodeVariablesSuite extends munit.FunSuite {
     assertEquals(windowOf(d.fetchesIn(d.card)).sorted, List("1h", "24h"))
   }
 
+  test("no node declares a variable the page itself sets") {
+    Dashboard.PageVars.foreach(name =>
+      assertEquals(
+        dash(box(Map(name -> "x"))).validate(),
+        List(
+          s"c: the variable '$name' is one the page itself sets — name it " +
+            "something else"
+        )
+      )
+    )
+  }
+
   test(
     "a declaration that is not shadowed keeps its name for every node below"
   ) {

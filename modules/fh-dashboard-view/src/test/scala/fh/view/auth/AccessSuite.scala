@@ -1,7 +1,7 @@
 package fh.view.auth
 
 import api.homeassistant.ws.domain.HaUser
-import fh.view.model.Access
+import fh.view.model.{Access, Role}
 import fh.view.testkit.TestAuth
 
 /** The access rule as a truth table (issue #89).
@@ -48,6 +48,13 @@ class AccessSuite extends munit.FunSuite {
   test("users matches on id, not on name") {
     val impostor = admin.copy(id = "someone-else", name = guest.name)
     assert(!permits(Access.Users(List(guest.id)), Some(impostor)))
+  }
+
+  test("a role is what HA says of them, and a guest's is nobody's") {
+    assertEquals(
+      List(Some(admin), Some(guest), None).map(Role.of),
+      List(Role.Admin, Role.User, Role.Guest)
+    )
   }
 
   test("the default is authenticated") {

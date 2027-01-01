@@ -1,6 +1,7 @@
 package fh.view.model
 
 import api.homeassistant.ws.domain.HaUser
+import cats.Eq
 import io.circe.derivation.ConfiguredDecoder
 
 /** Which HA users a dashboard admits (issue #89); HA stays the only source of
@@ -33,6 +34,29 @@ enum Access extends Admits derives ConfiguredDecoder, CanEqual:
 
 object Access:
   val default: Access = Access.Authenticated
+
+/** What a viewer is to Home Assistant, as an expression reads it
+  * ([[Role.Name]]): it decides what is shown to them, where [[Access]] decides
+  * what they may open.
+  */
+enum Role(val text: String) derives CanEqual:
+  case Admin extends Role("admin")
+  case User extends Role("user")
+
+  /** Nobody logged in, on a public page. */
+  case Guest extends Role("guest")
+
+object Role:
+
+  given Eq[Role] = Eq.fromUniversalEquals
+
+  /** A variable only the session sets, the same one on every island. */
+  val Name: String = "viewer_role"
+
+  def of(user: Option[HaUser]): Role =
+    if (Access.Admin.permits(user)) Admin
+    else if (user.isDefined) User
+    else Guest
 
 /** Who gets in: one dashboard's rule, or what a page made of several asks. */
 trait Admits:

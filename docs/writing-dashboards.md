@@ -175,6 +175,21 @@ brings the new one without touching your files.
   island for itself and what is inside it: `access = c.access.admin`,
   `c.access.users(…)`, `c.access.public`. Every island on the address that sets
   one must let the person in. The site's counts where none of them does.
+- **`c.viewer.isAdmin` shows a card to Home Assistant admins only.** A menu in a
+  bar can have a link the rest do not see:
+
+  ```pkl
+  nav = c.row(new {
+    c.button("Menu", c.view.popup("menu", c.column(new {
+      c.button("Home", c.view.navigate("home"))
+      c.iff(c.viewer.isAdmin).then(c.button("Admin", c.view.navigate("admin")))
+    }))).icon("mdi:menu")
+  })
+  ```
+
+  It hides and does not protect. What only an admin may open or press goes on an
+  island with `access = c.access.admin`, as `admin` here: a switch hidden on a
+  page others may open can still be worked by someone who knows how.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
 - **`/edit` previews what you have not saved**, once you click outside the text

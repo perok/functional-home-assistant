@@ -1,6 +1,7 @@
 package fh.view.auth
 
 import api.homeassistant.ws.domain.HaUser
+import cats.Eq
 import cats.effect.IO
 import cats.effect.std.Mutex
 import fs2.Stream
@@ -110,11 +111,11 @@ final class AuthSessions private (
     ref.get.map(_.toList.filter(_._2.verifiedAt.isBefore(olderThan)))
 
   /** Covers eviction and a role that no longer satisfies the rule alike. */
-  def watch(
+  def watch[A: Eq](
       id: Option[String],
-      permits: Option[HaUser] => Boolean
-  ): Stream[IO, Boolean] =
-    ref.discrete.map(m => permits(id.flatMap(m.get).map(_.user))).changes
+      read: Option[HaUser] => A
+  ): Stream[IO, A] =
+    ref.discrete.map(m => read(id.flatMap(m.get).map(_.user))).changes
 
   // The map is read inside the lock, so the last write is of the newest map.
   private def persist: IO[Unit] =

@@ -9,7 +9,7 @@ import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
 import fh.view.runtime.render.{PageHead, Patches, Renderer, Send, SseFrame}
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
-import fh.view.model.{NodeId, SignalId}
+import fh.view.model.{NodeId, Role, SignalId}
 import fs2.concurrent.Signal
 import io.circe.Json
 import org.http4s.*
@@ -457,6 +457,13 @@ private[runtime] final class SessionSteps(
           )
       )
       .map(parts => Session.Step(was.copy(parts = parts), PageWire.reload, ()))
+
+  /** The viewer has `role` now. The whole page is painted anew, on the choices
+    * it has: it happens about never, and any part may show by it.
+    */
+  def seenBy(role: Role)(was: SessionState): IO[Session.Step[Unit]] =
+    if (was.role == role) IO.pure(Session.Step(was, Send.empty, ()))
+    else repaintFrom(0, was.withRole(role))
 
   /** The part at `place` painted anew, with those in it. A reload where the
     * path no longer shows the same islands.

@@ -6,7 +6,7 @@ import cats.effect.{FiberIO, IO, Resource}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.PagePath
+import fh.view.model.{PagePath, Role}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.{Renderer, Sink}
 import fh.view.runtime.session.{
@@ -53,7 +53,11 @@ private[runtime] final class Pages(
     logger: Logger[IO]
 ) {
 
-  def pageResponse(path: PagePath, req: Request[IO]): IO[Response[IO]] =
+  def pageResponse(
+      path: PagePath,
+      role: Role,
+      req: Request[IO]
+  ): IO[Response[IO]] =
     site.pageOf(path).flatMap {
       case None       => PageShell.notServedPage(path.text, req)
       case Some(page) =>
@@ -63,7 +67,7 @@ private[runtime] final class Pages(
               PageShell.errorPage(page.inner.slug, message, req)
             case (Some(parts), _, conn) =>
               PagePart
-                .inward(parts.zip(SessionState.on(page).parts))(
+                .inward(parts.zip(SessionState.on(page, role).parts))(
                   (on, part, outer) =>
                     opened(on, part.within(outer), req).map(p => p.state -> p)
                 )

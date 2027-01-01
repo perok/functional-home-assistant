@@ -645,9 +645,9 @@ object LayoutNode:
             k -> BoundSlot.bindAt(readable, k.placement, subjectEntity)(s)
           )
 
-    /** The names its CEL can read: its own inputs, and the page's path. */
+    /** The names its CEL can read: its own inputs, and the page's variables. */
     def readable: Map[String, ValueExpr] =
-      inputs.updated(PagePath.Name, Dashboard.PathRead)
+      inputs ++ Dashboard.PageReads
 
     /** Every node below, a choice's every case included, in name order for a
       * reproducible walk; ids do not come from this.
@@ -1007,13 +1007,11 @@ case class Dashboard(
     * from the set's scope, so a clause's declaration is that member's own
     * (#556). Every clause of a candidate shares the id, so their scopes merge:
     * a choice survives the member moving to another clause. Under them all, the
-    * page's path where it is read, and what is [[around]].
+    * page's variables where they are read, and what is [[around]].
     */
   lazy val varScopes: Map[NodeId, Map[String, Dashboard.InScope]] = {
     val page =
-      if (readsAround(PagePath.Name))
-        around.updated(PagePath.Name, Dashboard.PathScope)
-      else around
+      around ++ Dashboard.PageScope.view.filterKeys(readsAround)
     index.all.toList
       .groupMapReduce(index.id)(ix => page ++ ownScopes(ix.toInt))(_ ++ _)
   }
@@ -1035,7 +1033,7 @@ case class Dashboard(
   }
 
   /** The variables it reads or chooses that none of its own nodes declares
-    * there: the page's path, or one of an island around it.
+    * there: the page's own, or one of an island around it.
     */
   lazy val readsAround: Set[String] =
     index.all.flatMap { ix =>
@@ -1326,18 +1324,30 @@ object Dashboard:
   def called(slug: String): String =
     if (slug == RootSlug) "the site's own card" else s"island '$slug'"
 
-  /** What [[PagePath.Name]] reads: a variable no node declares, so it is one
-    * key, and one signal, on every island of a page. The session sets it, and
-    * nobody else can ([[fh.view.runtime.session.PagePart.path]]).
-    */
+  /** What [[PagePath.Name]] reads. */
   val PathKey: VarKey = VarKey(NodeId.derived("page"), PagePath.Name)
 
-  private[model] val PathRead: ValueExpr = ValueExpr(Value.Var(PagePath.Name))
+  /** What [[Role.Name]] reads. */
+  val RoleKey: VarKey = VarKey(PathKey.declarer, Role.Name)
 
-  private val PathScope: InScope = InScope(
-    PathKey.declarer,
-    Declaration(PathKey.name, default = None, inUrl = false)
-  )
+  /** The page's variables: no node declares one, so it is one key, and one
+    * signal, on every island of a page. The session sets them, and nobody else
+    * can ([[fh.view.runtime.session.PagePart.values]]).
+    */
+  val PageVars: Set[String] = Set(PathKey.name, RoleKey.name)
+
+  private[model] val PageReads: Map[String, ValueExpr] =
+    PageVars.map(name => name -> ValueExpr(Value.Var(name))).toMap
+
+  private val PageScope: Map[String, InScope] =
+    PageVars
+      .map(name =>
+        name -> InScope(
+          PathKey.declarer,
+          Declaration(name, default = None, inUrl = false)
+        )
+      )
+      .toMap
 
   /** `d` with every id starting with its name. Several islands are in one
     * document, and what a navigation sends of the next is there before the last
