@@ -234,9 +234,10 @@ brings the new one without touching your files.
   pick a card. The form takes the text's place, and has a field for each thing the card is given, such as its entity or its name, and
   a change goes into the text at once. Below are the options you have set, whether as
   `.icon(…)` or in braces, each with a ✕ that takes it out, and *Add an option…* with those
-  the card has. What you wrote in another way, as `stue` or
+  the card has. What you wrote in another way, as `title` or
   `"a" + b`, is shown and left to the text, and so are the options that take a condition, as
-  `.disabled(…)`. *Text* goes back, to the line.
+  `.disabled(…)`. An entity can be swapped for another however you wrote it: its field shows
+  `stue` or `l.colourTemp` until you pick one. *Text* goes back, to the line.
   Where a card has no form, such as one in a loop, it says so there.
   A card that stands alone in a place, `.end(card)`, is picked as the card it is
   in; in a `new { … }` it is picked itself.

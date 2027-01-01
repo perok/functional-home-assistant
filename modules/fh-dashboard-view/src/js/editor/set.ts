@@ -17,8 +17,8 @@ export type Call = {
 /** Which argument: of the card, or of the one of its options. */
 export type Which = { option?: number; index: number }
 
-/** `typing`: changed since it was last told, which the text is yet to hear of. */
-type Row = { which: Which; field: Field | null; typing: boolean }
+/** `typing`: changed since it was last told, which the text is yet to hear of. `other`: the field was drawn with the text of what it cannot show. */
+type Row = { which: Which; field: Field | null; other: boolean; typing: boolean }
 
 const same = (a: Arg | null, b: Arg | null) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -45,7 +45,11 @@ export function setForm(on: {
   const asDrawn = (now: Call) =>
     drawn !== null &&
     shape(drawn.call) === shape(now) &&
-    drawn.rows.every(({ which, field, typing }) => (field ? typing || same(field.arg(), given(now, which)!.arg) : given(drawn!.call, which)!.text === given(now, which)!.text))
+    drawn.rows.every(({ which, field, other, typing }) => {
+      const { text, arg } = given(now, which)!
+      const shown = field?.arg() ?? null
+      return typing || (field && !(other && !shown) ? same(shown, arg) : given(drawn!.call, which)!.text === text)
+    })
 
   /** For a change of which fields there are: what was typed until they are drawn anew would be lost. */
   function reshaped(tell: () => void) {
@@ -80,8 +84,10 @@ export function setForm(on: {
     /** The field for one argument, or its text. */
     const shown = (which: Which, field: Field | null) => {
       const { text, arg } = given(made, which)!
-      const fits = arg && field?.set(arg) ? field : null
-      const row = { which, field: fits, typing: false }
+      const other = !(arg && field?.set(arg))
+      if (other) field?.other?.(text)
+      const fits = !other || field?.other ? field : null
+      const row = { which, field: fits, other, typing: false }
       rows.push(row)
       if (fits && !fits.element) return null
       const element = fits?.element ?? inText(text)

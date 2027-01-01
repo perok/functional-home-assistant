@@ -227,11 +227,13 @@ object CardCall {
         string(node, text).map(Arg.Text(_))
       case NodeType.NEW_EXPR                              => Some(Arg.Cards)
       case NodeType.QUALIFIED_ACCESS_EXPR if !calls(node) =>
-        path(node).collect {
-          case (NewCard.Dump, List("entities", key)) => Arg.Entity(key)
-          case (NewCard.Dump, List("areas", key))    => Arg.Area(key)
-          case (NewCard.Dump, List("floors", key))   => Arg.Floor(key)
-        }
+        path(node).collect { case (NewCard.Dump, List(in, key)) =>
+          in match {
+            case "areas"  => Some(Arg.Area(key))
+            case "floors" => Some(Arg.Floor(key))
+            case _        => PklDump.entityOf(in, key).map(Arg.Entity(_))
+          }
+        }.flatten
       case NodeType.QUALIFIED_ACCESS_EXPR
           if !node.children.asScala.headOption.exists(calls) =>
         val given_ = argumentsOf(node).map(read(_, text, names))

@@ -6,7 +6,9 @@ module fhCatalogue
 import "pkl:reflect"
 import "@fh-dashboard/components.pkl" as c
 import "@fh-dashboard/hass.pkl" as hass
+import "@fh-dashboard/core/icon.pkl" as icons
 import "@fh-dashboard/core/node.pkl" as nodeMod
+import "@fh-dashboard/core/tap.pkl" as tapMod
 import "@fh-home/dump.pkl" as dump
 
 class Input {
@@ -78,19 +80,19 @@ local function inputOf(t: reflect.Type): Input? =
   else if (t is reflect.DeclaredType)
     let (r = t.referent)
       if (r is reflect.TypeAlias)
-        if (r.name == "Icon") new { kind = "icon" } else inputOf(r.referent)
+        if (r == reflect.TypeAlias(icons.Icon)) new { kind = "icon" } else inputOf(r.referent)
       else if (r is reflect.Class) ofClass(r)
       else null
   else null
 
 local function ofClass(cls: reflect.Class): Input? =
   if (cls.isSubclassOf(entity)) new { kind = "entity"; of = List(cls.name) }
-  else if (cls.name == "Area") new { kind = "area" }
-  else if (cls.name == "Floor") new { kind = "floor" }
+  else if (cls == reflect.Class(hass.Area)) new { kind = "area" }
+  else if (cls == reflect.Class(hass.Floor)) new { kind = "floor" }
   else if (cls.name == "String") new { kind = "text" }
   else if (List("Number", "Int", "Float").contains(cls.name)) new { kind = "number" }
   else if (cls.name == "Boolean") new { kind = "switch" }
-  else if (cls.name == "TapAction") new { kind = "tap" }
+  else if (cls == reflect.Class(tapMod.TapAction)) new { kind = "tap" }
   else null
 
 local function offered(m: reflect.Property|reflect.Method): Boolean = !m.modifiers.contains("local")

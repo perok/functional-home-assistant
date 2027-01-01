@@ -189,9 +189,12 @@ makes it, the same as *Add…* has, and for each option it is given; each change
   a list as well, undocumented, and of its own version and not our font's.
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
   to both or has no form.
-- **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
+- **The form shows what it could have written itself**: `dump.entities.x`, a plain text, a
   number, `true` or `false`. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
+- **An entity can always be swapped for another.** `dump.lights.kitchen` is the same one by another name
+  (`PklDump.entityOf`). Where a name of the author's stands, or a part of one (`l.colourTemp`), the field shows that text, and
+  nothing is replaced before another is picked. That one is written `dump.entities.x`.
 - **An option is written as a call** (`.icon(…)`, the command `option`), which needs no parentheses round the card. One set in
   the card's braces is changed there and not moved: both say the same, and the form is not there to
   restyle a text. Taking the last one out of the braces takes them too.

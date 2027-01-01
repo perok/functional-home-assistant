@@ -85,11 +85,7 @@ object PklDump {
             ns.className,
             ns.property,
             ns.base,
-            named = members.map { case (key, eo) =>
-              val objectId =
-                str(eo, "domain").fold(key)(d => key.stripPrefix(s"${d}_"))
-              (if (objectId == "all") s"all_${ns.kind}" else objectId) -> key
-            }
+            named = members.map((key, _) => ns.memberOf(key) -> key)
           )
       )
     }
@@ -488,8 +484,22 @@ object PklDump {
        |$property: $className = new {}""".stripMargin
   }
 
-  /** A typed domain's house namespace. Its `kind` renames a member slugged
-    * `all` (`all_light`), as [[container]] does.
+  /** The entity a file has as `dump.lights.kitchen`, by its key in
+    * `dump.entities`.
+    */
+  private[build] def entityOf(
+      property: String,
+      member: String
+  ): Option[String] =
+    if (Set("all", "allWithHidden")(member)) None
+    else if (property == "entities") Some(member)
+    else
+      DomainNamespaces
+        .find(ns => ns.property == property && ns != Generic)
+        .map(_.keyOf(member))
+
+  /** A typed domain's house namespace: `kind` is the domain. A member slugged
+    * `all` is `all_light` there, as in [[container]].
     */
   private case class DomainNamespace(
       entityType: String,
@@ -497,7 +507,16 @@ object PklDump {
       className: String,
       base: String,
       kind: String
-  ) derives CanEqual
+  ) derives CanEqual {
+    def memberOf(key: String): String =
+      key.stripPrefix(s"${kind}_") match {
+        case "all" => s"all_$kind"
+        case id    => id
+      }
+
+    def keyOf(member: String): String =
+      if (member == s"all_$kind") s"${kind}_all" else s"${kind}_$member"
+  }
 
   private val Generic =
     DomainNamespace("", "generic", "Generic", "GenericNamespace", "generic")

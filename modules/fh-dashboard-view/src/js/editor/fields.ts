@@ -46,6 +46,8 @@ export type Field = {
   arg: () => Arg | null
   /** Whether it can be shown here. */
   set: (to: Arg) => boolean
+  /** Shows the text of something else that is given, until one is chosen for it. */
+  other?: (text: string) => void
 }
 
 const Labels: Record<Input["kind"], string> = {
@@ -59,6 +61,7 @@ function oneOf(all: Option[]) {
   return {
     element,
     value: () => element.value || null,
+    other: (text: string) => { element.prepend(el("option", { value: "", textContent: text, selected: true })) },
     set: (to: string) => all.some((o) => o.value === to) && ((element.value = to), true),
   }
 }
@@ -78,8 +81,10 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
   switch (input.kind) {
     case "cards":
       return { element: null, arg: () => ({ kind: "cards" }), set: (to) => to.kind === "cards" }
-    case "entity":
-      return picked("entity", entities(input.of))
+    case "entity": {
+      const from = oneOf(entities(input.of))
+      return { ...picked("entity", [], from), other: from.other }
+    }
     case "area":
       return picked("area", members(all.areas))
     case "floor":

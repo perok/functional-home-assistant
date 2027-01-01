@@ -118,6 +118,13 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
 
   return {
     element,
+    /** None is chosen, and `text` says what there is instead. */
+    other(text: string) {
+      chosen = null
+      field.value = ""
+      field.placeholder = text
+      field.className = "other"
+    },
     value: () => (later ? field.value || null : (chosen?.value ?? null)),
     set(to: string) {
       if (later) {
