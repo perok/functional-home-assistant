@@ -70,6 +70,8 @@ missing is who will report it. The log has it once per node and message, with it
 - **The renderer keeps which nodes have raised, for good**, since no page's DOM is known (above). A
   key that reaches one, or a node inside it, sends it whole: its error again, or the card with
   everything in it. That is the one time structure is a morph's target.
+- **Of cards that fail inside one that does, the outermost's error is all that is sent**: a send may
+  arrive twice, and the second time the rest have no element to go to.
 - **A value is worked out before its node's first byte**, so what is replaced is never half written.
 - **Not contained**: a decision that raises in the island's shared step starts the island over (the
   architecture doc, §1); a node the page's next island stands in raises as before, since sending it
