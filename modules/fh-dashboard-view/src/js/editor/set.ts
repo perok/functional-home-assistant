@@ -1,4 +1,4 @@
-import { type Arg, type Catalogue, docOf, type Extra, type Field, fieldsOf, labelled } from "./fields"
+import { type Arg, type Catalogue, docOf, type Extra, type Field, fieldsOf, labelled, titleOf } from "./fields"
 import type { Edit } from "./card"
 import type { Option } from "./combo"
 import { el, part } from "./dom"
@@ -112,7 +112,7 @@ export function setForm(on: {
     const others = made.options.flatMap(({ name, text }) => (name === null ? [inText(text)] : []))
     drawn = { call: made, rows }
     form.replaceChildren(
-      el("b", {}, card.name),
+      el("b", {}, titleOf(card)),
       el("p", {}, ...docOf(card.doc)),
       ...(own.length ? own : ["It takes nothing but the cards in it."]),
       ...(options.length ? [el("h4", {}, "Options")] : []),

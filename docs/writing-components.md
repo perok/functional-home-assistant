@@ -171,6 +171,18 @@ card = c.column(new {
 There is nothing to register: the build finds each card on the nodes that use
 it. A card class may also be written in the entry itself, as a `local class`.
 
+The editor lists it under *Add…* too, if the function says it returns a card.
+Give it a name people will know it by:
+
+```pkl
+/// A line over the whole page.
+@c.InEditor { title = "Banner" }
+function banner(text: String): c.LayoutNode = …
+```
+
+The first paragraph of the comment stands beside the name. Without a title, the
+function's own name is shown.
+
 If your card should follow the workspace's `defaults` (set in its
 `components.pkl`), have your function take them: `mine.banner("Hello",
 c.defaults)`. Pkl has no way for a card to see them otherwise, which is also

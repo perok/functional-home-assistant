@@ -85,5 +85,6 @@ const local covers: String =
 
 /// Now, low and high of `e` over the last 24 hours; `.fromChooser()` under a
 /// `c.history.chooser`.
+@nodeMod.InEditor { title = "Now, lowest and highest" }
 function historyReadings(e: hass.SensorEntity): HistoryReadings =
   new HistoryReadings { entity = e }

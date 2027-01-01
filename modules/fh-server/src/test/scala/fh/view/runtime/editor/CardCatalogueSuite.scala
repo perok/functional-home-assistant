@@ -17,6 +17,7 @@ class CardCatalogueSuite extends CatsEffectSuite {
       |import "@fh-dashboard/hass.pkl" as hass
       |/// Two lines
       |/// of it.
+      |@c.InEditor { title = "A light and its name" }
       |function both(l: hass.LightEntity, size: "s"|"m"): List<c.LayoutNode> = List(c.title(size), c.toggle(l))
       |function either(e: hass.LightEntity|hass.SwitchEntity|String): c.LayoutNode = c.title("x")
       |function untyped(l: hass.LightEntity) = c.toggle(l)
@@ -64,6 +65,9 @@ class CardCatalogueSuite extends CatsEffectSuite {
           i.get[List[String]]("of").getOrElse(Nil)
         )
       )
+
+  private def titleOf(card: Json): Option[String] =
+    card.hcursor.get[Option[String]]("title").toOption.get
 
   /** What can be called on it, each with what it takes. */
   private def options(all: Json, name: String): Map[String, List[String]] =
@@ -130,6 +134,20 @@ class CardCatalogueSuite extends CatsEffectSuite {
     }
   }
 
+  test("each card of the library that can be added is called something") {
+    catalogue(Map.empty).map { all =>
+      val addable = all.hcursor
+        .get[List[Json]]("cards")
+        .toOption
+        .get
+        .filter(c => unasked(Some(c)).contains(Nil))
+      val (titled, not) = addable.partition(titleOf(_).isDefined)
+      assertEquals(not.map(_.hcursor.get[String]("name").toOption.get), Nil)
+      val titles = titled.flatMap(titleOf)
+      assertEquals(titles.diff(titles.distinct), Nil)
+    }
+  }
+
   test("what can be called on a card, as far as it can be asked for") {
     val classes =
       """import "@fh-dashboard/components.pkl" as c
@@ -170,6 +188,8 @@ class CardCatalogueSuite extends CatsEffectSuite {
         List("entity" -> List("LightEntity"), "choice" -> Nil)
       )
       assertEquals(both.get.hcursor.get[String]("from"), Right("own.pkl"))
+      assertEquals(titleOf(both.get), Some("A light and its name"))
+      assertEquals(titleOf(card(all, "either").get), None)
       assertEquals(both.get.hcursor.get[Boolean]("several"), Right(true))
       assertEquals(
         both.get.hcursor.get[String]("doc"),

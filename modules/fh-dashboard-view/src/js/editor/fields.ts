@@ -15,6 +15,8 @@ type Parameter = {
 export type Card = {
   from: string
   name: string
+  /** What it is called here, where its function says (`InEditor`). */
+  title?: string | null
   doc: string
   several: boolean
   /** None for one that is no function. */
@@ -22,6 +24,7 @@ export type Card = {
   /** Which of the catalogue's `options` can be called on it; none for several cards. */
   options?: string
 }
+export const titleOf = (card: Card) => card.title ?? card.name
 /** What can be called on a card, as `.icon(…)`. */
 export type Extra = { name: string; doc: string; takes: Parameter[] }
 type Member = { key: string; name: string }
