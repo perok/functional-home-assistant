@@ -679,6 +679,54 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  // `few` are a list to choose from, and many a field to find one in.
+  for ((few, lamps) <- List(true -> 2, false -> 20))
+    test(
+      s"an entity given in another way is swapped for one of ${
+          if (few) "few" else "many"
+        }"
+    ) {
+      val home = HouseFixture.kitchenLight :: (1 to lamps).toList.map(n =>
+        FixtureEntity(
+          s"light.lamp_$n",
+          "on",
+          Map("friendly_name" -> s"Lamp $n".asJson)
+        )
+      )
+      editing(home = home) { page =>
+        val preview = page.frameLocator("#fh-preview-frame")
+        val text = page.locator(".cm-content")
+        val field =
+          page.locator(if (few) "#fh-set select" else "#fh-set [role=combobox]")
+        def choose(name: String): Unit =
+          if (few) { val _ = field.first.selectOption(name) }
+          else {
+            field.fill(name)
+            page.locator("#fh-set [role=option]").first.click()
+          }
+        card(
+          page,
+          "c.column(new {\n  c.title(\"lamps\")\n  c.entityCard(dump.lights.all.first)\n})"
+        )
+        page.locator("#fh-pick").click()
+        assertThat(preview.getByText("lamps").first).isVisible()
+        preview
+          .getByText("Kitchen")
+          .first
+          .click(new Locator.ClickOptions().setForce(true))
+        page.locator("#fh-card-form").click()
+        if (few)
+          assertThat(field.first.locator("option:checked"))
+            .hasText("dump.lights.all.first")
+        else
+          assertThat(field).hasAttribute("placeholder", "dump.lights.all.first")
+        choose("Lamp 2 (light.lamp_2)")
+        assertThat(text).containsText(
+          "c.entityCard(dump.entities.light_lamp_2)"
+        )
+      }
+    }
+
   test("the cards of the last time are offered while new ones are looked up") {
     editing() { page =>
       val status = page.locator("#fh-status-cards")

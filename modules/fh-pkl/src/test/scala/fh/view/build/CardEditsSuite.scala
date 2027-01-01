@@ -735,8 +735,28 @@ class CardEditsSuite extends munit.FunSuite {
     )
   }
 
+  test("an entity is the same one by each name the home has for it") {
+    def read(given_ : String) =
+      call(s"${Imports}a = new { ‸c.f($given_) }").get.takes.head.arg
+    assertEquals(read("dump.lights.kitchen"), Some(Arg.Entity("light_kitchen")))
+    assertEquals(
+      read("dump.binarySensors.`1st`"),
+      Some(Arg.Entity("binary_sensor_1st"))
+    )
+    // `light.all`, since `all` is every one of them.
+    assertEquals(read("dump.lights.all_light"), Some(Arg.Entity("light_all")))
+    assertEquals(
+      read("c.tap.toggle(dump.switches.fan)"),
+      Some(Arg.Toggle("switch_fan"))
+    )
+  }
+
   test("what is given in another way is left to the text") {
     val all = List(
+      "dump.lights.all",
+      "dump.entities.all",
+      "dump.services.light",
+      "dump.devices.x",
       "\"a \\(b)\"",
       "#\"raw\"#",
       "dump.entities.x.name",

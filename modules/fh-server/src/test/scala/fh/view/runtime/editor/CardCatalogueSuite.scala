@@ -205,6 +205,19 @@ class CardCatalogueSuite extends CatsEffectSuite {
     }
   }
 
+  test("a type is asked for by what it is, and not by what it is called") {
+    val named =
+      """import "@fh-dashboard/components.pkl" as c
+        |class Area {}
+        |class Floor {}
+        |class TapAction {}
+        |function others(a: Area, f: Floor, t: TapAction, i: c.Icon): c.LayoutNode = c.title("x")
+        |""".stripMargin
+    catalogue(Map("own.pkl" -> named)).map(all =>
+      assertEquals(unasked(card(all, "others")), Some(List("a", "f", "t", "i")))
+    )
+  }
+
   test("a file that does not compile takes no other's away") {
     catalogue(
       Map("broken.pkl" -> "function f(: c.X = 1", "own.pkl" -> own)

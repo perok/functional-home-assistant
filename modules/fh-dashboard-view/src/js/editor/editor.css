@@ -92,6 +92,7 @@
 [role=switch]:checked::before { translate: 16px }
 .combo { position: relative }
 :is(#fh-add, #fh-set) .combo input { width: 100%; box-sizing: border-box }
+.combo .other::placeholder { font-family: ui-monospace, monospace; color: #ddd; opacity: 1 }
 .combo > div { position: absolute; z-index: 1; inset-inline: 0; max-height: 16em; overflow: auto; padding: 4px; background: #252526; border: 1px solid #555; border-radius: 3px; box-shadow: 0 4px 12px #0008 }
 .combo [role=option] { padding: 7px 8px; border-radius: 3px; cursor: pointer }
 .combo [role=option]:hover { background: #37373d }
