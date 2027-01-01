@@ -805,7 +805,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
 `SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `CardEdits`, `CardCall`, `CardCatalogue`, `NewCard`, `PklDraft`, `PklLspProject`).
 `modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, the editor in
-`runtime/editor/` (`EditorRoutes`, `DraftRoutes`, `Draft`, `LspBridge`, `LanguageServer`), the add-on's own site beside the workspace's
+`runtime/editor/` (`EditorProvider`, `EditorServes` the preview and the language server it mounts through `runtime/Mounts`, `EditorRoutes`, `Draft`, `LspBridge`, `LanguageServer`), the add-on's own site beside the workspace's
 (`build/AdminSite`; `runtime/AdminPages`, which site a request is for; `Server.beside`; ADR 0037),
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and the suites of that wiring
 (`TestServer`); those of the dashboard's own server are beside it, on `TestDashboard`.
@@ -813,7 +813,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 | Box | Code |
 |---|---|
 | a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromSite`, a page or one island, `model/Access.scala` · `Shown`; `FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/http/Server.scala`, and once for all of `runtime/http/AdminRoutes.scala` |
-| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/editor/EditorRoutes.scala`, `runtime/editor/DraftRoutes.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
+| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/editor/EditorRoutes.scala`, `runtime/Mounts.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |

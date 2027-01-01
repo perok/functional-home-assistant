@@ -72,7 +72,9 @@ class EditorSmokeSuite extends SmokeSuite {
     ) { (page, ts) =>
       IO.blocking {
         val origin = signedIn(page, ts)
-        route.foreach(r => page.routeWebSocket("**/lsp/pkl", ws => r(ws)))
+        route.foreach(r =>
+          page.routeWebSocket("**/d/admin/edit/lsp/**", ws => r(ws))
+        )
         val said = scala.collection.mutable.Queue.empty[String]
         def note(way: String)(frame: WebSocketFrame): Unit = {
           said += s"$way ${frame.text.take(300)}"
@@ -183,6 +185,33 @@ class EditorSmokeSuite extends SmokeSuite {
         go("Admin")
         assertThat(preview.getByText("unsaved")).isVisible()
         assertNotEquals(draft, first)
+    }
+  }
+
+  test("a preview can be watched elsewhere, on another page of it") {
+    withEditorCard() { (page, _, origin) =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      page.navigate(s"$origin/d/manage?file=home-entry.pkl")
+      assertThat(preview.getByText("Kitchen").first).isVisible()
+      val link = page
+        .locator("#fh-preview-link")
+        .evaluate("a => a.href")
+        .toString
+
+      val other = page.context().newPage()
+      other.navigate(link.replace("/d/home", "/d/manage"))
+      assertThat(other.locator("fh-editor"))
+        .containsText("not shown in its own preview")
+      card(page, "c.title(\"unsaved\")")
+      page.locator("#fh-status-file").click()
+      assertThat(preview.getByText("unsaved")).isVisible()
+
+      other.navigate(link)
+      assertThat(other.getByText("unsaved")).isVisible()
+      card(page, "c.title(\"once more\")")
+      page.locator("#fh-status-file").click()
+      assertThat(other.getByText("once more")).isVisible()
+      assertThat(preview.getByText("once more")).isVisible()
     }
   }
 

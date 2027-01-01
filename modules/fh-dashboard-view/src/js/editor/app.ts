@@ -20,7 +20,7 @@ import type { FromPreview, ToPreview } from "./messages"
 type Source = { name: string; path: string; kind: string; changed: number }
 
 /** What there is to edit and to look at (`p.editor.files`). */
-type Listing = { files: Source[]; home: string; pages: string[]; languageServer: boolean }
+type Listing = { files: Source[]; home: string; pages: string[]; languageServer: string | null }
 
 /** What the server says of the draft (`p.editor.build`). */
 type Told = { draft: string; built: number; site: BuildError | null; text: BuildError | null; cards: Looks }
@@ -71,8 +71,9 @@ const baseExt = [
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
 
-// The WebSocket ctor ignores <base href>.
-const wsUrl = new URL("lsp/pkl", base).href.replace(/^http/, "ws")
+// As told last. The WebSocket ctor ignores <base href>.
+let lspAt: string | null = null
+const wsUrl = () => new URL(lspAt!, base).href.replace(/^http/, "ws")
 const statusLsp = part("fh-status-lsp")
 const LSP_SAYS: Record<LspState, string> = {
   starting: "Pkl help is starting…",
@@ -283,18 +284,18 @@ dumpBtn.addEventListener("click", async () => {
 
 // --- preview ---------------------------------------------------------------
 // The site as it would be with what is unsaved: the server's for this page of
-// the editor alone, under a name the card is told.
+// the editor alone, at an address the card is told.
 const previewSel = part<HTMLSelectElement>("fh-preview-slug")
 const previewFrame = part<HTMLIFrameElement>("fh-preview-frame")
+const previewLink = part<HTMLAnchorElement>("fh-preview-link")
 let draft: string | null = null
-const draftUrl = () => base.pathname + "edit/draft/" + draft + "/"
 
 function loadPreview() {
   if (!draft || !previewSel.value) return
   // Off the page first: the one before would see its islands go, and reload over this.
   const before = previewFrame.previousElementSibling!
   previewFrame.remove()
-  previewFrame.src = draftUrl() + "d/" + previewSel.value
+  previewLink.href = previewFrame.src = `${base.pathname}${draft}/d/${previewSel.value}`
   before.after(previewFrame)
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
@@ -432,6 +433,7 @@ async function tellFiles(told: Listing | { error: string }) {
   if (!("files" in told)) { setMsg("could not load the file list: " + told.error); return }
   const before = files
   files = told.files
+  lspAt = told.languageServer ?? lspAt
   list()
   listPages(told.pages, told.home)
   if (!begun) return begin(told)

@@ -32,7 +32,7 @@ import scala.concurrent.duration.*
 import Draft.*
 
 /** What the site would be with one author's unsaved text, for their preview: a
-  * site of its own, of the islands the page they look at shows. Each is the
+  * site of its own, of the islands the pages open on it show. Each is the
   * served one, unless a file it is made from differs from what that was built
   * from; then it is built again, here alone. So nothing of it can reach
   * another's page, a save shows what is there already, and undoing everything
@@ -82,7 +82,7 @@ private[runtime] final class Draft private (
         (site, ended: Signal[IO, Ended], looks: Signal[IO, Looks])
           .mapN((site, last, cards) =>
             Json.obj(
-              "draft" -> id.asJson,
+              "draft" -> EditorServes.previewOf(this).asJson,
               "site" -> site.asJson,
               "built" -> last.writing.asJson,
               "text" -> last.why.asJson,
@@ -170,29 +170,28 @@ private[runtime] final class Draft private (
       else before.get.map(_.get(built).flatMap(_(slug, card)))
     )
 
-  /** The page at `path`, from here on; at once, as far as it is built. */
-  def show(path: PagePath): IO[Unit] =
-    asked.update(_.copy(page = path)) *> install
+  /** The page at `path`, from here on, and those of `others`, which are open
+    * already; at once, as far as it is built.
+    */
+  def show(path: PagePath, others: Set[PagePath] = Set.empty): IO[Unit] =
+    asked.update(_.copy(pages = others + path)) *> install
 
-  /** Always for the page asked for last, whichever a build was for: what
-    * another page put here would take that one's islands from under it.
+  /** Always for the pages asked for last, whichever a build was for: what
+    * another put here would take their islands from under them.
     */
   private def install: IO[Unit] =
     installing.lock.surround(
-      (live.taken, built.get.map(_.now), asked.get.map(_.page)).flatMapN {
-        (served, now, page) =>
+      (live.taken, built.get.map(_.now), asked.get.map(_.pages)).flatMapN {
+        (served, now, pages) =>
           val all = now.over(served)
-          all.paths
-            .at(page)
-            .traverse_(place =>
-              shown.take(
-                all.copy(islands =
-                  all.islands.view
-                    .filterKeys(place.islands.toList.contains)
-                    .toMap
-                )
+          val theirs = islandsOf(all.paths, pages)
+          IO.whenA(theirs.nonEmpty)(
+            shown
+              .take(
+                all.copy(islands = all.islands.view.filterKeys(theirs).toMap)
               )
-            )
+              .void
+          )
       }
     )
 
@@ -246,7 +245,7 @@ private[runtime] final class Draft private (
       changed = (sources.keySet ++ from.sources.keySet)
         .filter(f => sources.get(f) != from.sources.get(f))
       wanted = Wanted(
-        ask.page,
+        ask.pages,
         ask.moves,
         changed.map(f => f -> sources.get(f)).toMap
       )
@@ -257,7 +256,7 @@ private[runtime] final class Draft private (
           (if (changed.isEmpty) IO.pure(Drafted.none)
            else
              evaluating.lock.surround(
-               build(ask.page, from, sources, changed)
+               build(ask.pages, from, sources, changed)
              )).attempt
             .flatMap {
               case Right(now) => built.set(Built(Some(wanted), now)).as(None)
@@ -270,12 +269,12 @@ private[runtime] final class Draft private (
             .flatTap(_ => install)
     } yield why
 
-  /** The islands `page` shows that a changed file is read by, each from its own
+  /** The islands `pages` show that a changed file is read by, each from its own
     * file. The whole site where that would not do: an evaluation many times as
     * long (ADR 0037).
     */
   private def build(
-      page: PagePath,
+      pages: Set[PagePath],
       from: Base,
       sources: PklDraft.Sources,
       changed: Set[String]
@@ -290,20 +289,20 @@ private[runtime] final class Draft private (
         val own = files.values.toSet
         def reads(file: String): Boolean =
           imports.forall(reached(file, _, own - file).exists(changed))
-        val names = served.paths.at(page).toList.flatMap(_.islands.toList)
+        val names = islandsOf(served.paths, pages).toList.sorted
         val stale = names.filter(files.get(_).exists(reads))
         // One with no file of its own is written in one of those.
         val whole = reads(Site.EntryFile) ||
           stale.exists(served.paths.holes.contains)
-        val alone =
+        val apart =
           if (whole) IO.pure(None)
-          else pages(stale.map(n => n -> files(n)), served, serving, sources)
-        alone.flatMap(_.fold(site(sources, serving))(IO.pure))
+          else alone(stale.map(n => n -> files(n)), served, serving, sources)
+        apart.flatMap(_.fold(site(sources, serving))(IO.pure))
     }
 
   /** `None` where one of them has come to hold islands, which the site places.
     */
-  private def pages(
+  private def alone(
       stale: List[(String, String)],
       served: LiveSite.Taken,
       serving: Map[String, Dashboard.Validated],
@@ -402,6 +401,9 @@ private[runtime] object Draft {
   /** A reload installs its islands one by one. */
   private val Settled: FiniteDuration = 200.millis
 
+  private def islandsOf(paths: SitePaths, pages: Set[PagePath]): Set[String] =
+    pages.flatMap(paths.at(_).toList.flatMap(_.islands.toList))
+
   private def blocking[A](a: => A): IO[A] = IO.blocking(a)
 
   /** How often the cards were looked up, and why the last time gave none. */
@@ -417,12 +419,12 @@ private[runtime] object Draft {
   private final case class Asked(
       unsaved: PklDraft.Sources,
       writing: Long,
-      page: PagePath,
+      pages: Set[PagePath],
       moves: Long
   ) derives CanEqual
 
   private final case class Wanted(
-      page: PagePath,
+      pages: Set[PagePath],
       moves: Long,
       changed: Map[String, Option[String]]
   ) derives CanEqual
@@ -509,7 +511,7 @@ private[runtime] object Draft {
         blocking(p.close())
       )
       asked <- SignallingRef[IO]
-        .of(Asked(Map.empty, 0L, PagePath.default, 0L))
+        .of(Asked(Map.empty, 0L, Set(PagePath.default), 0L))
         .toResource
       base <- baseOf(workspace, live).flatMap(Ref[IO].of(_)).toResource
       built <- Ref[IO].of(Built(None, Drafted.none)).toResource

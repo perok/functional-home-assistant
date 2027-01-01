@@ -38,7 +38,11 @@ private[runtime] object EditorProvider {
       for {
         of <- draft
         build <- of.build
-        listed <- listing(files, site, languageServer)
+        listed <- listing(
+          files,
+          site,
+          Option.when(languageServer)(EditorServes.languageServerOf(of))
+        )
         ofBuild <- telling(build, rolled)
         ofFiles <- telling(listed, rolled)
       } yield new SessionProvider[EditorFetch, EditorCommand] {
@@ -105,7 +109,7 @@ private[runtime] object EditorProvider {
   private def listing(
       files: EditorFiles,
       site: LiveSite,
-      languageServer: Boolean
+      languageServer: Option[String]
   ): Resource[IO, Signal[IO, Answer]] =
     (Stream.unit ++ site.moves.debounce(Settled))
       .evalMap(_ => (files.list, site.defaultPath, site.paths).tupled)

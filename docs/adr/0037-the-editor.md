@@ -62,8 +62,10 @@ editor too, and nothing of its own takes one of the browser's six connections.
   **none waits for what takes long**: `write` gives back the number of the text, `cards` how often the cards
   were looked up, and `build` says when a higher one is there. A fetch of the cards would have put the whole
   list in the page, and in every answer to compare.
-- **Not through it**: the language server's socket, the preview, which is pages, and the home's refresh,
-  which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.
+- **The preview and the language server are mounted by it** (`EditorServes`, ADR 0031), being pages and a
+  socket: `/d/admin/edit/preview/<id>/` and `/d/admin/edit/lsp/<id>`, whichever page shows the editor.
+  There is one process per socket, since two editors can have different text for one file.
+- **Not through it**: the home's refresh, which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.
 
 ### The add-on's own page for it
 
@@ -85,16 +87,18 @@ page is the editor. It is there whatever `site.pkl` says, so a broken site is me
 - **It is not there before the add-on has reached Home Assistant once**: no port is open until then. When
   Home Assistant goes away later, it stays.
 
-### A draft: unsaved text, for its author alone
+### A draft: unsaved text, in no page of the site
 
 The editor's preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
 own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
-`/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone some
-minutes after the page is closed or shows no editor. The alternative was a third kind of entry in the
+`/d/admin/edit/preview/<id>/` the way ingress mounts the real one, for an admin only, and gone some
+minutes after the page is closed or shows no editor. The editor links to it, so it can be watched on
+another device meanwhile; the service worker keeps no copy of it. The alternative was a third kind of entry in the
 served site, beside the evaluated and the pushed; every list of pages, link, access rule and reload would
 then have had to know to leave it out.
 
-- **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
+- **It holds the islands of the pages open on it**, or one viewer would take away what another looks at; each
+  is one more to build as the text changes. Each is the served one, unless a file it is
   made from differs from what the served site was built from, which a reload hands over with the site
   (`SourceEval.Result.sources`): the disk is ahead of it while one runs. So saving shows what is there already
   and undoing is the served site again, with no case for either.

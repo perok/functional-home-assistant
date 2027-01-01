@@ -52,16 +52,12 @@ class EditorSuite extends munit.FunSuite {
     )
   }
 
-  test("no language server disables the socket, not the editor") {
-    // `wsb` is null here, safe only because the None branch answers first: this
-    // pins that ordering.
+  test("a page's overlay has its stylesheet") {
     workspace { ws =>
-      val r = routes(ws).orNotFound
       val overlay = Request[IO](Method.GET, uri"/edit/overlay.css")
-      assertEquals(r.run(overlay).unsafeRunSync().status, Status.Ok)
       assertEquals(
-        r.run(Request[IO](Method.GET, uri"/lsp/pkl")).unsafeRunSync().status,
-        Status.ServiceUnavailable
+        routes(ws).orNotFound.run(overlay).unsafeRunSync().status,
+        Status.Ok
       )
     }
   }
@@ -93,11 +89,7 @@ class EditorSuite extends munit.FunSuite {
   }
 
   private def routes(ws: os.Path) =
-    new EditorRoutes(
-      ws,
-      TestAuth.openGate,
-      None
-    ).routes(null)
+    new EditorRoutes(ws, TestAuth.openGate).routes
 
   private def text(ws: os.Path, file: String): Option[String] =
     EditorFiles(ws).text(List(file)).unsafeRunSync()
