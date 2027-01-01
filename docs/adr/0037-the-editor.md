@@ -63,7 +63,7 @@ editor too, and nothing of its own takes one of the browser's six connections.
   were looked up, and `build` says when a higher one is there. A fetch of the cards would have put the whole
   list in the page, and in every answer to compare.
 - **The preview and the language server are mounted by it** (`EditorServes`, ADR 0031), being pages and a
-  socket: `/d/admin/edit/preview/<id>/` and `/d/admin/edit/lsp/<id>`, whichever page shows the editor.
+  socket: `/provider/<id>/d/<page>` and `/provider/<id>/lsp`.
   There is one process per socket, since two editors can have different text for one file.
 - **Not through it**: the home's refresh, which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.
 
@@ -91,7 +91,7 @@ page is the editor. It is there whatever `site.pkl` says, so a broken site is me
 
 The editor's preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
 own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
-`/d/admin/edit/preview/<id>/` the way ingress mounts the real one, for an admin only, and gone some
+`/provider/<id>/` the way ingress mounts the real one, for an admin only, and gone some
 minutes after the page is closed or shows no editor. The editor links to it, so it can be watched on
 another device meanwhile; the service worker keeps no copy of it. The alternative was a third kind of entry in the
 served site, beside the evaluated and the pushed; every list of pages, link, access rule and reload would

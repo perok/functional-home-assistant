@@ -595,7 +595,6 @@ object ServerApp extends IOApp {
               )(
                 {
                   val own = server.routes <+> editor.routes
-                  // Before the page they are under.
                   authRoutes.routes <+> mounts.routes(wsb) <+>
                     admin.routes(own)
                 }

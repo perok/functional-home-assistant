@@ -260,6 +260,30 @@ class OfflineSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a page a provider serves is not stored") {
+    onSite { (site, ctx) =>
+      for {
+        page <- ready(site, ctx, "/d/home")
+        _ <- site.behind(app =>
+          HttpApp[IO](req =>
+            req.uri.path match {
+              case "provider" /: _ /: rest =>
+                app.run(req.withUri(req.uri.withPath(rest.toAbsolute)))
+              case _ => app.run(req)
+            }
+          )
+        )
+        _ <- go(page, s"${site.url}/provider/x/d/home")
+        _ <- shows(page, "Home page")
+        _ <- go(page, s"${site.url}/d/away")
+        _ <- stored(page, "/d/away")
+        _ <- copies(page).map(
+          assertEquals(_, List("/d/home", "/d/away"))
+        )
+      } yield ()
+    }
+  }
+
   test("two pages on one copy have a session each") {
     onSite { (site, ctx) =>
       for {
