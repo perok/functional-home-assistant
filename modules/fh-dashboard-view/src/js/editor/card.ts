@@ -1,19 +1,25 @@
+import { part } from "./dom"
 import { withPklTree } from "./highlight"
+import type { ToPreview } from "./messages"
 import { type Move, type Moves, movesOf } from "./moves"
 
-/** The answer to where a card of the preview is written (`CardPlaces.Place`): `card` is the one that is, itself or around it. */
-type Place = { card: string; text: string; item: { file: string; line: number; column: number } | null }
+/** Where a card of the preview is written (`CardPlaces.Place`): `card` is the one that is, itself or around it. */
+export type Written = {
+  card: string
+  file: string
+  line: number
+  text: string
+  item: { file: string; line: number; column: number } | null
+}
 
 type Editor = {
-  toPreview: (message: object) => void
+  toPreview: (message: ToPreview) => void
   drafted: () => Promise<boolean>
   fromDraft: (path: string) => Promise<Response>
   textOf: (file: string) => Promise<string | null>
   edit: (file: string, move: Move) => Promise<boolean>
   toLine: (page: string, card: string) => void
 }
-
-const part = <E extends HTMLElement>(id: string) => document.getElementById(id) as E
 
 const offsetOf = (text: string, line: number, column: number) => {
   let from = 0
@@ -63,7 +69,7 @@ export function cardPanel(editor: Editor) {
     say("Looking it up…")
     const builds = await editor.drafted()
     const res = await editor.fromDraft("edit/node/" + slug + "/" + encodeURIComponent(id) + "/source")
-    const place: Place | null = res.ok ? await res.json() : null
+    const place: Written | null = res.ok ? await res.json() : null
     if (mine !== turn) return
     part("fh-card-text").textContent = place?.text ?? ""
     if (!place) return say("No line of these files makes it.")

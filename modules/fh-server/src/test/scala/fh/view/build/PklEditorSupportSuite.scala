@@ -606,7 +606,7 @@ object PklEditorSupportSuite {
       "message" -> Json.fromString(s"Method not implemented: $method")
     )
 
-    /** `@codemirror/lsp-client`'s `initialize` as `editor/app.js` connects: no
+    /** `@codemirror/lsp-client`'s `initialize` as `editor/app.ts` connects: no
       * `rootUri` passed, so null.
       */
     private val editInitialize: Json =

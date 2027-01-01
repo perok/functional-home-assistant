@@ -136,8 +136,8 @@ export default defineConfig({
         shell: resolve(import.meta.dirname, "src/js/shell.ts"),
         datastar: resolve(import.meta.dirname, "src/js/datastar.ts"),
         apex: resolve(import.meta.dirname, "src/js/chart/apex.ts"),
-        app: resolve(import.meta.dirname, "src/js/editor/app.js"),
-        overlay: resolve(import.meta.dirname, "src/js/editor/overlay.js"),
+        app: resolve(import.meta.dirname, "src/js/editor/app.ts"),
+        overlay: resolve(import.meta.dirname, "src/js/editor/overlay.ts"),
         sw: resolve(import.meta.dirname, "src/js/sw.ts"),
       },
       output: {
