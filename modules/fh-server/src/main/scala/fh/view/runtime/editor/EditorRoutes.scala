@@ -135,7 +135,20 @@ final class EditorRoutes(
             ownComponents.flatMap(own =>
               Ok(
                 CardEdits
-                  .set(c.text, c.item, c.index, c.arg, own)
+                  .set(c.text, c.item, c.option, c.index, c.arg, own)
+                  .fold(EditorRoutes.refused, EditorRoutes.edited)
+              )
+            )
+          )
+
+      case req @ POST -> Root / "edit" / "card" / "option" =>
+        req
+          .asJsonDecode[EditorRoutes.Called]
+          .flatMap(c =>
+            ownComponents.flatMap(own =>
+              Ok(
+                CardEdits
+                  .option(c.text, c.item, c.name, c.takes, own)
                   .fold(EditorRoutes.refused, EditorRoutes.edited)
               )
             )
@@ -300,11 +313,22 @@ object EditorRoutes {
       card: NewCard
   ) derives Decoder
 
+  /** `option`: whose argument it is, where it is not the card's own
+    * (`CardCall.options`).
+    */
   private final case class Changed(
       text: String,
       item: CardPlaces.Item,
+      option: Option[Int],
       index: Int,
       arg: NewCard.Arg
+  ) derives Decoder
+
+  private final case class Called(
+      text: String,
+      item: CardPlaces.Item,
+      name: String,
+      takes: List[NewCard.Arg]
   ) derives Decoder
 
   private def refused(why: String): Json = Json.obj("why" -> why.asJson)

@@ -59,7 +59,8 @@ object CardEdits {
       card <- placed(module, text, item)
       // Nothing is written, so it is no matter which the workspace has.
       names = NewCard.Names(item.file, text, module, ownComponents = false)
-    } yield card.can.copy(call = CardCall.of(card.card, text, names)))
+    } yield card.can
+      .copy(call = CardCall.of(card.card, text, names, card.without)))
       .fold(why => Can(None, None, None, false, false, Some(why)), identity)
 
   /** The card at `item`, with what is about it, put by the one at `to`. */
@@ -121,10 +122,13 @@ object CardEdits {
       )
     }
 
-  /** Another `arg` as the card's argument `index`, all else left as it is. */
+  /** Another `arg` as the card's argument `index`, or as that of one of its
+    * options ([[CardCall.options]]), all else left as it is.
+    */
   def set(
       text: String,
       item: Item,
+      option: Option[Int],
       index: Int,
       arg: NewCard.Arg,
       ownComponents: Boolean
@@ -133,16 +137,46 @@ object CardEdits {
       module <- parsed(text)
       card <- placed(module, text, item)
       old <- CardCall
-        .arguments(card.card)
+        .arguments(card.card, option)
         .lift(index)
         .toRight("It is not given that.")
     } yield {
       val names = NewCard.Names(item.file, text, module, ownComponents)
-      val imports = names.importing(names.neededBy(arg))
-      val changes =
-        imports.toList :+ Change(start(old), end(old), names.arg(arg))
-      val at = start(card.card) + imports.fold(0)(_.insert.length)
-      Edit(changes, Some(itemAt(item.file, made(text, changes), at)))
+      card.changed(
+        names.importing(names.neededBy(arg)),
+        Change(start(old), end(old), names.arg(arg))
+      )
+    }
+
+  /** `.icon(…)` called on the card, after what is. */
+  def option(
+      text: String,
+      item: Item,
+      name: String,
+      takes: List[NewCard.Arg],
+      ownComponents: Boolean
+  ): Either[String, Edit] =
+    for {
+      module <- parsed(text)
+      card <- placed(module, text, item)
+      chain <- CardCall
+        .chainOf(card.card)
+        .toRight("It is made by no function, so nothing can be called on it.")
+    } yield {
+      val names = NewCard.Names(item.file, text, module, ownComponents)
+      val call = takes
+        .map(names.arg)
+        .mkString(s".${PklDump.tick(name)}(", ", ", ")")
+      // On a line of its own where the last one is.
+      val apart = CardCall
+        .calledOn(chain)
+        .map(on => text.substring(end(on), end(chain)))
+        .flatMap(NewLine.findPrefixOf(_))
+        .getOrElse("")
+      card.changed(
+        names.importing(takes.flatMap(names.neededBy)),
+        Change(end(chain), end(chain), apart + call)
+      )
     }
 
   private def made(text: String, changes: List[Change]): String =
@@ -331,6 +365,7 @@ object CardEdits {
 
   private val LineEnd = """[ \t]*(//.*)?(?=\r?\n|\z)""".r
   private val AfterItem = """[ \t]*;?[ \t]*(//.*)?\r?""".r
+  private val NewLine = """\s*\n\s*(?=\.)""".r
   private val NextLine = """[ \t]*\r?\n?[ \t]*""".r
 
   private final case class InList(
@@ -353,6 +388,50 @@ object CardEdits {
         inside = holds(card, text).isDefined,
         why = Option.when(items.sizeIs == 1)("It is the only one in its list.")
       )
+    }
+
+    /** `change` in the card, with the `imports` it needs. */
+    def changed(imports: Option[Change], change: Change): Edit = {
+      val changes = imports.toList :+ change
+      val at = start(card) + imports.fold(0)(_.insert.length)
+      Edit(changes, Some(itemAt(file, made(text, changes), at)))
+    }
+
+    def without(option: CardCall.Written): Edit = {
+      val changes = option match {
+        case CardCall.Written.Called(access) =>
+          val before = access.children.asScala
+            .takeWhile(_.`type` != NodeType.OPERATOR)
+            .last
+          val rest = text.substring(end(access), lineEndAfter(end(access)))
+          val from =
+            // Else the comment would take in the rest of the line.
+            if (before.`type` == NodeType.LINE_COMMENT && !rest.isBlank)
+              lineEndAfter(end(before)) + 1
+            else end(before)
+          List(Change(from, end(access), ""))
+        case CardCall.Written.InBraces(amended, member) =>
+          val before = amended.children.asScala.head
+          CardCall
+            .listOf(amended)
+            .filter(_ => CardCall.membersOf(amended).sizeIs > 1) match {
+            case Some(braces) => List(InList(text, file, braces, member).cut)
+            case None         =>
+              val more =
+                text.substring(end(amended)).stripLeading.startsWith("{")
+              before.children.asScala.toList match {
+                // Its parentheses were there for the braces.
+                case List(_, inner, _)
+                    if before.`type` == NodeType.PARENTHESIZED_EXPR && !more =>
+                  List(
+                    Change(start(before), start(inner), ""),
+                    Change(end(inner), end(amended), "")
+                  )
+                case _ => List(Change(end(before), end(amended), ""))
+              }
+          }
+      }
+      Edit(changes, Some(itemAt(file, made(text, changes), start(card))))
     }
 
     /** With what is about it, and the space or the `;` that set it apart. */

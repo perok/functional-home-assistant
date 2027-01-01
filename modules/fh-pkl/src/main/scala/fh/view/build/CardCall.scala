@@ -10,13 +10,13 @@ import NewCard.Arg
 
 /** The call that makes a card, as `/edit`'s form shows it: `from` and `name`
   * are [[CardCatalogue]]'s. `options`: what is called on it, as `.icon(…)`, and
-  * set in its braces, each as it is written.
+  * set in its braces, in the order they are written.
   */
 final case class CardCall(
     from: String,
     name: String,
     takes: List[CardCall.Given],
-    options: List[String]
+    options: List[CardCall.Extra]
 ) derives Codec.AsObject
 
 object CardCall {
@@ -24,10 +24,28 @@ object CardCall {
   /** `arg` where the form could have written `text`. */
   final case class Given(text: String, arg: Option[Arg]) derives Codec.AsObject
 
+  /** `name`: `icon` of `.icon(…)`, and of `icon = …` in the braces, which says
+    * the same; none of anything else there, such as a loop. `remove`: the text
+    * without it.
+    */
+  final case class Extra(
+      text: String,
+      name: Option[String],
+      takes: List[Given],
+      remove: CardEdits.Edit
+  ) derives Codec.AsObject
+
+  /** An [[Extra]] in the text. */
+  private[build] enum Written {
+    case Called(access: Node)
+    case InBraces(amended: Node, member: Node)
+  }
+
   private[build] def of(
       card: Node,
       text: String,
-      names: NewCard.Names
+      names: NewCard.Names,
+      without: Written => CardEdits.Edit
   ): Option[CardCall] =
     for {
       call <- callOf(card)
@@ -37,55 +55,122 @@ object CardCall {
           names.moduleOf(module).map(_ -> name.mkString("."))
         case Nil => None
       }
-    } yield CardCall(
-      from,
-      name,
-      argumentsOf(call).map(a => Given(textOf(a, text), read(a, text, names))),
-      optionsOf(card, text)
-    )
+    } yield {
+      def shown(node: Node) = Given(textOf(node, text), read(node, text, names))
+      CardCall(
+        from,
+        name,
+        argumentsOf(call).map(shown),
+        extrasOf(card).map(extra =>
+          Extra(
+            extra match {
+              case Written.Called(access) =>
+                "." + textOf(partsOf(access).last, text)
+              case Written.InBraces(_, member) => textOf(member, text)
+            },
+            nameOf(extra, text),
+            valuesOf(extra).map(shown),
+            without(extra)
+          )
+        )
+      )
+    }
 
-  /** The arguments, in the order they are given. */
-  private[build] def arguments(card: Node): List[Node] =
-    callOf(card).toList.flatMap(argumentsOf)
+  /** The arguments, in the order they are given: of the call that makes the
+    * card, or of its `extra`.
+    */
+  private[build] def arguments(card: Node, extra: Option[Int]): List[Node] =
+    extra match {
+      case None    => callOf(card).toList.flatMap(argumentsOf)
+      case Some(i) => extrasOf(card).lift(i).toList.flatMap(valuesOf)
+    }
 
-  /** `c.row(…)` of `(c.row(…).columns(2)) { … }`. */
-  private def callOf(node: Node): Option[Node] = {
-    val parts = node.children.asScala.toList.filterNot(isComment)
+  private def partsOf(node: Node): List[Node] =
+    node.children.asScala.toList.filterNot(isComment)
+
+  /** `c.row(…).columns(2)` of `(c.row(…).columns(2)) { … }`: what another call
+    * can be put after.
+    */
+  private[build] def chainOf(node: Node): Option[Node] =
     node.`type` match {
       case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR |
           NodeType.AMENDS_EXPR =>
-        parts.headOption.flatMap(callOf)
-      case NodeType.PARENTHESIZED_EXPR => parts.lift(1).flatMap(callOf)
-      case NodeType.QUALIFIED_ACCESS_EXPR if parts.headOption.exists(calls) =>
-        parts.headOption.flatMap(callOf)
+        partsOf(node).headOption.flatMap(chainOf)
+      case NodeType.PARENTHESIZED_EXPR =>
+        partsOf(node).lift(1).flatMap(chainOf)
       case NodeType.QUALIFIED_ACCESS_EXPR | NodeType.UNQUALIFIED_ACCESS_EXPR =>
         Option.when(calls(node))(node)
       case _ => None
     }
-  }
 
-  /** In the order they are written. */
-  private def optionsOf(node: Node, text: String): List[String] = {
-    val parts = node.children.asScala.toList.filterNot(isComment)
+  /** What `.icon(…)` is called on. */
+  private[build] def calledOn(access: Node): Option[Node] =
+    Option
+      .when(access.`type` == NodeType.QUALIFIED_ACCESS_EXPR)(
+        partsOf(access).head
+      )
+      .filter(calls)
+
+  /** `c.row(…)` of `(c.row(…).columns(2)) { … }`. */
+  private def callOf(node: Node): Option[Node] =
+    chainOf(node).flatMap(chain => calledOn(chain).fold(Some(chain))(callOf))
+
+  private def extrasOf(node: Node): List[Written] =
     node.`type` match {
       case NodeType.OBJECT_ELEMENT | NodeType.NON_NULL_EXPR =>
-        parts.headOption.toList.flatMap(optionsOf(_, text))
+        partsOf(node).headOption.toList.flatMap(extrasOf)
       case NodeType.PARENTHESIZED_EXPR =>
-        parts.lift(1).toList.flatMap(optionsOf(_, text))
+        partsOf(node).lift(1).toList.flatMap(extrasOf)
       case NodeType.AMENDS_EXPR =>
-        parts.headOption.toList.flatMap(optionsOf(_, text)) ++
-          parts.drop(1).flatMap(membersOf).map(textOf(_, text))
-      case NodeType.QUALIFIED_ACCESS_EXPR if parts.headOption.exists(calls) =>
-        parts.headOption.toList.flatMap(optionsOf(_, text)) :+
-          "." + textOf(parts.last, text)
+        extrasOf(partsOf(node).head) ++
+          membersOf(node).filterNot(isComment).map(Written.InBraces(node, _))
+      case NodeType.QUALIFIED_ACCESS_EXPR =>
+        calledOn(node).toList.flatMap(extrasOf(_) :+ Written.Called(node))
       case _ => Nil
     }
-  }
 
-  private def membersOf(body: Node): List[Node] =
-    Option(body.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS)).toList
+  /** What stands in the braces of `amended`, comments too. */
+  private[build] def membersOf(amended: Node): List[Node] =
+    listOf(amended).toList
       .flatMap(_.children.asScala)
-      .filter(n => !isComment(n) && n.`type` != NodeType.SEMICOLON)
+      .filter(_.`type` != NodeType.SEMICOLON)
+
+  private[build] def listOf(amended: Node): Option[Node] =
+    Option(amended.findChildByType(NodeType.OBJECT_BODY))
+      .flatMap(b => Option(b.findChildByType(NodeType.OBJECT_MEMBER_ELEMENTS)))
+
+  private def nameOf(extra: Written, text: String): Option[String] =
+    (extra match {
+      case Written.Called(access)      => partsOf(access).lastOption
+      case Written.InBraces(_, member) => plainName(member)
+    }).flatMap(n => Option(n.findChildByType(NodeType.IDENTIFIER)))
+      .map(textOf(_, text).stripPrefix("`").stripSuffix("`"))
+
+  /** Of `icon = …`, and not of `local icon = …` or `icon: String = …`. */
+  private def plainName(member: Node): Option[Node] =
+    for {
+      header <- Option(member.findChildByType(NodeType.OBJECT_PROPERTY_HEADER))
+      if member.findChildByType(NodeType.TYPE_ANNOTATION) == null
+      name <- Option(
+        header.findChildByType(NodeType.OBJECT_PROPERTY_HEADER_BEGIN)
+      )
+      if name.findChildByType(NodeType.MODIFIER_LIST) == null
+    } yield name
+
+  /** What an option is given: `icon { … }` its braces. */
+  private def valuesOf(extra: Written): List[Node] = extra match {
+    case Written.Called(access)      => argumentsOf(access)
+    case Written.InBraces(_, member) =>
+      for {
+        _ <- plainName(member).toList
+        n <- member.children.asScala.toList
+        value <- n.`type` match {
+          case NodeType.OBJECT_PROPERTY_BODY => partsOf(n)
+          case NodeType.OBJECT_BODY          => List(n)
+          case _                             => Nil
+        }
+      } yield value
+  }
 
   private[build] def calls(node: Node): Boolean =
     node.`type` == NodeType.ARGUMENT_LIST || node.children.asScala.exists(calls)

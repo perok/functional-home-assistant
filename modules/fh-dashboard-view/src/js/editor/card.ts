@@ -1,7 +1,7 @@
 import { addForm, type NewCard } from "./add"
 import type { catalogue } from "./catalogue"
 import type { Arg } from "./fields"
-import { type Call, setForm } from "./set"
+import { type Call, setForm, type Which } from "./set"
 import { part } from "./dom"
 import type { ToPreview } from "./messages"
 
@@ -48,8 +48,10 @@ type Editor = {
   move: (text: string, item: Item, to: Item, where: Where) => Promise<Put>
   /** `card` written by the one at `to`. */
   add: (text: string, to: Item, where: Where, card: NewCard) => Promise<Put>
-  /** `arg` as the argument `index` of the card at `item`. */
-  set: (text: string, item: Item, index: number, arg: Arg) => Promise<Put>
+  /** `arg` as the one argument of the card at `item`. */
+  set: (text: string, item: Item, which: Which, arg: Arg) => Promise<Put>
+  /** `.name(…)` called on it too. */
+  option: (text: string, item: Item, name: string, takes: Arg[]) => Promise<Put>
   catalogue: ReturnType<typeof catalogue>
   pages: () => { value: string; text: string }[]
   /** Whether it was made: not in another text than the one it is for. */
@@ -78,7 +80,12 @@ export function cardPanel(editor: Editor) {
   const moveButton = part<HTMLButtonElement>("fh-card-move")
   const addButton = part<HTMLButtonElement>("fh-card-add")
   const adding = addForm({ refresh: editor.catalogue.refresh, pages: editor.pages, put: add })
-  const setting = setForm({ pages: editor.pages, set })
+  const setting = setForm({
+    pages: editor.pages,
+    set: (which, arg) => tell((text, at) => editor.set(text, at, which, arg)),
+    option: (name, takes) => tell((text, at) => editor.option(text, at, name, takes)),
+    remove: (option) => tell(async (_text, _at, { call }) => ({ edit: call?.options[option]?.remove })),
+  })
   editor.catalogue.listen((found) => {
     adding.offer(found)
     setting.offer(found)
@@ -238,7 +245,8 @@ export function cardPanel(editor: Editor) {
     await make(edit, text)
   }
 
-  function set(index: number, arg: Arg) {
+  /** The form's change of the card, made of the text as it is once those before it are. */
+  function tell(how: (text: string, at: Item, edits: Can) => Promise<Put>) {
     telling++
     told = told.then(async () => {
       if (!item || !can) return
@@ -247,7 +255,7 @@ export function cardPanel(editor: Editor) {
       const { text, edits } = can
       can = null
       say("")
-      const { edit, why } = await editor.set(text, at, index, arg)
+      const { edit, why } = await how(text, at, edits)
       if (mine === turn) {
         can = { text, edits }
         if (!edit) return say(why ?? "The server did not say how.", edits)

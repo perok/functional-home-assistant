@@ -361,9 +361,14 @@ const card = cardPanel({
     const res = await fetch(cfg.basePath + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
-  async set(text, item, index, arg): Promise<Put> {
-    const body = JSON.stringify({ text, item, index, arg })
+  async set(text, item, which, arg): Promise<Put> {
+    const body = JSON.stringify({ text, item, ...which, arg })
     const res = await fetch(cfg.basePath + "edit/card/set", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : {}
+  },
+  async option(text, item, name, takes): Promise<Put> {
+    const body = JSON.stringify({ text, item, name, takes })
+    const res = await fetch(cfg.basePath + "edit/card/option", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
   catalogue: cards,

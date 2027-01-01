@@ -433,6 +433,7 @@ class EditorSmokeSuite extends SmokeSuite {
       val text = page.locator(".cm-content")
       val form = page.locator("#fh-set")
       val fields = form.locator("input[type=text]")
+      val options = form.locator(".option")
       def tap(text: String): Unit =
         preview
           .getByText(text)
@@ -456,7 +457,8 @@ class EditorSmokeSuite extends SmokeSuite {
       page.locator("#fh-card-form").click()
       assertThat(text).isHidden()
       assertThat(fields).hasValue("one")
-      assertThat(form.locator("code")).hasText(".columns(6)")
+      assertThat(options).hasText("columns✕")
+      assertThat(options.locator("input")).hasValue("6")
 
       // What is written goes into the text once it is left, by a tap too.
       fields.fill("first")
@@ -465,10 +467,10 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(preview.getByText("first").first).isVisible()
 
       assertThat(fields).hasValue("two")
-      assertThat(form.locator("select").last).isHidden()
+      assertThat(form.locator("label select").last).isHidden()
       form.locator("select").first.selectOption("open")
       assertThat(text).containsText("c.view.navigate(\"home\")")
-      assertThat(form.locator("select").last).isVisible()
+      assertThat(form.locator("label select").last).isVisible()
       fields.fill("second")
       page.keyboard().press("Tab")
       assertThat(text)
@@ -478,6 +480,29 @@ class EditorSmokeSuite extends SmokeSuite {
       tap("three")
       assertThat(form.locator("code")).hasText("\"th\" + \"ree\"")
       assertThat(fields).hasCount(0)
+
+      // Options: added as calls, changed, and taken out again.
+      tap("second")
+      assertThat(fields).hasValue("second")
+      val more = form.locator("> select")
+      val add = form.locator(".more button")
+      more.selectOption("icon")
+      assertThat(add).isDisabled()
+      fields.last.fill("mdi:fan")
+      add.click()
+      assertThat(text).containsText("(\"home\")).icon(\"mdi:fan\")")
+      assertThat(preview.locator("i.mdi-fan").first).isVisible()
+      assertThat(more.locator("option[value=icon]")).hasCount(0)
+      more.selectOption("vertical")
+      add.click()
+      assertThat(text).containsText(".icon(\"mdi:fan\").vertical()")
+      options.first.locator("input").fill("mdi:lamp")
+      page.keyboard().press("Tab")
+      assertThat(text).containsText(".icon(\"mdi:lamp\").vertical()")
+      form.getByTitle("Remove icon").click()
+      assertThat(options).hasCount(1)
+      assertThat(options).hasText("vertical✕")
+      assertThat(text).containsText("(\"home\")).vertical()")
 
       // No form, and why; the next that has one shows it.
       val asForm = page.locator("#fh-card-form")
@@ -504,6 +529,25 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(page.locator("#fh-form-none")).isVisible()
       page.locator("#fh-file-list li[data-name='site.pkl']").click()
       assertThat(text).isVisible()
+    }
+  }
+
+  test("a card that is off is picked as any other") {
+    editing() { page =>
+      card(
+        page,
+        """c.column(new {
+          |  c.button("one", c.tap.toggle(dump.entities.light_kitchen)).disabled(true)
+          |  c.button("two", c.tap.toggle(dump.entities.light_kitchen)).disabled(true)
+          |})""".stripMargin
+      )
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("two")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      assertThat(page.locator("#fh-card-text")).containsText("\"two\"")
     }
   }
 

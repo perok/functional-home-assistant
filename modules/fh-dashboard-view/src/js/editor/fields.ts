@@ -16,12 +16,17 @@ export type Card = {
   several: boolean
   /** None for one that is no function. */
   takes?: Parameter[]
+  /** Which of the catalogue's `options` can be called on it; none for several cards. */
+  options?: string
 }
+/** What can be called on a card, as `.icon(…)`. */
+export type Extra = { name: string; doc: string; takes: Parameter[] }
 type Member = { key: string; name: string }
 
 /** What can be added, and what of the home it can be given (`CardCatalogue`). */
 export type Catalogue = {
   cards: Card[]
+  options: Record<string, Extra[]>
   entities: (Member & { id: string; classes: string[] })[]
   areas: Member[]
   floors: Member[]
@@ -130,7 +135,7 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
 }
 
 /** One for each it takes, `null` where there is none. */
-export const fieldsOf = (card: Card, all: Catalogue, pages: Option[]) => (card.takes ?? []).map((t) => (t.input ? fieldOf(t.input, all, pages) : null))
+export const fieldsOf = (of: { takes?: Parameter[] }, all: Catalogue, pages: Option[]) => (of.takes ?? []).map((t) => (t.input ? fieldOf(t.input, all, pages) : null))
 
 /** `element` under what the argument is called; the library's are often one letter, which tells nobody anything. */
 export const labelled = ({ name, input }: Parameter, element: HTMLElement) =>

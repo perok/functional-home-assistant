@@ -107,7 +107,7 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
 ### What a card is given is changed in a form
 
 The editor's place shows the *Text* or the picked card's *Form*. The form has a field for each argument of the call that
-makes it, the same as *Add…* has, and each change is an edit of that argument alone
+makes it, the same as *Add…* has, and for each option it is given; each change is an edit of that argument alone
 (`CardCall`, `POST /edit/card/set`).
 
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known
@@ -115,8 +115,12 @@ makes it, the same as *Add…* has, and each change is an edit of that argument 
 - **The form shows what it could have written itself** and no more: `dump.entities.x`, a plain text, a
   number. Anything else is shown as its text, and cannot be changed there. Guessing at `stue` or `"a" + b`
   would replace what the author meant with what it is today.
-- **Options are the text's**, with completion: what is called on a card (`.icon(…)`) and what is set in
-  its braces are shown as they are written.
+- **An option is written as a call** (`.icon(…)`, `POST /edit/card/option`), which needs no parentheses round the card. One set in
+  the card's braces is changed there and not moved: both say the same, and the form is not there to
+  restyle a text. Taking the last one out of the braces takes them too.
+- **What can be called on a card is read off its class** (`optionsOf` in `catalogue.pkl`): the methods
+  that return the card itself and take what can be asked for. So an author's own class has its own,
+  and one that takes a condition or a list is the text's, with completion.
 - **A card with no form says so in the form's place**: one in a loop or a function, as for moving it,
   or one made by no function of the list.
 - **What is done to a card is over the text, and nothing over the preview**, which is for looking and

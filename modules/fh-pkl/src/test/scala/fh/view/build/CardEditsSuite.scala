@@ -487,19 +487,60 @@ class CardEditsSuite extends munit.FunSuite {
     CardEdits.of(text, item).call
   }
 
-  private def set(before: String, index: Int, arg: Arg): String = {
+  private def set(
+      before: String,
+      index: Int,
+      arg: Arg,
+      option: Option[Int] = None
+  ): String = {
     val (text, item) = marked(before)
-    val edit =
-      CardEdits.set(text, item, index, arg, ownComponents = false).toOption.get
+    val edit = CardEdits
+      .set(text, item, option, index, arg, ownComponents = false)
+      .toOption
+      .get
     val after = made(text, edit)
-    val now = edit.item.get
     // Still the one picked.
-    assertEquals(
-      CardEdits.of(after, now).call.map(_.takes(index).arg),
-      Some(Some(arg)),
+    val now = CardEdits.of(after, edit.item.get).call.get
+    val takes = option.fold(now.takes)(now.options(_).takes)
+    assertEquals(takes(index).arg, Some(arg), clue = after)
+    after
+  }
+
+  private def options(text: String, item: CardPlaces.Item): List[String] =
+    CardEdits.of(text, item).call.get.options.map(_.text)
+
+  /** `name` called on the card as well. */
+  private def called(before: String, name: String, takes: Arg*): String = {
+    val (text, item) = marked(before)
+    val edit = CardEdits
+      .option(text, item, name, takes.toList, ownComponents = false)
+      .toOption
+      .get
+    val after = made(text, edit)
+    val now = CardEdits.of(after, edit.item.get).call.get.options
+    assert(
+      now.exists(o =>
+        o.name.contains(name) && o.takes.map(_.arg) == takes.toList.map(Some(_))
+      ),
       clue = after
     )
+    assertEquals(now.size, options(text, item).size + 1, clue = after)
     after
+  }
+
+  /** Each of the card's options taken out, by itself. */
+  private def without(before: String): List[String] = {
+    val (text, item) = marked(before)
+    val all = options(text, item)
+    CardEdits.of(text, item).call.get.options.zipWithIndex.map { (o, i) =>
+      val after = made(text, o.remove)
+      assertEquals(
+        options(after, o.remove.item.get),
+        all.patch(i, Nil, 1),
+        clue = after
+      )
+      after
+    }
   }
 
   private val Imports = """import "@fh-dashboard/components.pkl" as c
@@ -550,7 +591,7 @@ class CardEditsSuite extends munit.FunSuite {
     assertEquals(named("card"), None)
   }
 
-  test("what is called on a card and set in its braces is told as written") {
+  test("what is called on a card is what is set in its braces") {
     val card = """((c.f(1).columns(6)) {
                  |  // of it
                  |  icon = "m"; end { c.g(2).hug() }
@@ -559,14 +600,135 @@ class CardEditsSuite extends munit.FunSuite {
     val read = call(s"${Imports}a = new { ‸$card }").get
     assertEquals(read.takes.map(_.text), List("1"))
     assertEquals(
-      read.options,
+      read.options.map(o => (o.text, o.name, o.takes.map(_.text))),
       List(
-        ".columns(6)",
-        "icon = \"m\"",
-        "end { c.g(2).hug() }",
-        "for (x in y) { z = x }",
-        "a = 1",
-        ".hug()"
+        (".columns(6)", Some("columns"), List("6")),
+        ("icon = \"m\"", Some("icon"), List("\"m\"")),
+        ("end { c.g(2).hug() }", Some("end"), List("{ c.g(2).hug() }")),
+        ("for (x in y) { z = x }", None, Nil),
+        ("a = 1", Some("a"), List("1")),
+        (".hug()", Some("hug"), Nil)
+      )
+    )
+    // Not the card's own.
+    assertEquals(
+      call(
+        s"${Imports}a = new { ‸(c.f()) { local a = 1; b: Int = 2 } }"
+      ).get.options
+        .map(_.name),
+      List(None, None)
+    )
+  }
+
+  test("an option is changed where it is written") {
+    val card = "‸(f(1).icon(\"m\")) { value = \"a\" }"
+    assertEquals(
+      set(s"a = new { $card }", 0, Arg.Text("n"), option = Some(0)),
+      "a = new { (f(1).icon(\"n\")) { value = \"a\" } }"
+    )
+    assertEquals(
+      set(s"a = new { $card }", 0, Arg.Text("b"), option = Some(1)),
+      "a = new { (f(1).icon(\"m\")) { value = \"b\" } }"
+    )
+  }
+
+  test("an option is added as a call, on a line of its own where others are") {
+    assertEquals(
+      called(s"${Imports}a = new { ‸f(1); b() }", "hug"),
+      s"${Imports}a = new { f(1).hug(); b() }"
+    )
+    assertEquals(
+      called(
+        s"${Imports}a = new { ‸(f(1).b()) { x = 1 } }",
+        "tapAction",
+        Arg.Toggle("k")
+      ),
+      s"${Imports}a = new { (f(1).b().tapAction(c.tap.toggle(dump.entities.k))) { x = 1 } }"
+    )
+    assertEquals(
+      called(
+        """a = new {
+          |  // of it
+          |  ‸f(1)
+          |    .icon("m") // m
+          |}""".stripMargin,
+        "size",
+        Arg.Text("small")
+      ),
+      """a = new {
+        |  // of it
+        |  f(1)
+        |    .icon("m")
+        |    .size("small") // m
+        |}""".stripMargin
+    )
+    assertEquals(
+      called("a = new { ‸f() }", "end", Arg.Toggle("k")),
+      """import "@fh-dashboard/components.pkl" as c
+        |import "@fh-home/dump.pkl" as dump
+        |
+        |a = new { f().end(c.tap.toggle(dump.entities.k)) }""".stripMargin
+    )
+    val (text, item) = marked("a = new { ‸(c.tabs) { x = 1 } }")
+    assert(
+      CardEdits
+        .option(text, item, "hug", Nil, ownComponents = false)
+        .left
+        .exists(_.contains("no function"))
+    )
+  }
+
+  test("an option is taken out, and the braces with the last in them") {
+    assertEquals(
+      without("a = new { ‸(f(1).icon(\"m\").b()) { x = 1; y = 2 } }"),
+      List(
+        "a = new { (f(1).b()) { x = 1; y = 2 } }",
+        "a = new { (f(1).icon(\"m\")) { x = 1; y = 2 } }",
+        "a = new { (f(1).icon(\"m\").b()) { y = 2 } }",
+        "a = new { (f(1).icon(\"m\").b()) { x = 1 } }"
+      )
+    )
+    assertEquals(
+      without("a = new { ‸(f(1)) { x = 1 }; b() }"),
+      List("a = new { f(1); b() }")
+    )
+    assertEquals(
+      without("a = new { ‸(f(1)) { x = 1 } { y = 1 } }"),
+      List("a = new { (f(1)) { y = 1 } }", "a = new { (f(1)) { x = 1 } }")
+    )
+    assertEquals(
+      without("""a = new { ‸(f(1)
+                |  .icon("m") // m
+                |  .b()) {
+                |  // of x
+                |  x = 1
+                |  y { z() }
+                |} }""".stripMargin),
+      List(
+        """a = new { (f(1) // m
+          |  .b()) {
+          |  // of x
+          |  x = 1
+          |  y { z() }
+          |} }""".stripMargin,
+        """a = new { (f(1)
+          |  .icon("m") // m
+          |) {
+          |  // of x
+          |  x = 1
+          |  y { z() }
+          |} }""".stripMargin,
+        """a = new { (f(1)
+          |  .icon("m") // m
+          |  .b()) {
+          |  y { z() }
+          |} }""".stripMargin,
+        """a = new { (f(1)
+          |  .icon("m") // m
+          |  .b()) {
+          |  // of x
+          |  x = 1
+          |} }""".stripMargin
       )
     )
   }
@@ -613,7 +775,7 @@ class CardEditsSuite extends munit.FunSuite {
     assertEquals(CardEdits.of(text, item).call, None)
     assert(
       CardEdits
-        .set(text, item, 0, Arg.Text("a"), ownComponents = false)
+        .set(text, item, None, 0, Arg.Text("a"), ownComponents = false)
         .left
         .exists(_.contains("loop"))
     )

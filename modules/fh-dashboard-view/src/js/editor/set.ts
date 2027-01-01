@@ -1,26 +1,47 @@
-import { type Arg, type Catalogue, el, type Field, fieldsOf, labelled, type Option } from "./fields"
+import { type Arg, type Catalogue, el, type Extra, type Field, fieldsOf, labelled, type Option } from "./fields"
+import type { Edit } from "./card"
 import { part } from "./dom"
 
-/** What makes a card (`CardCall`): `arg` where the form can show what is given. */
-export type Call = { from: string; name: string; takes: { text: string; arg: Arg | null }[]; options: string[] }
+/** `arg` where the form can show what is given. */
+type Given = { text: string; arg: Arg | null }
+
+/** What makes a card (`CardCall`). An option's `name` is none where it is only to be shown. */
+export type Call = {
+  from: string
+  name: string
+  takes: Given[]
+  options: { text: string; name: string | null; takes: Given[]; remove: Edit }[]
+}
+
+/** Which argument: of the card, or of the one of its options. */
+export type Which = { option?: number; index: number }
 
 const same = (a: Arg | null, b: Arg | null) => JSON.stringify(a) === JSON.stringify(b)
 
+const given = (call: Call, { option, index }: Which): Given | undefined =>
+  (option === undefined ? call.takes : call.options[option]?.takes)?.[index]
+
+/** Without what is given: what its rows are of. */
+const shape = ({ from, name, takes, options }: Call) => JSON.stringify([from, name, takes.length, options.map((o) => [o.name ?? o.text, o.takes.length])])
+
 /** What a card that is there is given, each to be changed by itself. */
-export function setForm(on: { pages: () => Option[]; set: (index: number, arg: Arg) => void }) {
+export function setForm(on: {
+  pages: () => Option[]
+  set: (which: Which, arg: Arg) => void
+  /** `.name(…)` called on it too. */
+  option: (name: string, takes: Arg[]) => void
+  remove: (option: number) => void
+}) {
   const form = part<HTMLFormElement>("fh-set")
   let all: Catalogue | string | null = null
   let call: Call | null = null
   // One without a field is only told.
-  let drawn: { call: Call; fields: (Field | null)[] } | null = null
+  let drawn: { call: Call; rows: { which: Which; field: Field | null }[] } | null = null
 
   const asDrawn = (now: Call) =>
     drawn !== null &&
-    drawn.call.from === now.from &&
-    drawn.call.name === now.name &&
-    drawn.fields.length === now.takes.length &&
-    drawn.call.options.join() === now.options.join() &&
-    drawn.fields.every((field, i) => (field ? same(field.arg(), now.takes[i].arg) : drawn!.call.takes[i].text === now.takes[i].text))
+    shape(drawn.call) === shape(now) &&
+    drawn.rows.every(({ which, field }) => (field ? same(field.arg(), given(now, which)!.arg) : given(drawn!.call, which)!.text === given(now, which)!.text))
 
   const told = (why: string) => {
     drawn = null
@@ -38,26 +59,75 @@ export function setForm(on: { pages: () => Option[]; set: (index: number, arg: A
     if (form.hidden || !made) return
     if (typeof all === "string") return told(all)
     if (!all) return told("Looking up what it takes…")
-    const card = listed(made, all)
+    const found = all
+    const card = listed(made, found)
     if (!card) return
     // Else the field one is in would be gone at each change.
     if (asDrawn(made)) return
-    const fields = fieldsOf(card, all, on.pages()).map((field, i) => {
-      const { arg } = made.takes[i]
-      return arg && field?.set(arg) ? field : null
-    })
-    drawn = { call: made, fields }
-    const rows = fields.flatMap((field, i) => {
-      if (field && !field.element) return []
-      const row = labelled(card.takes![i], field?.element ?? inText(made.takes[i].text))
-      row.addEventListener("change", () => {
-        const arg = field?.arg()
-        if (arg && !same(arg, call?.takes[i]?.arg ?? null)) on.set(i, arg)
+    const pages = on.pages()
+    const rows: { which: Which; field: Field | null }[] = []
+    /** The field for one argument, or its text. */
+    const shown = (which: Which, field: Field | null) => {
+      const { text, arg } = given(made, which)!
+      const fits = arg && field?.set(arg) ? field : null
+      rows.push({ which, field: fits })
+      if (fits && !fits.element) return null
+      const element = fits?.element ?? inText(text)
+      element.addEventListener("change", () => {
+        const now = fits?.arg()
+        if (now && !same(now, (call && given(call, which)?.arg) ?? null)) on.set(which, now)
       })
-      return [row]
+      return element
+    }
+    const own = fieldsOf(card, found, pages).flatMap((field, index) => {
+      const element = shown({ index }, field)
+      return element ? [labelled(card.takes![index], element)] : []
     })
-    const options = made.options.length ? [el("p", {}, "Set in the text:"), ...made.options.map(inText)] : []
-    form.replaceChildren(el("b", {}, card.name), el("p", {}, card.doc), ...(rows.length ? rows : ["It takes nothing but the cards in it."]), ...options)
+    const known = found.options[card.options ?? ""] ?? []
+    const options = made.options.flatMap(({ name, takes }, option) => {
+      if (name === null) return []
+      const one = known.find((o) => o.name === name && o.takes.length === takes.length)
+      const fields = one ? fieldsOf(one, found, pages) : takes.map(() => null)
+      const elements = fields.flatMap((field, index) => shown({ option, index }, field) ?? [])
+      const remove = el("button", { type: "button", title: `Remove ${name}`, ariaLabel: `Remove ${name}` }, "✕")
+      remove.addEventListener("click", () => on.remove(option))
+      return [el("div", { className: "option", title: one?.doc ?? "" }, el("label", {}, name, ...elements), remove)]
+    })
+    const others = made.options.flatMap(({ name, text }) => (name === null ? [inText(text)] : []))
+    drawn = { call: made, rows }
+    form.replaceChildren(
+      el("b", {}, card.name),
+      el("p", {}, card.doc),
+      ...(own.length ? own : ["It takes nothing but the cards in it."]),
+      ...options,
+      ...(others.length ? [el("p", {}, "Set in the text:"), ...others] : []),
+      ...more(known.filter((o) => !made.options.some((m) => m.name === o.name)), found, pages),
+    )
+  }
+
+  /** What else can be called on the card: chosen, given what it takes, and then added. */
+  function more(rest: Extra[], found: Catalogue, pages: Option[]) {
+    if (!rest.length) return []
+    const which = el("select", { ariaLabel: "Add an option" }, el("option", { value: "", textContent: "Add an option…" }), ...rest.map((o) => el("option", { value: o.name, textContent: o.name })))
+    const one = el("div", { className: "more", hidden: true })
+    which.addEventListener("change", () => {
+      const chosen = rest.find((o) => o.name === which.value)
+      one.hidden = !chosen
+      if (!chosen) return
+      const fields = fieldsOf(chosen, found, pages).filter((f) => f !== null)
+      const add = el("button", { type: "button" }, "Add")
+      const takes = () => fields.map((f) => f.arg()).filter((a) => a !== null)
+      const check = () => { add.disabled = takes().length !== fields.length }
+      one.replaceChildren(
+        el("p", {}, chosen.doc),
+        ...fields.flatMap(({ element }, i) => (element ? [labelled(chosen.takes[i], element)] : [])),
+        add,
+      )
+      one.oninput = check
+      add.addEventListener("click", () => on.option(chosen.name, takes()))
+      check()
+    })
+    return [which, one]
   }
 
   form.addEventListener("submit", (e) => e.preventDefault())

@@ -64,6 +64,20 @@ class CardCatalogueSuite extends CatsEffectSuite {
         )
       )
 
+  /** What can be called on it, each with what it takes. */
+  private def options(all: Json, name: String): Map[String, List[String]] =
+    all.hcursor
+      .downField("options")
+      .get[List[Json]](
+        card(all, name).get.hcursor.get[String]("options").toOption.get
+      )
+      .toOption
+      .get
+      .map(o =>
+        o.hcursor.get[String]("name").toOption.get -> kinds(Some(o)).map(_._1)
+      )
+      .toMap
+
   test("the library's cards, each with what it takes") {
     catalogue(Map.empty).map { all =>
       assertEquals(kinds(card(all, "row")), List("cards" -> Nil))
@@ -112,6 +126,38 @@ class CardCatalogueSuite extends CatsEffectSuite {
           .exists(_.contains("LightEntity")),
         clue = light
       )
+    }
+  }
+
+  test("what can be called on a card, as far as it can be asked for") {
+    val classes =
+      """import "@fh-dashboard/components.pkl" as c
+        |import "@fh-dashboard/core/node.pkl" as node
+        |class Mine extends node.Node {
+        |  card = "mine"
+        |  /// How loud.
+        |  function loud(n: Number): this = this
+        |}
+        |function mine(): Mine = new {}
+        |function plain(): c.LayoutNode = c.title("x")
+        |""".stripMargin
+    catalogue(Map("own.pkl" -> classes)).map { all =>
+      val button = options(all, "button")
+      assertEquals(button("icon"), List("icon"))
+      assertEquals(button("size"), List("choice"))
+      assertEquals(button("vertical"), Nil)
+      assertEquals(button("tapAction"), List("tap"))
+      // Every card's.
+      assertEquals(button("columns"), List("number"))
+      // A place takes a tap as well as cards.
+      assertEquals(options(all, "toggle")("end"), List("tap"))
+      // A condition, and what makes another card of it.
+      assertEquals(button.get("disabled"), None)
+      assertEquals(options(all, "iff").get("then"), None)
+      assertEquals(options(all, "mine")("loud"), List("number"))
+      assertEquals(options(all, "mine")("fullWidth"), Nil)
+      assertEquals(options(all, "plain").get("loud"), None)
+      assertEquals(options(all, "plain")("fullWidth"), Nil)
     }
   }
 
