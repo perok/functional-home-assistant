@@ -326,23 +326,28 @@ private[runtime] class LiveSite(
       slug: String,
       id: NodeId
   ): IO[Option[(NodeId, CardPlaces.Place)]] =
+    placesNow.map(_(slug, id))
+
+  /** [[placeOf]] as it is now, whatever is served later. */
+  def placesNow: IO[LiveSite.PlaceOf] =
     (serving, places.get).mapN((served, written) =>
-      (served.get(slug).map(slug -> _).iterator ++ served.iterator)
-        .flatMap { (name, v) =>
-          val index = v.dashboard.index
-          index
-            .ixsOf(id)
-            .iterator
-            .flatMap(ix =>
-              Iterator.unfold(Option(ix))(_.map(at => at -> index.parent(at)))
-            )
-            .flatMap(ix =>
-              written
-                .get(CardPlaces.keyOf(name, index.wirePath(ix)))
-                .map(index.id(ix) -> _)
-            )
-        }
-        .nextOption()
+      (slug, id) =>
+        (served.get(slug).map(slug -> _).iterator ++ served.iterator)
+          .flatMap { (name, v) =>
+            val index = v.dashboard.index
+            index
+              .ixsOf(id)
+              .iterator
+              .flatMap(ix =>
+                Iterator.unfold(Option(ix))(_.map(at => at -> index.parent(at)))
+              )
+              .flatMap(ix =>
+                written
+                  .get(CardPlaces.keyOf(name, index.wirePath(ix)))
+                  .map(index.id(ix) -> _)
+              )
+          }
+          .nextOption()
     )
 
   /** The card that is `item` of a list the author wrote. */
@@ -537,6 +542,9 @@ private[runtime] class LiveSite(
 }
 
 private[runtime] object LiveSite {
+
+  /** Where a card of an island is written, by its id: the card that is. */
+  type PlaceOf = (String, NodeId) => Option[(NodeId, CardPlaces.Place)]
 
   /** Everything served, by name, and which of it `declared` to stand in which:
     * one value, so a path never leads to what is not there.

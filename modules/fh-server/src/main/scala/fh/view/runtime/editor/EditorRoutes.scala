@@ -2,7 +2,7 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{CardEdits, CardPlaces, PklBuild, Site}
+import fh.view.build.{PklBuild, Site}
 import fh.view.model.PagePath
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
@@ -104,12 +104,6 @@ final class EditorRoutes(
               }.flatMap(_.fold(Conflict(_), saved(p, _)))
             )
         )
-
-      // Of the text as sent: what is typed is on no disk.
-      case req @ POST -> Root / "edit" / "card" =>
-        req
-          .asJsonDecode[EditorRoutes.Written]
-          .flatMap(w => Ok(CardEdits.of(w.text, w.item).asJson))
 
       case GET -> Root / "lsp" / "pkl" =>
         (languageServer match {
@@ -226,10 +220,6 @@ final class EditorRoutes(
 }
 
 object EditorRoutes {
-
-  /** A card, by where it stands in a text. */
-  private final case class Written(text: String, item: CardPlaces.Item)
-      derives Decoder
 
   /** `replaces`: the text of the file as the editor last had it. */
   private final case class Save(text: String, replaces: String) derives Decoder

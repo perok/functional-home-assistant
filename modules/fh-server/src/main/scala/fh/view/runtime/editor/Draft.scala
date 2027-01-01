@@ -18,7 +18,7 @@ import fh.view.build.{
   PlacedIslands,
   Site
 }
-import fh.view.model.{Dashboard, PagePath, SitePaths}
+import fh.view.model.{Dashboard, NodeId, PagePath, SitePaths}
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
@@ -27,6 +27,7 @@ import io.circe.syntax.*
 import org.typelevel.log4cats.SelfAwareStructuredLogger
 import org.typelevel.log4cats.noop.NoOpLogger
 
+import scala.collection.immutable.SortedMap
 import scala.concurrent.duration.*
 
 import Draft.*
@@ -49,21 +50,25 @@ private[runtime] final class Draft private (
     // What the served site was built from.
     base: Ref[IO, Base],
     built: Ref[IO, Built],
-    failing: SignallingRef[IO, Option[BuildError]],
-    // The newest writing that was built, or failed to.
-    through: SignallingRef[IO, Long],
+    ended: SignallingRef[IO, Ended],
     installing: Mutex[IO],
     // A step's files stand until the next.
     evaluating: Mutex[IO],
     looked: Ref[IO, Option[CardCatalogue.Kept]],
+    // What the preview had with the texts built before the last.
+    before: Ref[IO, SortedMap[Long, LiveSite.PlaceOf]],
     log: SelfAwareStructuredLogger[IO]
 ) {
 
   /** Why the text does not build; the preview then shows the last that did. */
-  def problem: Stream[IO, Option[BuildError]] = failing.discrete
+  def problem: Stream[IO, Option[BuildError]] =
+    ended.discrete.map(_.why)
 
-  def write(unsaved: PklDraft.Sources): IO[Unit] =
-    asked.update(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
+  /** Its number, which [[build]] says once that has been built. */
+  def write(unsaved: PklDraft.Sources): IO[Long] =
+    asked
+      .updateAndGet(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
+      .map(_.writing)
 
   /** The number of the text as it is. */
   private[editor] def numbered: Signal[IO, Long] =
@@ -85,18 +90,21 @@ private[runtime] final class Draft private (
       )
     } yield Answer(now.numbered, can.asJson)
 
-  /** Which draft this is, and why the site and its own text are not built. */
+  /** Which draft this is, the number of the text built last, and why the site
+    * and that text are not.
+    */
   private[editor] def build: Resource[IO, Signal[IO, Answer]] =
     live.problem
       .map(_.map(BuildError.of(_, workspace)))
       .hold1Resource
       .flatMap(site =>
-        (site, failing: Signal[IO, Option[BuildError]])
-          .mapN((site, text) =>
+        (site, ended: Signal[IO, Ended])
+          .mapN((site, last) =>
             Json.obj(
               "draft" -> id.asJson,
               "site" -> site.asJson,
-              "text" -> text.asJson
+              "built" -> last.writing.asJson,
+              "text" -> last.why.asJson
             )
           )
           .discrete
@@ -105,11 +113,6 @@ private[runtime] final class Draft private (
           .map((told, n) => Answer(n, told))
           .hold1Resource
       )
-
-  /** Once what is written now has been built; whether it could be. */
-  def settled: IO[Boolean] =
-    asked.get.flatMap(a => through.waitUntil(_ >= a.writing)) *>
-      failing.get.map(_.isEmpty)
 
   /** What can be added to it ([[CardCatalogue]]). */
   def catalogue: IO[Json] = {
@@ -161,6 +164,20 @@ private[runtime] final class Draft private (
         unsaved.view.filterKeys(_.endsWith(".pkl"))
     )
 
+  /** Where the card is written that the preview had under this id when `built`
+    * was the text built last. An id is by place, so by now it can be another
+    * card's; none where that is too long ago.
+    */
+  def placeOf(
+      slug: String,
+      card: NodeId,
+      built: Long
+  ): IO[Option[(NodeId, CardPlaces.Place)]] =
+    ended.get.flatMap(last =>
+      if (last.writing == built) shown.placeOf(slug, card)
+      else before.get.map(_.get(built).flatMap(_(slug, card)))
+    )
+
   /** The page at `path`, from here on; at once, as far as it is built. */
   def show(path: PagePath): IO[Unit] =
     asked.update(_.copy(page = path)) *> install
@@ -192,7 +209,17 @@ private[runtime] final class Draft private (
     */
   private def run: Stream[IO, Nothing] =
     asked.discrete
-      .evalMap(ask => told(step(ask)) *> through.set(ask.writing))
+      .evalMap(ask =>
+        (shown.placesNow, told(step(ask))).flatMapN((places, why) =>
+          ended
+            .getAndSet(Ended(ask.writing, why))
+            .flatMap(was =>
+              before.update(b =>
+                (b + (was.writing -> places)).takeRight(KeptPlaces)
+              )
+            )
+        )
+      )
       .switchMap(_ =>
         Stream.sleep_[IO](Idle) ++ Stream.exec(blocking(pkl.rest()))
       )
@@ -212,10 +239,15 @@ private[runtime] final class Draft private (
       .drain
 
   /** A file can go while it is read; the next step reads it again. */
-  private def told(step: IO[Unit]): IO[Unit] =
-    step.handleErrorWith(log.warn(_)("unsaved text could not be drafted"))
+  private def told(step: IO[Option[BuildError]]): IO[Option[BuildError]] =
+    step.handleErrorWith(
+      log.warn(_)("unsaved text could not be drafted") *> lastWhy
+    )
 
-  private def step(ask: Asked): IO[Unit] =
+  private def lastWhy: IO[Option[BuildError]] = ended.get.map(_.why)
+
+  /** Why it does not build. */
+  private def step(ask: Asked): IO[Option[BuildError]] =
     for {
       from <- base.get
       sources <- sourcesWith(ask.unsaved)
@@ -227,23 +259,24 @@ private[runtime] final class Draft private (
         changed.map(f => f -> sources.get(f)).toMap
       )
       before <- built.get
-      _ <- IO.unlessA(before.wanted.contains(wanted))(
-        (if (changed.isEmpty) IO.pure(Drafted.none)
-         else
-           evaluating.lock.surround(
-             build(ask.page, from, sources, changed)
-           )).attempt
-          .flatMap {
-            case Right(now) => built.set(Built(Some(wanted), now)).as(None)
-            case Left(e)    =>
-              // What was built stands on; only what it was asked for is new.
-              built
-                .update(_.copy(wanted = Some(wanted)))
-                .as(Some(BuildError.of(Site.messageOf(e), workspace)))
-          }
-          .flatMap(why => install *> failing.set(why))
-      )
-    } yield ()
+      why <-
+        if (before.wanted.contains(wanted)) lastWhy
+        else
+          (if (changed.isEmpty) IO.pure(Drafted.none)
+           else
+             evaluating.lock.surround(
+               build(ask.page, from, sources, changed)
+             )).attempt
+            .flatMap {
+              case Right(now) => built.set(Built(Some(wanted), now)).as(None)
+              case Left(e)    =>
+                // What was built stands on; only what it was asked for is new.
+                built
+                  .update(_.copy(wanted = Some(wanted)))
+                  .as(Some(BuildError.of(Site.messageOf(e), workspace)))
+            }
+            .flatTap(_ => install)
+    } yield why
 
   /** The islands `page` shows that a changed file is read by, each from its own
     * file. The whole site where that would not do: an evaluation many times as
@@ -371,10 +404,17 @@ private[runtime] object Draft {
 
   private val Idle: FiniteDuration = 2.minutes
 
+  /** Builds a tap can be behind, while what is typed is sent bit by bit. */
+  private val KeptPlaces = 3
+
   /** A reload installs its islands one by one. */
   private val Settled: FiniteDuration = 200.millis
 
   private def blocking[A](a: => A): IO[A] = IO.blocking(a)
+
+  /** `writing`: the newest that was built, or failed to; `why` it did. */
+  private final case class Ended(writing: Long, why: Option[BuildError])
+      derives CanEqual
 
   /** `writing` counts what the author sent, `moves` the served site's changes.
     */
@@ -479,12 +519,14 @@ private[runtime] object Draft {
         .toResource
       base <- baseOf(workspace, live).flatMap(Ref[IO].of(_)).toResource
       built <- Ref[IO].of(Built(None, Drafted.none)).toResource
-      failing <- SignallingRef[IO].of(Option.empty[BuildError]).toResource
-      through <- SignallingRef[IO].of(0L).toResource
+      ended <- SignallingRef[IO].of(Ended(0L, None)).toResource
       installing <- Mutex[IO].toResource
       evaluating <- Mutex[IO].toResource
       looked <- blocking(CardCatalogue.read(workspace))
         .flatMap(Ref[IO].of(_))
+        .toResource
+      before <- Ref[IO]
+        .of(SortedMap.empty[Long, LiveSite.PlaceOf])
         .toResource
       draft = new Draft(
         id,
@@ -496,11 +538,11 @@ private[runtime] object Draft {
         asked,
         base,
         built,
-        failing,
-        through,
+        ended,
         installing,
         evaluating,
         looked,
+        before,
         log
       )
       _ <- Resource.onFinalize(reads.update(_ - id))

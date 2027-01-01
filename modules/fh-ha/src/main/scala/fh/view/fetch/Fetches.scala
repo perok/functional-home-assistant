@@ -98,22 +98,41 @@ enum EditorFetch derives CanEqual {
   case Build
 }
 
-/** What the editor's provider does at a press. Each gives back a change of the
-  * text it was sent, or why there is none (ADR 0037).
+/** What the editor's provider does at a press (ADR 0037). None waits for a
+  * build, since a card's presses are one at a time: [[EditorFetch.Build]] tells
+  * of one that ended.
   */
 enum EditorCommand(val name: String) derives CanEqual {
 
+  /** The whole of what is unsaved, by file. */
+  case Write extends EditorCommand("write")
+
+  /** Where a card of the preview is written. */
+  case Pick extends EditorCommand("pick")
+
+  /** The preview's card that is written at a place. */
+  case Find extends EditorCommand("find")
+
+  /** What can be done to a card. */
+  case Look extends EditorCommand("look") with EditorCommand.OfText
+
   /** A card put by another. */
-  case Move extends EditorCommand("move")
+  case Move extends EditorCommand("move") with EditorCommand.OfText
 
   /** A card written by another. */
-  case Add extends EditorCommand("add")
+  case Add extends EditorCommand("add") with EditorCommand.OfText
 
   /** Another argument for a card, or for one of its options. */
-  case Set extends EditorCommand("set")
+  case Set extends EditorCommand("set") with EditorCommand.OfText
 
   /** An option called on a card. */
-  case Option extends EditorCommand("option")
+  case Option extends EditorCommand("option") with EditorCommand.OfText
+}
+
+object EditorCommand {
+
+  /** One about a text the page sends with it, of nothing on the server. */
+  sealed trait OfText
 }
 
 /** A command as a call declares it, by its provider: a closed sum, as

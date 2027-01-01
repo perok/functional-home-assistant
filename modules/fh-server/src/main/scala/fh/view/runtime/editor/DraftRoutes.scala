@@ -2,10 +2,8 @@ package fh.view.runtime.editor
 
 import cats.effect.kernel.Ref
 import cats.effect.{IO, Resource}
-import cats.syntax.all.*
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.CardPlaces
-import fh.view.model.{NodeId, PagePath}
+import fh.view.model.PagePath
 import fh.view.runtime.http.Server
 import fh.view.runtime.session.LiveSite
 import io.circe.Json
@@ -30,22 +28,6 @@ private[runtime] final class DraftRoutes(
   private val drafts = Ref.unsafe[IO, Map[String, Opened]](Map.empty)
 
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
-    // The whole of what is unsaved, by file.
-    case req @ PUT -> Root / "edit" / "draft" / id =>
-      drafted(id)(at =>
-        req
-          .asJsonDecode[Map[String, String]]
-          .flatMap(at.draft.write) *> NoContent()
-      )
-
-    // Once the preview has what was last sent: whether that builds.
-    case GET -> Root / "edit" / "draft" / id / "settled" =>
-      drafted(id)(
-        _.draft.settled.flatMap(builds =>
-          Ok(Json.obj("builds" -> builds.asJson))
-        )
-      )
-
     case GET -> Root / "edit" / "draft" / id / "catalogue" =>
       drafted(id)(_.draft.catalogue.flatMap(Ok(_)))
 
@@ -95,15 +77,6 @@ private[runtime] final class DraftRoutes(
       .withUri(req.uri.withPath(rest.toAbsolute))
       .putHeaders(Header.Raw(CIString("X-Ingress-Path"), base))
     (req.method, rest.segments.map(_.decoded()).toList) match {
-      case (GET, List("edit", "node", slug, card, "source")) =>
-        draft.shown
-          .placeOf(slug, NodeId.derived(card))
-          .flatMap(
-            _.fold(NotFound())((card, place) =>
-              Ok(place.asJson.deepMerge(DraftRoutes.cardJson(card)))
-            )
-          )
-      case (GET, List("edit", "card"))                  => cardAt(draft, req)
       case (GET, List("edit", EditorRoutes.OverlayCss)) =>
         StaticFile
           .fromResource(s"/editor/${EditorRoutes.OverlayCss}", Some(req))
@@ -113,17 +86,6 @@ private[runtime] final class DraftRoutes(
       case _                  => pages.orNotFound(inner)
     }
   }
-
-  /** The card that is an item of a list in the text. */
-  private def cardAt(draft: Draft, req: Request[IO]): IO[Response[IO]] =
-    List("line", "column")
-      .traverse(req.params.get(_).flatMap(_.toIntOption))
-      .zip(req.params.get("file"))
-      .collect { case (List(line, column), file) =>
-        CardPlaces.Item(file, line, column)
-      }
-      .flatTraverse(draft.shown.cardAt)
-      .flatMap(_.fold(NotFound())(card => Ok(DraftRoutes.cardJson(card))))
 
   /** Always with the overlay: a link in the page does not ask for it. */
   private def page(
@@ -135,10 +97,4 @@ private[runtime] final class DraftRoutes(
       at.pages.orNotFound(
         req.withUri(req.uri.withQueryParam("edit", "1"))
       )
-}
-
-private object DraftRoutes {
-
-  private def cardJson(card: NodeId): Json =
-    Json.obj("card" -> Json.fromString(card))
 }

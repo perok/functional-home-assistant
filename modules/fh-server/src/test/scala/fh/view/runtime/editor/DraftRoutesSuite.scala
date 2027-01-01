@@ -2,14 +2,13 @@ package fh.view.runtime.editor
 
 import cats.effect.{IO, Resource}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
-import fh.view.build.{BuildError, Minifier}
+import fh.view.build.Minifier
 import fh.view.model.Access
 import fh.view.runtime.session.LiveSite
 import fh.view.telemetry.Logging
 import fh.view.testkit.TestAuth
 import fs2.concurrent.SignallingRef
 import io.circe.Json
-import io.circe.syntax.*
 import munit.CatsEffectSuite
 import org.http4s.*
 import org.http4s.circe.*
@@ -48,9 +47,8 @@ class DraftRoutesSuite extends CatsEffectSuite {
     ): IO[Response[IO]] =
       run(Request[IO](Method.GET, Uri.unsafeFromString(path)), as)
 
-    /** A page's draft: its name, and why its text does not build, now. */
-    def opened: Resource[IO, (String, IO[Option[BuildError]])] =
-      drafts.opened.map(d => (d.id, d.problem.head.compile.lastOrError))
+    /** A page's draft. */
+    def opened: Resource[IO, Draft] = drafts.opened
   }
 
   private val routes: Resource[IO, Routes] =
@@ -91,8 +89,8 @@ class DraftRoutesSuite extends CatsEffectSuite {
     routes.use { r =>
       for {
         guest <- r.auth.sessionFor(TestAuth.guest)
-        page <- r.opened.use { (id, _) =>
-          val page = s"/edit/draft/$id/d/home"
+        page <- r.opened.use { d =>
+          val page = s"/edit/draft/${d.id}/d/home"
           for {
             _ <- assertIO(r.get(page).map(_.status), Status.Ok)
             _ <- assertIO(r.get(page, None).map(_.status), Status.Unauthorized)
@@ -109,7 +107,8 @@ class DraftRoutesSuite extends CatsEffectSuite {
 
   test("a page is the draft's own, under the draft's address") {
     routes.use(r =>
-      r.opened.use { (id, _) =>
+      r.opened.use { d =>
+        val id = d.id
         val base = s"/in/edit/draft/$id"
         for {
           _ <- assertIO(
@@ -129,61 +128,17 @@ class DraftRoutesSuite extends CatsEffectSuite {
     )
   }
 
-  test("what is sent is built, why not is told, and a card has its line") {
-    routes.use(r =>
-      r.opened.use { (id, problem) =>
-        val at = s"/edit/draft/$id"
-        def send(text: String): IO[Json] =
-          r.run(
-            Request[IO](Method.PUT, Uri.unsafeFromString(at))
-              .withEntity(Map("home.pkl" -> text).asJson),
-            Some(r.auth.defaultSession)
-          ).map(resp => assertEquals(resp.status, Status.NoContent)) *>
-            r.get(s"$at/settled").flatMap(_.as[Json])
-        for {
-          _ <- r.get(s"$at/d/home")
-          _ <- assertIO(problem, None)
-          _ <- assertIO(
-            send(island("x", "c.nope(1)")),
-            Json.obj("builds" -> false.asJson)
-          )
-          why <- problem
-          _ = assertEquals(why.toList.flatMap(_.places.map(_.line)), List(8))
-          _ <- assertIO(
-            send("// above\n" + island("x")),
-            Json.obj("builds" -> true.asJson)
-          )
-          card <- r
-            .get(s"$at/edit/card?file=home.pkl&line=7&column=3")
-            .flatMap(_.as[Json])
-          name = card.hcursor.get[String]("card").toOption.get
-          place <- r
-            .get(s"$at/edit/node/home/$name/source")
-            .flatMap(_.as[Json])
-        } yield {
-          assertEquals(place.hcursor.get[String]("file"), Right("home.pkl"))
-          assertEquals(place.hcursor.get[Int]("line"), Right(7))
-          assertEquals(place.hcursor.get[String]("card"), Right(name))
-        }
-      }
-    )
-  }
-
   test("what can be added is of the unsaved text") {
     routes.use(r =>
-      r.opened.use { (id, _) =>
-        val at = s"/edit/draft/$id"
+      r.opened.use { d =>
+        val at = s"/edit/draft/${d.id}"
         val helper =
           """import "@fh-dashboard/components.pkl" as c
             |word = "helped"
             |function mine(): c.LayoutNode = c.title("x")
             |""".stripMargin
         for {
-          _ <- r.run(
-            Request[IO](Method.PUT, Uri.unsafeFromString(at))
-              .withEntity(Map("helper.pkl" -> helper).asJson),
-            Some(r.auth.defaultSession)
-          )
+          _ <- d.write(Map("helper.pkl" -> helper))
           all <- r.get(s"$at/catalogue").flatMap(_.as[Json])
         } yield assert(
           all.hcursor
@@ -213,22 +168,17 @@ class DraftRoutesSuite extends CatsEffectSuite {
         }
       def look(id: String) =
         r.get(s"/edit/draft/$id/catalogue").map(_.status)
-      def write(id: String, texts: (String, String)*) =
-        r.run(
-          Request[IO](Method.PUT, Uri.unsafeFromString(s"/edit/draft/$id"))
-            .withEntity(texts.toMap.asJson),
-          Some(r.auth.defaultSession)
-        )
       for {
-        saved <- r.opened.use { (id, _) =>
+        saved <- r.opened.use { d =>
+          val id = d.id
           for {
             _ <- assertIO(kept(id), (None, Right(false)))
             _ <- assertIO(look(id), Status.Ok)
             first <- kept(id)
             _ = assertEquals(first._2, Right(true))
-            _ <- write(id, "home.pkl" -> island("other"))
+            _ <- d.write(Map("home.pkl" -> island("other")))
             _ <- assertIO(kept(id), first)
-            _ <- write(id, "helper.pkl" -> mine)
+            _ <- d.write(Map("helper.pkl" -> mine))
             _ <- assertIO(kept(id), (first._1, Right(false)))
             _ <- assertIO(look(id), Status.Ok)
             now <- kept(id)
@@ -236,7 +186,7 @@ class DraftRoutesSuite extends CatsEffectSuite {
             _ = assertEquals(now._2, Right(true))
           } yield first
         }
-        _ <- r.opened.use((id, _) => assertIO(kept(id), saved))
+        _ <- r.opened.use(d => assertIO(kept(d.id), saved))
       } yield ()
     }
   }
