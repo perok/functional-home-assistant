@@ -86,7 +86,7 @@ class IslandChainSuite extends ServerHarness {
   /** The page at `path`, its stream open and its opening in. */
   private def open(ts: TestServer, path: String): IO[Open] =
     for {
-      doc <- html(ts, path).map(TestServer.Document.of)
+      doc <- html(ts, path).map(TestDashboard.Document.of)
       seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
       opened <- Deferred[IO, Unit]
       resp <- ts.get(doc.stream)
@@ -283,7 +283,7 @@ class IslandChainSuite extends ServerHarness {
       for {
         page <- open(ts, "d/upstairs/bedroom")
         press <- html(ts, "d/upstairs").map(b =>
-          TestServer.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
+          TestDashboard.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
         )
         chosen <- page.sent(
           ts.post(
@@ -556,7 +556,7 @@ class IslandChainSuite extends ServerHarness {
 
   private def press(ts: TestServer, page: Open, path: String, node: String) =
     html(ts, path)
-      .map(TestServer.pressIn(_, node).getOrElse(fail(s"no press on $node")))
+      .map(TestDashboard.pressIn(_, node).getOrElse(fail(s"no press on $node")))
       .flatMap(url =>
         ts.postResult(
           url,

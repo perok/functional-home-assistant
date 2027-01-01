@@ -808,7 +808,7 @@ object Server {
         )
       )
 
-  private def historyFetches(
+  private[runtime] def historyFetches(
       api: HomeAssistantApi[IO],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]

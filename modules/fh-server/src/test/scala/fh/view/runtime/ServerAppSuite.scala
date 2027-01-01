@@ -10,11 +10,12 @@ import fh.view.runtime.http.Server
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}
-import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace}
+import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace, Scene}
 import org.http4s.*
 
 import scala.concurrent.duration.*
 import org.http4s.syntax.literals.*
+import org.typelevel.ci.{CIString, CIStringSyntax}
 
 /** The startup path: a workspace whose entrypoint cannot evaluate still boots,
   * registers the failure (its error page at `/`), and the site's `default`
@@ -219,5 +220,31 @@ class ServerAppSuite extends DumpOnTimeout {
       env.extraEnv.keySet,
       Set("PATH", "XDG_CACHE_HOME", "FH_PKL_DESCRIBED")
     )
+  }
+
+  test(
+    "a page, a script, a refusal and a miss all carry the security headers"
+  ) {
+    TestServer
+      .resource(Scene.empty.dashboard, Nil)
+      .use { ts =>
+        val script = fh.view.runtime.http.FrontendAssets.url("datastar")
+        List(
+          ts.pageResponse() -> Status.Ok,
+          ts.get(Uri.unsafeFromString(s"/$script")) -> Status.Ok,
+          ts.run(Request[IO](Method.GET, uri"/system/pkl/base.pkl"), None) ->
+            Status.Unauthorized,
+          ts.get(uri"/web/nothing.js") -> Status.NotFound
+        ).traverse_ { (answer, status) =>
+          answer.map { r =>
+            assertEquals(r.status, status)
+            def header(name: CIString) =
+              r.headers.get(name).map(_.head.value)
+            assertEquals(header(ci"X-Content-Type-Options"), Some("nosniff"))
+            assertEquals(header(ci"Referrer-Policy"), Some("same-origin"))
+          }
+        }
+      }
+      .timeout(60.seconds)
   }
 }

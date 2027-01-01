@@ -131,8 +131,8 @@ What knows no dashboard is in `modules/fh-ha`, in the same packages: the store a
 language and its evaluator, fetches, history, service calls, telemetry. Building the dump and
 evaluating Pkl to JSON is `modules/fh-pkl`; the Pkl library, the workspace's scaffold
 (`AddonBootstrap`) and what the JSON means stay here. The add-on around it is `modules/fh-server`:
-`ServerApp`, login, `/edit`, the jar, and every suite that drives a running server (`TestServer`), the
-browser ones included. The architecture doc's §7 lists all three.
+`ServerApp`, login, `/edit`, the jar, and the suites of that wiring (`TestServer`), the browser ones
+included; a suite of what a page or a session gets is here, on `TestDashboard` (ADR 0009, §0). The architecture doc's §7 lists all three.
 
 | File | Role |
 |---|---|
