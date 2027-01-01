@@ -1,7 +1,7 @@
 import { el } from "./dom"
 
 /** `also` is searched as well, and `glyph` is drawn before the text. */
-export type Option = { value: string; text: string; also?: string; glyph?: string }
+export type Option = { value: string; text: string; also?: string[]; glyph?: string }
 
 export const has = (text: string, find: string) => find.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
 
@@ -25,7 +25,8 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
   const field = el("input", { type: "text", role: "combobox", placeholder: later ? "mdi:fan" : "Type a part of its name…", autocomplete: "off", spellcheck: false, ariaExpanded: "false", ariaAutoComplete: "list" })
   field.setAttribute("aria-controls", id)
   const list = el("div", { id, role: "listbox", hidden: true })
-  const element = el("div", { className: "combo" }, field, list)
+  const note = el("small", { hidden: true }, "Only mdi: icons can be drawn")
+  const element = el("div", { className: "combo" }, field, list, note)
   let chosen: Option | null = null
   let found: Option[] = []
   let at = 0
@@ -44,11 +45,13 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
     if (later && !all.length) return
     find = sought(find)
     const named = (o: Option) => (o.text.toLowerCase().startsWith(find.toLowerCase()) ? 0 : has(o.text, find) ? 1 : 2)
-    const every = all.filter((o) => has(`${o.text} ${o.also ?? ""}`, find)).sort((a, b) => named(a) - named(b))
+    const every = all.filter((o) => has([o.text, ...(o.also ?? [])].join(" "), find)).sort((a, b) => named(a) - named(b))
     found = every.slice(0, Shown)
     list.replaceChildren(
       ...found.map((o, i) => {
-        const one = el("div", { id: `${id}-${i}`, role: "option" }, ...(o.glyph ? [el("i", { ariaHidden: "true" }, o.glyph)] : []), o.text)
+        // Why it is offered, where its name does not say.
+        const by = has(o.text, find) ? undefined : o.also?.find((a) => has(a, find))
+        const one = el("div", { id: `${id}-${i}`, role: "option" }, ...(o.glyph ? [el("i", { ariaHidden: "true" }, o.glyph)] : []), later ? o.value : o.text, by ? ` (${by})` : "")
         one.addEventListener("click", () => pick(o))
         return one
       }),
@@ -56,13 +59,19 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
       ...(every.length > Shown ? [el("small", {}, `and ${every.length - Shown} more: type more of the name`)] : []),
     )
     list.hidden = false
+    note.hidden = true
     field.ariaExpanded = "true"
     // Enter takes what is typed, until one of them is gone to.
     mark(later ? -1 : Math.max(0, find ? 0 : found.findIndex((o) => o === chosen)))
   }
 
+  function told() {
+    note.hidden = !later || !field.value || /^mdi[:-]/.test(field.value)
+  }
+
   function close() {
     list.hidden = true
+    told()
     field.ariaExpanded = "false"
     field.removeAttribute("aria-activedescendant")
     if (!later) field.value = chosen?.text ?? ""
@@ -129,6 +138,7 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
     set(to: string) {
       if (later) {
         field.value = to
+        told()
         return true
       }
       const one = all.find((o) => o.value === to)

@@ -663,16 +663,16 @@ class EditorSmokeSuite extends SmokeSuite {
       page.locator("#fh-card-form").click()
       // One of another set is an icon too.
       assertThat(field).hasValue("hue:bulb")
+      val undrawn = page.getByText("Only mdi: icons can be drawn")
+      assertThat(undrawn).isVisible()
 
       // By an alias: `food-steak` is also `beef`.
       field.fill("beef")
       offers
-        .filter(
-          new Locator.FilterOptions()
-            .setHasText(java.util.regex.Pattern.compile("food-steak$"))
-        )
+        .filter(new Locator.FilterOptions().setHasText("mdi:food-steak (beef)"))
         .click()
       assertThat(field).hasValue("mdi:food-steak")
+      assertThat(undrawn).isHidden()
       assertThat(offers.first).isHidden()
       assertThat(text).containsText(".icon(\"mdi:food-steak\")")
 

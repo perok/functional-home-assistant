@@ -189,8 +189,9 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **What a card is called is an annotation on its function**, `@editor.InEditor { title = … }`, which an author's
   own takes as well. It is in `core/editor.pkl` and not in `c`, which is for who writes a dashboard. Pkl refuses a misspelled one, where a convention inside a doc comment would be
   passed over in silence. An argument can have none, so a field is called what the argument is.
-- **An icon is a text with proposals**, found by name or alias: one of another set is an icon too, so
-  typing is a choice here, where it is none for an entity. Names and glyphs are `@mdi/svg`'s and
+- **An icon is a text with proposals**, found by name or alias, and shown as it is written (`mdi:fan`). One of
+  another set is taken too, so typing is a choice here, where it is none for an entity; the field then says that
+  only `mdi:` is drawn. Names and glyphs are `@mdi/svg`'s and
   `@mdi/font`'s, files of ours that are fetched once an icon's field is used. Home Assistant serves
   a list as well, undocumented, and of its own version and not our font's.
 - **The call is read from the text, and what it takes from the list of cards**, so a function is known

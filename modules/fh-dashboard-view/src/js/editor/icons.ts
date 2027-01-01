@@ -15,7 +15,7 @@ async function load(): Promise<Option[]> {
     .map(({ name, codepoint, aliases, tags }) => ({
       value: `mdi:${name}`,
       text: name,
-      also: [...aliases, ...tags].join(" "),
+      also: [...aliases, ...tags],
       glyph: String.fromCodePoint(parseInt(codepoint, 16)),
     }))
     .sort((a, b) => (a.text < b.text ? -1 : 1))
