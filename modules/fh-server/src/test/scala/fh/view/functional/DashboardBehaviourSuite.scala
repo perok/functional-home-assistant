@@ -1,8 +1,9 @@
 package fh.view.functional
 
 import fh.view.runtime.homeassistant.StateChange
-import fh.view.model.{CallDecl, LayoutNode, Value, ValueExpr, ValueType}
-import fh.view.runtime.{TestServer, changes}
+import cats.effect.IO
+import fh.view.model.{Access, CallDecl, LayoutNode, Value, ValueExpr, ValueType}
+import fh.view.runtime.{TestDashboard, TestServer, changes}
 import fh.view.testkit.{
   DashboardBuilders,
   FixtureDashboard,
@@ -15,12 +16,23 @@ import io.circe.Json
 import org.http4s.Status
 
 import scala.collection.immutable.ListMap
+import scala.concurrent.duration.*
 
 /** The whole loop against a stubbed HA (snapshot -> `StateStore` -> `Server` ->
   * HTTP/SSE, and control -> `callService`), asserted at the HTTP boundary. Each
   * test builds only its world with the [[scene]] builder.
   */
 class DashboardBehaviourSuite extends FunctionalSuite {
+
+  /** In the application, feed and all: this is the suite of the whole loop. */
+  override def withServer[A](
+      scene: Scene,
+      access: Access
+  )(f: TestDashboard => IO[A]): IO[A] =
+    TestServer
+      .resource(scene.dashboard, scene.entities, access = access)
+      .use(f)
+      .timeout(60.seconds)
 
   private val outside = HouseFixture.outsideTemp
   private val kitchen = HouseFixture.kitchenLight
@@ -95,7 +107,7 @@ class DashboardBehaviourSuite extends FunctionalSuite {
 
   // The call node is the second of the column the scene's own holds.
   private def pressOf(
-      ts: TestServer,
+      ts: TestDashboard,
       service: String,
       posted: (String, ValueType)*
   ) =

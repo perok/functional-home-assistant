@@ -1,20 +1,30 @@
 package fh.view.runtime
 
 import api.homeassistant.HomeAssistantApi
-import cats.effect.{ExitCode, IO, IOApp, Resource}
+import cats.effect.{Deferred, ExitCode, IO, IOApp, Resource}
 import cats.effect.std.{Env, Mutex}
 import cats.syntax.all.*
 import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
+import fh.view.fetch.Provider
+import fh.view.history.{HistoryProvider, SeriesSource}
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
-import fh.view.runtime.http.{AssetCache, EditorRoutes, Server}
+import fh.view.runtime.http.{AssetCache, Server}
+import fh.view.runtime.editor.{
+  Draft,
+  EditorProvider,
+  EditorRoutes,
+  LanguageServer,
+  Preview
+}
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
 import fh.view.FHError
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.build.{
   AddonBootstrap,
+  AdminSite,
   BundledLib,
   CardPlaces,
   DashboardBuild,
@@ -22,6 +32,7 @@ import fh.view.build.{
   LibPackage,
   Minifier,
   PklCache,
+  PklDraft,
   PklDump,
   RegistryDump,
   Site,
@@ -90,7 +101,7 @@ object ServerApp extends IOApp {
       bindHost: Host,
       bindPort: Port,
       watchRegistry: Boolean,
-      pklLspJar: Option[String]
+      languageServers: List[LanguageServer]
   )
 
   private object Config {
@@ -123,7 +134,9 @@ object ServerApp extends IOApp {
         watchRegistry <- Env[IO]
           .get("FH_WATCH_REGISTRY")
           .map(v => !v.map(_.trim.toLowerCase).exists(RegistryWatchOff))
-        pklLspJar <- Env[IO].get("PKL_LSP_JAR")
+        pkls <- Env[IO].get("PKLS_BIN")
+        pklLsp <- Env[IO].get("PKL_LSP_JAR")
+        preferred <- Env[IO].get("FH_LANGUAGE_SERVER")
       } yield Config(
         dashboardsDir,
         cacheDir,
@@ -131,7 +144,7 @@ object ServerApp extends IOApp {
         bindHost,
         bindPort,
         watchRegistry,
-        pklLspJar
+        languageServers(pkls, pklLsp, preferred)
       )
   }
 
@@ -180,7 +193,7 @@ object ServerApp extends IOApp {
           case Some(raw) => Ipv4Address.fromString(raw.trim)
         }
         .toResource
-      pklLspJar <- resolvePklLspJar(config.pklLspJar, log).toResource
+      languageServer <- installed(config.languageServers, log).toResource
       minifier <- Minifier
         .stored(
           config.cacheDir / "fh-minified",
@@ -203,7 +216,7 @@ object ServerApp extends IOApp {
             minifier
           ),
           trustedProxy = trustedProxy,
-          pklLspJar = pklLspJar,
+          languageServer = languageServer,
           watchRegistry = config.watchRegistry,
           otel = otel,
           loggerFactory = loggerFactory,
@@ -228,6 +241,30 @@ object ServerApp extends IOApp {
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
 
+  /** What each of [[providers]] takes to start. */
+  private final case class Needs(
+      history: HistoryProvider.Needs,
+      editor: EditorProvider.Needs
+  )
+
+  private final class Listed[N](
+      val provider: Provider[N, ?],
+      needs: Needs => N
+  ) {
+    def placed(mounts: Mounts, all: Needs): Provider.Placed =
+      mounts.place(provider, needs(all))
+  }
+
+  private val listed = List(
+    Listed(HistoryProvider, _.history),
+    Listed(EditorProvider, _.editor)
+  )
+
+  /** Every provider there is: what a dashboard may ask of, and what
+    * [[assemble]] starts.
+    */
+  private[view] val providers: List[Provider[?, ?]] = listed.map(_.provider)
+
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
     */
@@ -242,7 +279,7 @@ object ServerApp extends IOApp {
       // What the site starts with; production evaluates the workspace.
       prepare: HaFeed => IO[Prepared],
       trustedProxy: Option[Ipv4Address],
-      pklLspJar: Option[os.Path],
+      languageServer: Option[LanguageServer],
       watchRegistry: Boolean,
       otel: Telemetry.Otel,
       loggerFactory: LoggerFactory[IO],
@@ -367,7 +404,7 @@ object ServerApp extends IOApp {
       built = prepared.built
       // Backs only the `/system/pkl/*` route; the server's own eval resolves
       // from the seeded cache (ADR 0010).
-      systemPkl = SystemPkl.fromDisk(workspace)
+      systemPkl <- SystemPkl.fromDisk(workspace).toResource
 
       // Collected at boot: a reload that introduces new URLs passes them
       // through until restart.
@@ -398,12 +435,14 @@ object ServerApp extends IOApp {
           prepared.content,
           prepared.paths,
           prepared.defaults,
-          prepared.places
+          prepared.places,
+          prepared.sources
         )
         .toResource
       // Not part of the feed: the registry does not exist when it is
       // acquired.
-      _ <- narrowFeed(site, wanted).background
+      drafted <- SignallingRef[IO].of(Map.empty[String, Set[String]]).toResource
+      _ <- narrowFeed(site, drafted, wanted).background
       _ <- warnUnknown(
         site.renderers,
         feed.healthy,
@@ -460,6 +499,34 @@ object ServerApp extends IOApp {
       serverTracer <- otel.tracerProvider
         .get("fh.view.runtime.http.Server")
         .toResource
+      openDraft = Draft.open(
+        workspace,
+        site,
+        drafted,
+        edges.minifier,
+        loggerFactory.getLoggerFromClass(classOf[Draft])
+      )
+      mounts <- Mounts.create(gate).toResource
+      // A draft's pages are served by one beside the server that opens it.
+      ownServer <- Deferred[IO, Server].toResource
+      needs = Needs(
+        HistoryProvider.Needs(
+          SeriesSource.fromApi(feed.api),
+          edges.historyClock,
+          loggerFactory.getLoggerFromName("fh.view.history")
+        ),
+        EditorProvider.Needs(
+          openDraft,
+          draft =>
+            ownServer.get.toResource
+              .flatMap(_.beside(draft.id, draft.shown))
+              .map(Preview.Pages.of),
+          workspace,
+          site,
+          edges.languageServer
+        )
+      )
+      running = listed.map(_.placed(mounts, needs))
       server <- Server.fromFeed(
         feed,
         site,
@@ -481,15 +548,22 @@ object ServerApp extends IOApp {
         meters = meters,
         windows = edges.sessionWindows,
         minifier = edges.minifier,
-        historyClock = edges.historyClock
+        clock = edges.historyClock,
+        providers = running
       )
-      editor = new EditorRoutes(
-        workspace,
-        gate,
-        edges.pklLspJar,
-        site.defaultPath,
-        site.paths,
-        site.problem
+      _ <- ownServer.complete(server).toResource
+      editor = new EditorRoutes(workspace, gate)
+      adminSite <- LiveSite
+        .of(Map.empty, Map.empty, SitePaths.flat(None), None)
+        .toResource
+      adminServer <- server.beside("admin", adminSite, running)
+      loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
+      admin = new AdminPages(
+        AdminSite.pages,
+        loaded,
+        adminServer.routes,
+        adminSite.file(_).map(_.isDefined),
+        adminServer.has
       )
 
       watcher <- edges.sourceWatcher
@@ -548,7 +622,11 @@ object ServerApp extends IOApp {
                   case _ => Some(Status.InternalServerError)
                 }
               )(
-                authRoutes.routes <+> server.routes <+> editor.routes(wsb)
+                {
+                  val own = server.routes <+> editor.routes
+                  authRoutes.routes <+> mounts.routes(wsb) <+>
+                    admin.routes(own)
+                }
               ).orNotFound
             )
           )
@@ -575,7 +653,8 @@ object ServerApp extends IOApp {
       defaults: Option[Site.Defaults],
       // Built from the last dump, not the home as it is now.
       fromLastDump: Boolean = false,
-      places: CardPlaces.Places = Map.empty
+      places: CardPlaces.Places = Map.empty,
+      sources: PklDraft.Sources = Map.empty
   ) {
 
     lazy val states: Map[String, RendererState] =
@@ -625,7 +704,10 @@ object ServerApp extends IOApp {
         .flatMap(fromLastDump =>
           tracer
             .span("dashboard.prepare.eval")
-            .surround(DashboardBuild.evalSite(dashboardsDir, log, minifier))
+            .surround(
+              DashboardBuild
+                .evalSite(dashboardsDir, log, minifier, providers = providers)
+            )
             .attempt
             .flatMap {
               case Right((site, evaluated)) =>
@@ -635,7 +717,8 @@ object ServerApp extends IOApp {
                     site.paths,
                     evaluated.imports,
                     Some(site.defaults),
-                    places = evaluated.places
+                    places = evaluated.places,
+                    sources = evaluated.sources
                   )
                 )
               case Left(err) =>
@@ -824,13 +907,16 @@ object ServerApp extends IOApp {
 
   /** `Some` from the first emission, even empty: the feed then declines to
     * subscribe, since an empty `entity_ids` means the whole house to HA. `None`
-    * is only the boot value.
+    * is only the boot value. `drafted` is each open draft's ([[Draft]]).
     */
   private[runtime] def narrowFeed(
       site: LiveSite,
+      drafted: Signal[IO, Map[String, Set[String]]],
       wanted: SignallingRef[IO, Option[Set[String]]]
   ): IO[Unit] =
     site.watchedEntities
+      .switchMap(ids => drafted.discrete.map(_.values.foldLeft(ids)(_ ++ _)))
+      .changes
       .evalMap(ids => wanted.set(Some(ids)))
       .compile
       .drain
@@ -878,7 +964,11 @@ object ServerApp extends IOApp {
       minifier: Minifier = Minifier.none
   ): IO[Unit] =
     site.serving
-      .flatMap(DashboardBuild.evalSite(dashboardsDir, log, minifier, _).attempt)
+      .flatMap(
+        DashboardBuild
+          .evalSite(dashboardsDir, log, minifier, _, providers)
+          .attempt
+      )
       .flatMap {
         case Left(err) =>
           site.hold(Site.messageOf(err)) *> logHeld(site, log)
@@ -889,7 +979,8 @@ object ServerApp extends IOApp {
             applied <- site.applySite(
               decoded.islands,
               decoded.paths,
-              evaluated.places
+              evaluated.places,
+              evaluated.sources
             )
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)
@@ -940,7 +1031,7 @@ object ServerApp extends IOApp {
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
       )
       .flatMap(dump => IO.blocking(PklDump.render(dump)))
-      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier))
+      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier, providers))
       .flatTap {
         case DumpRefresh.Unchanged =>
           // The answer to most registry events.
@@ -1080,24 +1171,36 @@ object ServerApp extends IOApp {
         )
     }
 
-  /** `None` degrades the editor (no completion or diagnostics) rather than
-    * failing boot.
+  /** Those the environment names, the one to use first: pkls unless `preferred`
+    * is another.
     */
-  private def resolvePklLspJar(
-      jarOverride: Option[String],
+  private[runtime] def languageServers(
+      pkls: Option[String],
+      pklLsp: Option[String],
+      preferred: Option[String]
+  ): List[LanguageServer] = {
+    def at(raw: Option[String]) =
+      raw.filter(_.nonEmpty).map(os.Path(_, os.pwd)).toList
+    val all = at(pkls).map(LanguageServer.Pkls(_)) ++
+      at(pklLsp).map(LanguageServer.PklLsp(_))
+    val (first, rest) = all.partition(s => preferred.contains(s.name))
+    first ++ rest
+  }
+
+  /** The first that is there. `None` degrades the editor (no completion or
+    * diagnostics) rather than failing boot.
+    */
+  private def installed(
+      servers: List[LanguageServer],
       log: SelfAwareStructuredLogger[IO]
-  ): IO[Option[os.Path]] =
-    jarOverride.filter(_.nonEmpty) match {
-      case None =>
-        log.warn("pkl-lsp: PKL_LSP_JAR unset; LSP features disabled").as(None)
-      case Some(p) =>
-        val path = os.Path(p, os.pwd)
-        IO.blocking(os.exists(path)).flatMap {
-          case true  => IO.pure(Some(path))
-          case false =>
-            log
-              .warn(s"pkl-lsp: PKL_LSP_JAR=$p does not exist; LSP disabled")
-              .as(None)
-        }
-    }
+  ): IO[Option[LanguageServer]] =
+    servers
+      .findM(s => IO.blocking(os.exists(s.path)))
+      .flatTap {
+        case Some(s) => log.info(s"the editor's language server is ${s.name}")
+        case None    =>
+          log.warn(
+            "no language server at PKLS_BIN or PKL_LSP_JAR: the editor has no completion"
+          )
+      }
 }

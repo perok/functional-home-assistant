@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame, VarEnv}
@@ -8,10 +9,9 @@ import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import fh.view.history.{History, SeriesSource}
+import fh.view.history.{Histories, SeriesSource}
 import fh.view.model.{
   Dashboard,
-  FetchTemplate,
   LayoutNode,
   NodeId,
   SlotRead,
@@ -23,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   Slot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.{chosenBy, declared}
 import fh.view.testkit.Slots
 import org.openjdk.jmh.annotations.*
@@ -58,7 +58,7 @@ class VarWriteBench {
   import VarWriteBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
   private var rot = 0
@@ -68,27 +68,29 @@ class VarWriteBench {
     st = Shared.of(RenderBench.states(RenderBench.Leaves))
     renderer = TestRenderer(dashboard)
     resolver = (for {
-      history <- History.create(
-        new SeriesSource {
-          def raw(start: Instant, end: Instant, entityId: String) =
-            IO.pure(
-              List.tabulate(200)(i =>
-                HistoryPoint("1.0", start.plusSeconds(i * 60L))
+      history <- IO(
+        Histories.over(
+          new SeriesSource {
+            def raw(start: Instant, end: Instant, entityId: String) =
+              IO.pure(
+                List.tabulate(200)(i =>
+                  HistoryPoint("1.0", start.plusSeconds(i * 60L))
+                )
               )
-            )
-          def statistics(
-              start: Instant,
-              end: Instant,
-              entityId: String,
-              period: StatisticsPeriod
-          ) = IO.pure(Nil)
-        },
-        now = IO.pure(asOf)
+            def statistics(
+                start: Instant,
+                end: Instant,
+                entityId: String,
+                period: StatisticsPeriod
+            ) = IO.pure(Nil)
+          },
+          now = IO.pure(asOf)
+        )
       )
-      r <- FetchResolver.create(
-        history,
-        (_, _) => IO.pure(FetchBench.Svg)
-      )
+      r <- Providers
+        .create(List(history), (_, _) => IO.pure(FetchBench.Svg))
+        .allocated
+        .map(_._1)
     } yield r).unsafeRunSync()
     // Warm: both windows drawn once.
     WindowValues.foreach { w =>
@@ -101,7 +103,7 @@ class VarWriteBench {
       env: VarEnv
   ): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty, env))
-    else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
+    else FetchSnapshot.resolve(resolver, reads, env)
 
   /** What `SessionSteps.commitVars` sends for a write of `key`, its readers
     * rendered and its hosts filled: a panel group's fill, a chart's morph.
@@ -185,7 +187,7 @@ object VarWriteBench {
           "chart" -> TemplateSlot(
             ValueExpr(
               Value.Fetch(
-                FetchTemplate(
+                HistoryFetch(
                   entity,
                   chosenBy("window", fh.view.history.Windows.presets)
                 )

@@ -107,6 +107,17 @@ class LiveCellClassSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a live cellStyle whose reading ends leaves, its first HTML's too") {
+    withPage(propertyScene) { (page, ts) =>
+      for {
+        _ <- ts.awaitLive()
+        _ <- eventually(level(page))(_ == "180")
+        _ <- ts.fake.emit(kitchen.entityId, "off", Map.empty)
+        _ <- eventually(level(page))(_ == "")
+      } yield ()
+    }
+  }
+
   private def warmCell(page: Page) =
     page.locator("button.fh-cell:not(:has-text('Lock'))").last()
 

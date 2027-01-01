@@ -37,7 +37,7 @@
       
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_0_head_0_0"><button class="fh-cell fh-chip fh-circle fh-hug fh-active" id="c_0_head_0_0_0"
   data-signals="{_e: {light: {lamp: {t#1: true, t#2: false}}}}"
   data-class:fh-active="$_e.light.lamp.t#1"
@@ -80,7 +80,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_0_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_0_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_0_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_1"><div class="fh-slider-controls" id="c_0_1_head_0"><div class="fh-slider-controls-panel" id="c_0_1_head_0_panel_0">
 <div class="fh-cell fh-slider-body fh-active" id="c_0_1_head_0_panel_0_0"
@@ -183,7 +183,7 @@
       data-on:input="$_e.light.lamp.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_1_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_1_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_1_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_0_head_0_0">
 <div class="fh-cell" id="c_1_0_head_0_0_0"><div class="fh-select-cycles" id="c_1_0_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_0_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_0_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_0__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_0_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -216,7 +216,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_1_1_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_1_1_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_1_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_1_1_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_1_head_0_0">
 <div class="fh-cell" id="c_1_1_head_0_0_0"><div class="fh-select-cycles" id="c_1_1_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_1_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_1_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_1__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_1_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -294,7 +294,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_0_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_0_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:;--fh-min:1;--fh-max:255;--fh-fill-colour:"
   data-style:--fh-value="$_c_0_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div>
 <!-- ==== as fixtured · case c_0_0_head_0_panel_0_1 ==== -->
 <div class="fh-cell fh-slider-body" id="c_0_0_head_0_panel_0_1"
@@ -473,7 +473,7 @@
       
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:;--fh-min:1;--fh-max:255;--fh-fill-colour:"
   data-style:--fh-value="$_c_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div>
 <!-- ==== as fixtured · case c_0_head_0_panel_0_1 ==== -->
 <div class="fh-cell fh-slider-body fh-slider-master" id="c_0_head_0_panel_0_1"
@@ -579,7 +579,7 @@
       data-on:input="$_e.light.lamp.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_1_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_1_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:;--fh-min:1;--fh-max:255;--fh-fill-colour:"
   data-style:--fh-value="$_c_1_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div>
 <!-- ==== as fixtured · case c_1_0_head_0_panel_0_1 ==== -->
 <div class="fh-cell fh-slider-body" id="c_1_0_head_0_panel_0_1"
@@ -673,7 +673,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_1_1_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_1_1_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_1_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:;--fh-min:1;--fh-max:255;--fh-fill-colour:"
   data-style:--fh-value="$_c_1_1_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div>
 <!-- ==== as fixtured · case c_1_1_head_0_panel_0_1 ==== -->
 <div class="fh-cell fh-slider-body" id="c_1_1_head_0_panel_0_1"
@@ -862,7 +862,7 @@
       
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_0_head_0_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_0_head_0_0_0"
   data-signals="{_e: {light: {lamp: {t#1: false, t#2: false}}}}"
   data-class:fh-active="$_e.light.lamp.t#1"
@@ -905,7 +905,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_0_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_0_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_0_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_1"><div class="fh-slider-controls" id="c_0_1_head_0"><div class="fh-slider-controls-panel" id="c_0_1_head_0_panel_0">
 <div class="fh-cell fh-slider-body" id="c_0_1_head_0_panel_0_0"
@@ -1008,7 +1008,7 @@
       data-on:input="$_e.light.lamp.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_1_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_1_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_1_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_0_head_0_0">
 <div class="fh-cell" id="c_1_0_head_0_0_0"><div class="fh-select-cycles" id="c_1_0_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_0_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_0_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_0__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_0_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1041,7 +1041,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_1_1_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_1_1_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_1_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:150;--fh-min:1;--fh-max:255;--fh-fill-colour:rgb(255,179,102)"
   data-style:--fh-value="$_c_1_1_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_1_head_0_0">
 <div class="fh-cell" id="c_1_1_head_0_0_0"><div class="fh-select-cycles" id="c_1_1_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_1_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_1_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_1__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_1_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1183,7 +1183,7 @@
       
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:1;--fh-min:1;--fh-max:255;--fh-fill-colour:var(--fh-default-color)"
   data-style:--fh-value="$_c_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_0_head_0_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_0_head_0_0_0"
   data-signals="{_e: {light: {lamp: {t#1: false, t#2: true}}}}"
   data-class:fh-active="$_e.light.lamp.t#1"
@@ -1224,7 +1224,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_0_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_0_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:1;--fh-min:1;--fh-max:255;--fh-fill-colour:var(--fh-default-color)"
   data-style:--fh-value="$_c_0_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_1"><div class="fh-slider-controls" id="c_0_1_head_0"><div class="fh-slider-controls-panel" id="c_0_1_head_0_panel_0">
 <div class="fh-cell fh-slider-body" id="c_0_1_head_0_panel_0_0"
@@ -1323,7 +1323,7 @@
       data-on:input="$_e.light.lamp.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp.t#2 ? '' : $_c_1_0_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_1?node=c_1_0_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_0_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:1;--fh-min:1;--fh-max:255;--fh-fill-colour:var(--fh-default-color)"
   data-style:--fh-value="$_c_1_0_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_0_head_0_0">
 <div class="fh-cell" id="c_1_0_head_0_0_0"><div class="fh-select-cycles" id="c_1_0_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_0_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_0_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_0__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_0_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1355,7 +1355,7 @@
       data-on:input="$_e.light.lamp2.t#6 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.lamp2.t#2 ? '' : $_c_1_1_head_0_panel_0_0__busy_change ? '' : @post('sse/call/slider-groups/call_4?node=c_1_1_head_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_1_head_0_panel_0_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-value:1;--fh-min:1;--fh-max:255;--fh-fill-colour:var(--fh-default-color)"
   data-style:--fh-value="$_c_1_1_head_0_panel_0_0__slide"
-  data-style:--fh-fill-colour="$_e.light.lamp2.t#5"></span>
+  data-style:--fh-fill-colour="$_e.light.lamp2.t#5||'revert-layer'"></span>
 </div></div></div><div class="fh-slider-pill" id="c_1_1_head_0_0">
 <div class="fh-cell" id="c_1_1_head_0_0_0"><div class="fh-select-cycles" id="c_1_1_head_0_0_0_panel_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1_1_head_0_0_0_panel_0_0"
   data-on:click="$_c_1_1_head_0_0_0_panel_0_0__busy ? '' : $_var_c_1_1__control__pending = 'colourTemp'; @post('sse/call/slider-groups/call_3?node=c_1_1_head_0_0_0_panel_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"

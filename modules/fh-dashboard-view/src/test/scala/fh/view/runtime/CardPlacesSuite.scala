@@ -1,9 +1,10 @@
 package fh.view.runtime
 
+import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
-import fh.view.build.{DashboardBuild, PklDump, Site}
+import fh.view.build.{CardPlaces, DashboardBuild, PklDump, Site}
 import fh.view.model.LayoutNode
 import fh.view.runtime.session.LiveSite
 import fh.view.testkit.{FixtureEntries, HouseFixture, PklWorkspace}
@@ -48,9 +49,21 @@ class CardPlacesSuite extends munit.FunSuite {
       ws: os.Path,
       slug: String,
       pushed: Option[String] = None
-  ): Map[String, String] = {
+  ): Map[String, String] =
+    placesOf(ws, slug, pushed).view
+      .mapValues(_.fold("nowhere")(p => s"${p.file}: ${p.text}"))
+      .toMap
+
+  private def placesOf(
+      ws: os.Path,
+      slug: String,
+      pushed: Option[String] = None
+  ): Map[String, Option[CardPlaces.Place]] = {
     val ask = for {
-      (site, evaluated) <- DashboardBuild.evalSite(ws)
+      (site, evaluated) <- DashboardBuild.evalSite(
+        ws,
+        providers = List(HistoryProvider)
+      )
       _ = assertEquals(site.islands.collect { case (_, Left(e)) => e }, Nil)
       islands = site.islands.collect { case (name, Right(v)) => name -> v }
       states <- islands.traverse((name, v) =>
@@ -70,7 +83,7 @@ class CardPlacesSuite extends munit.FunSuite {
         .traverse((text, id) =>
           live
             .placeOf(slug, id)
-            .map(p => text -> p.fold("nowhere")(p => s"${p.file}: ${p.text}"))
+            .map(p => text -> p.map(_._2))
         )
     } yield lines.toMap
     ask.unsafeRunSync()
@@ -112,7 +125,8 @@ class CardPlacesSuite extends munit.FunSuite {
           |    })
           |    q.from(dump.lights.all).render((l) -> c.title("member")).build()
           |  }) }
-          |  ["away"] = import("away.pkl")""".stripMargin
+          |  ["away"] = import("away.pkl")
+          |  ["away-too"] = import("away.pkl")""".stripMargin
       )
     )
     assertEquals(
@@ -141,6 +155,70 @@ class CardPlacesSuite extends munit.FunSuite {
       linesOf(ws, "away", pushed = Some("away")),
       Map("away" -> "nowhere")
     )
+    assertEquals(
+      linesOf(ws, "away-too", pushed = Some("away")),
+      Map("away" -> "away.pkl: card = c.title(\"away\")")
+    )
+  }
+
+  test("a card in a list of the author's knows which item of it it is") {
+    val ws = workspace(
+      "cards.pkl" ->
+        """import "@fh-dashboard/components.pkl" as c
+          |both = c.title("both")
+          |more = new Listing { c.title("spread") }
+          |""".stripMargin,
+      Site.EntryFile -> siteOf(
+        """  ["home"] { card = c.column(new {
+          |    named
+          |    c.title("plain"); (c.title("options")) { align = "center" }
+          |    c.row(new { c.title("inner").fullWidth() })
+          |    c.iff(dump.entities.light_kitchen.state.eq("on"))
+          |      .then(c.title("then"))
+          |    cards.both
+          |    c.row(new { cards.both })
+          |    ...cards.more
+          |    ...List(c.title("made"))
+          |    c.title("over").end(new { c.title("placed") }).fullWidth()
+          |    c.title("head").end(c.title("alone"))
+          |  }) }
+          |  ["single"] { card = c.title("single") }""".stripMargin
+      )
+    )
+    def items(slug: String): Map[String, Option[String]] =
+      placesOf(ws, slug).view
+        .mapValues(_.flatMap(_.item).map { at =>
+          val line = os.read.lines(ws / at.file)(at.line - 1)
+          s"${at.file}: ${line.drop(at.column - 1)}"
+        })
+        .toMap
+    assertEquals(
+      items("home"),
+      Map(
+        "named" -> Some("site.pkl: named"),
+        "plain" -> Some(
+          "site.pkl: c.title(\"plain\"); (c.title(\"options\")) { align = \"center\" }"
+        ),
+        "options" -> Some(
+          "site.pkl: (c.title(\"options\")) { align = \"center\" }"
+        ),
+        "inner" -> Some("site.pkl: c.title(\"inner\").fullWidth() })"),
+        "then" -> Some(
+          "site.pkl: c.iff(dump.entities.light_kitchen.state.eq(\"on\"))"
+        ),
+        "both" -> None,
+        "spread" -> Some("cards.pkl: c.title(\"spread\") }"),
+        "made" -> None,
+        "over" -> Some(
+          "site.pkl: c.title(\"over\").end(new { c.title(\"placed\") }).fullWidth()"
+        ),
+        "placed" -> Some("site.pkl: c.title(\"placed\") }).fullWidth()"),
+        // In no list, so the card it is in.
+        "head" -> Some("site.pkl: c.title(\"head\").end(c.title(\"alone\"))"),
+        "alone" -> Some("site.pkl: c.title(\"head\").end(c.title(\"alone\"))")
+      )
+    )
+    assertEquals(items("single"), Map("single" -> None))
   }
 
   test("every card is in the JSON where its place is looked up") {
@@ -155,7 +233,9 @@ class CardPlacesSuite extends munit.FunSuite {
         )
       ) ++ entries.zipWithIndex.map((e, i) => s"e$i.pkl" -> e.source)*
     )
-    val (site, evaluated) = DashboardBuild.evalSite(ws).unsafeRunSync()
+    val (site, evaluated) = DashboardBuild
+      .evalSite(ws, providers = List(HistoryProvider))
+      .unsafeRunSync()
     val cards = for {
       case (slug, Right(v)) <- site.islands
       index = v.dashboard.index

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Decided, Scope, Shared, SourceKey, SourceLog}
 import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState}
 import fh.view.testkit.Sets
@@ -10,7 +11,7 @@ import fh.view.testkit.TestCard
 import fh.view.testkit.Conds
 
 import fh.view.history.Windows
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.model.*
 import io.circe.Json
 import io.circe.parser.decode
@@ -20,9 +21,10 @@ import io.circe.parser.decode
   */
 class ValueWhileSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history =
+    HistoryFetch("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
-    FetchRequest.History("sensor.left", Windows.day),
+    HistoryRequest("sensor.left", Windows.day),
     Step.Json
   )
   private val answered = FetchSnapshot.of(
@@ -141,7 +143,7 @@ class ValueWhileSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(e, Choice.Fixed(Windows.day))),
+              Value.Fetch(HistoryFetch(e, Choice.Fixed(Windows.day))),
               List(Step.Json, Step.JsonText)
             )
           )
@@ -174,7 +176,7 @@ class ValueWhileSuite extends munit.FunSuite {
           )
         ),
         Map.empty
-      ).map { case SlotRead(FetchRequest.History(e, _), _, _) => e }
+      ).collect { case SlotRead(HistoryRequest(e, _), _, _) => e }
     assertEquals(asked("on", "off"), List("sensor.a_on"))
     assertEquals(asked("off", "on"), List("sensor.a_off", "sensor.b_on"))
   }

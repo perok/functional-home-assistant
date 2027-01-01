@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
+import fh.view.history.{HistoryFetch}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Conds
@@ -15,7 +17,6 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   Choice,
-  FetchTemplate,
   Fill,
   Lit,
   Op,
@@ -29,6 +30,8 @@ import fh.view.model.{
   TemplateSlot,
   Theme
 }
+import fh.view.model.PostedJson
+import fh.view.fetch.ProviderCommand
 import fh.view.history.Window
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
@@ -70,6 +73,7 @@ class WireShapeSuite extends munit.FunSuite {
         |import "@fh-dashboard/core/access.pkl" as accessMod
         |import "@fh-dashboard/core/variable.pkl" as varMod
         |import "@fh-dashboard/providers/history.pkl" as historyProv
+        |import "@fh-dashboard/providers/editor.pkl" as editorProv
         |import "@fh-dashboard/components/base/chart.pkl" as chartMod
         |import "@fh-dashboard/theme.pkl" as themeMod
         |import "@fh-dashboard/components/islands.pkl" as islandsMod
@@ -80,7 +84,7 @@ class WireShapeSuite extends munit.FunSuite {
         |// "does this module own the ancestor" true across a module boundary
         |// (`Node extends LayoutNode` spans two files).
         |local mods: List<Module> =
-        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod, islandsMod)
+        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, editorProv, chartMod, themeMod, islandsMod)
         |local own: Map<String, reflect.Class> =
         |  mods.fold(Map(), (acc, m) -> acc + reflect.Module(m).classes)
         |
@@ -249,12 +253,16 @@ class WireShapeSuite extends munit.FunSuite {
     // none.
     check("ChosenNodes", Choice.Chosen(ValueExpr(Value.Var("x")), Nil))
     check("NodesCase", Case(Lit.Bool(true), List.empty[LayoutNode]))
-    // `provider` picks the decoder rather than filling a field.
     check(
       "HistoryFetch",
-      FetchTemplate("sensor.t", Choice.Fixed(Window.Raw(1L))),
-      pklOnly = Set("provider")
+      HistoryFetch("sensor.t", Choice.Fixed(Window.Raw(1L)))
     )
+    check(
+      "ChosenInput",
+      Choice.Chosen(ValueExpr(Value.Var("w")), Nil),
+      pklOnly = Set("kind")
+    )
+    check("InputCase", Case(Lit.Text("1h"), Json.Null))
   }
 
   test("each history window agrees with its case on both sides") {
@@ -266,16 +274,11 @@ class WireShapeSuite extends munit.FunSuite {
       Window.Statistics(1L, StatisticsPeriod.Hour),
       pklOnly = Set("kind")
     )
-    check(
-      "Chosen",
-      Choice.Chosen(ValueExpr(Value.Var("w")), Nil),
-      pklOnly = Set("kind")
-    )
-    check("Case", Case(Lit.Text("1h"), Window.Raw(1L)))
+    check("Question", HistoryProvider.Question("sensor.t", Window.Raw(1L)))
   }
 
   test("the value model agrees on both sides") {
-    val fetch = FetchTemplate("sensor.t", Choice.Fixed(Window.Raw(1L)))
+    val fetch = HistoryFetch("sensor.t", Choice.Fixed(Window.Raw(1L)))
     val lit: Value.Operand = Value.Literal(Lit.Whole(0))
     check("EntityRead", Value.Entity())
     check("FetchRead", Value.Fetch(fetch))
@@ -294,6 +297,15 @@ class WireShapeSuite extends munit.FunSuite {
       pklOnly = Set("kind")
     )
     check("SetVarCall", CallDecl.SetVar("x", None), pklOnly = Set("kind"))
+    check(
+      "CommandCall",
+      CallDecl.Command(
+        ProviderCommand("editor", "move"),
+        PostedJson("x")
+      ),
+      pklOnly = Set("kind")
+    )
+    check("PostedJson", PostedJson("x"))
     check("SequenceCall", CallDecl.Sequence(Nil), pklOnly = Set("kind"))
     check("Attr", Part.Attr("x"))
     check("Whole", Part.Whole)
@@ -327,6 +339,7 @@ class WireShapeSuite extends munit.FunSuite {
     check("CompareStep", Step.Compare(Op.Eq, lit))
     check("NotStep", Step.Not)
     check("InsideStep", Step.Inside("a"))
+    check("AdmitsStep", Step.Admits(Access.Admin))
     check("CheckStep", Step.Check(Nil))
     check("FirstStep", Step.First())
     check("ThemeClassesStage", Step.ThemeClasses)
@@ -346,8 +359,9 @@ class WireShapeSuite extends munit.FunSuite {
   test("every discriminator Pkl writes is a Scala case name, verbatim") {
     // Scala's names come from each family's Mirror, so a renamed case fails
     // here rather than at the first decode of a dashboard that uses it.
-    // `Access` assigns a plain String, so a bad site rule reaches the decoder's
-    // fallback (`SiteAccessSuite`); its literals are pinned by decoding below.
+    // An access rule's `kind` is a plain String, so a bad site rule reaches the
+    // decoder's fallback (`SiteAccessSuite`); its literals are pinned by
+    // decoding below.
     val families: List[(Set[String], Set[String])] = List(
       caseNames[LayoutNode] -> Set("Node"),
       caseNames[Slot] -> Set("Slot", "NodesSlot"),
@@ -386,6 +400,7 @@ class WireShapeSuite extends munit.FunSuite {
         "CompareStep",
         "NotStep",
         "InsideStep",
+        "AdmitsStep",
         "CheckStep",
         "FirstStep",
         "ThemeClassesStage",
@@ -403,8 +418,13 @@ class WireShapeSuite extends munit.FunSuite {
       ),
       caseNames[Window] -> Set("Raw", "Statistics"),
       caseNames[Choice[Window]] - "Fixed" ->
-        Set("Chosen", "MemberChosen", "ChosenNodes"),
-      caseNames[CallDecl] -> Set("ServiceCall", "SetVarCall", "SequenceCall")
+        Set("ChosenInput", "MemberChosen", "ChosenNodes"),
+      caseNames[CallDecl] -> Set(
+        "ServiceCall",
+        "SetVarCall",
+        "CommandCall",
+        "SequenceCall"
+      )
     )
     families.foreach { (scalaNames, pklClasses) =>
       pklClasses.foreach { cls =>
@@ -432,7 +452,7 @@ class WireShapeSuite extends munit.FunSuite {
   }
 
   test("the access rule agrees on both sides") {
-    check("Users", Access.Users(Nil))
+    check("Rule", Access.Users(Nil))
   }
 
   /** `check` subtracts `kind`, so names can agree while every `kind` literal
@@ -451,13 +471,13 @@ class WireShapeSuite extends munit.FunSuite {
         |
         |// Reached through the FACADE, so this also pins that the re-export
         |// stays wired — an author writes `c.access.admin`, not an import.
-        |publicRule = c.access.public
-        |authenticatedRule = c.access.authenticated
-        |adminRule = c.access.admin
+        |publicRule = c.access.public.rule
+        |authenticatedRule = c.access.authenticated.rule
+        |adminRule = c.access.admin.rule
         |usersRule = c.access.users(List(
         |  new hass.User { user_id = "abc123"; user_name = "a"; is_admin = false; is_owner = false },
         |  new hass.User { user_id = "def456"; user_name = "b"; is_admin = false; is_owner = false }
-        |))
+        |)).rule
         |""".stripMargin
     )
     val res = SourceEval

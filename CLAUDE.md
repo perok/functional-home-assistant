@@ -57,7 +57,7 @@ reference; these are the guide, so they need only what a reader would otherwise 
 build it": the question, how it was measured, the numbers, and what would reopen it. Check it
 before measuring something, and add an entry when an experiment's answer is no.
 
-[`docs/pkl-editor-support.md`](docs/pkl-editor-support.md) records what `/edit`'s pkl-lsp
+[`docs/pkl-editor-support.md`](docs/pkl-editor-support.md) records what the editor's language server
 offers through the library. Check it before choosing a library shape, and add a case to
 `PklEditorSupportSuite` when a change bets on the editor following it.
 
@@ -164,7 +164,7 @@ started sbt.
 - **`fh-ha`** — What anything built on HA's live state needs, and nothing about a dashboard: the state store and its feed, the value language (`ValueExpr`, `Step`, CEL) and its one evaluator, fetches and history, service calls, telemetry, `FHError`. Its packages are `fh.view.*` like the dashboard's, so `private[runtime]` spans both.
 - **`fh-pkl`** — A home and a Pkl entry to JSON: the typed dump built from HA's registries, packaged and pinned, and the evaluation with its cache. The library an entry amends, the workspace's scaffold and what the JSON means are the application's.
 - **`fh-dashboard-view`** — A simpler HA web frontend (port of the TS prototype in `../ha-frontend`). Has its own `CLAUDE.md`. Its Pkl authoring library is split by AUDIENCE (ADR 0015): `lib/core/` is what a component author extends, `lib/components.pkl` + `lib/components/` is what a dashboard author writes against.
-- **`fh-server`** — The add-on: `ServerApp` boots the rest, with login through HA, the `/edit` editor and pkl-lsp, and `assembly` builds the jar the image runs. An application beside the dashboard is wired in here. The suites that drive a running server (`TestServer`), browser ones included, live here, on `fh-dashboard-view`'s testkit.
+- **`fh-server`** — The add-on: `ServerApp` boots the rest, with login through HA, the editor (`/d/admin/edit`) and its language server, and `assembly` builds the jar the image runs. An application beside the dashboard is wired in here. The suites that need the whole application (`TestServer`), browser ones included, live here, on `fh-dashboard-view`'s testkit; a suite about one part (a page, a session, a route) lives with that part and takes `TestDashboard` or something narrower (ADR 0009, §0).
 - **`minify-wasm`** — The CSS and JS minifier: Rust, committed as `minify.wasm`, compiled to JVM classes by `project/WasmPlugin.scala`. Its `README.md` says how to rebuild it and why it is shaped that way.
 - **`benchmarks`** — JMH benches of the runtime, apart so neither they nor jmh reach the add-on jar.
 
@@ -188,7 +188,7 @@ was deleted; `fileInputs` is declared purely so `~` watches the sources.
 
 ### Deployment (`home-addon/`)
 
-Intended as a Home Assistant add-on (`Dockerfile` + `entrypoint.sh`) that watches a folder for new assembly jars (via `inotifywait`) and restarts the running `java -jar`. This is early WIP/scaffolding.
+The Home Assistant add-on: `Dockerfile` puts the assembled jar, a jlinked Java and the editor's language servers in an image, and `run.sh` points the server at Home Assistant through the supervisor and starts it. `config.yaml` holds the options.
 
 #### Releasing is the maintainer's call — never bump the version
 
@@ -264,8 +264,7 @@ else's. Every check below has caught a real defect that a passing suite said not
 
 ## Comments: the code says what, a comment says why
 
-The runtime currently carries roughly as many comment lines as code lines. That is too many, and
-new work should not add to the ratio. Before writing a comment, try to delete the need for it — a
+About one line in five of the Scala is a comment, and new work should not add to the ratio. Before writing a comment, try to delete the need for it — a
 better name, a smaller function, or a type usually says it better and cannot go stale.
 
 **Do not write:** a restatement of the signature or the control flow; a narration of what a
@@ -358,7 +357,7 @@ as standing review criteria, not a one-time cleanup that's now "done".
 - **Types hold truth.** A signature should tell the whole story: avoid `Option[String]` whose
   `None` meaning lives only in a doc comment, `List[String]` used as an ad-hoc log/protocol, or
   functions with many same-typed positional args (extract a named `case class` request/config
-  instead — see `ServerApp.Config`, the `Patches.DiffRequest` shape).
+  instead — see `ServerApp.Config`).
 - **Sum-type the state — but only when the flags are the SAME fact.** When several parallel
   `Option`/`Boolean` flags encode one concept and only some combinations are valid, collapse them
   into one ADT and derive the old projections from it ("types hold truth" applied to state). First

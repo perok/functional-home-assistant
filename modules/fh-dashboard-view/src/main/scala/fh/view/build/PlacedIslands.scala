@@ -44,6 +44,13 @@ private[view] final class PlacedIslands(
         _ => served(Dashboard.RootSlug).forall(_.holdsIslands),
         s"the site has no `c.islands` to show '$name' in — push ${Site.EntryFile}"
       )
+      .flatMap(d =>
+        paths.holes
+          .get(SitePaths.Site)
+          .filter(_.islands.contains(name))
+          .flatMap(_ => paths.taken(name))
+          .toLeft(d)
+      )
       .flatMap(_ => placed(name))
 
   /** Each link of `d` goes to a page there is, one that fails to build
@@ -57,14 +64,17 @@ private[view] final class PlacedIslands(
           .valueSlots
           .get(Dashboard.LinkSlot)
           .flatMap(_.literal)
-          .filter(path => PagePath.of(s"d/$path").flatMap(paths.at).isEmpty)
+          .filterNot(path => PagePath.of(s"d/$path").exists(paths.leadsTo))
           .map(path => s"'$path' (node '${d.index.id(ix)}')")
       ) match
       case Nil  => Right(())
       case dead =>
         Left(
           s"it links to no page: ${dead.mkString(", ")} — the pages are " +
-            paths.all.map(_._1.text).filter(_.nonEmpty).mkString(", ")
+            (paths.all.map(_._1) ++ paths.beside)
+              .map(_.text)
+              .filter(_.nonEmpty)
+              .mkString(", ")
         )
 
   /** `d` with the variables it reads of the islands around it, the nearest
@@ -85,7 +95,7 @@ private[view] final class PlacedIslands(
       .distinct
       .exists(served(_).forall(!_.scopeInside.keySet.subsetOf(own)))
     val wanted =
-      if (offered) (d.readsAround - PagePath.Name).toList.sorted else Nil
+      if (offered) (d.readsAround -- Dashboard.PageVars).toList.sorted else Nil
     if (wanted.isEmpty) Right(d)
     else
       places

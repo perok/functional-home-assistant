@@ -169,14 +169,18 @@ private[model] object Validate:
           expressionErrors(nodeId, cardName, name, src) ++
           src.allInputs
             .map(_.source)
-            .collect { case Value.Fetch(f) =>
-              askErrors(nodeId, name, f, scope)
+            .collect {
+              case Value.Fetch(f) if f.output != ValueType.Series =>
+                askErrors(nodeId, name, f, scope) :+
+                  s"$nodeId: slot '$name' reads '${f.key}' in an input, which " +
+                  "takes a series — show its answer in a slot of its own, as json"
+              case Value.Fetch(f) => askErrors(nodeId, name, f, scope)
             }
             .flatten
       }
 
-    /** A chosen window's `by` ([[chosenErrors]]); every window it could pick is
-      * one HA answers. A viewer's value is checked at the write.
+    /** A chosen input's `by` ([[chosenErrors]]). What is asked is checked where
+      * the providers are known ([[Dashboard.undeclared]]).
       */
     def askErrors(
         nodeId: String,
@@ -184,15 +188,16 @@ private[model] object Validate:
         template: FetchTemplate,
         scope: Dashboard.Declared
     ): List[String] =
-      val at = s"$nodeId: slot '$name'"
-      val problems = template.window.all
-        .flatMap(_.problem)
-        .distinct
-        .map(p => s"$at $p")
-      template.window match
-        case Choice.Fixed(_)     => problems
+      template.input match
+        case Choice.Fixed(_)     => Nil
         case c: Choice.Chosen[?] =>
-          chosenErrors(at, "its window", "the window", c, scope) ++ problems
+          chosenErrors(
+            s"$nodeId: slot '$name'",
+            "its question",
+            "the question",
+            c,
+            scope
+          )
 
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
@@ -293,7 +298,14 @@ private[model] object Validate:
                 "stage (json, then jsonText; or a chart) — for CEL over it, " +
                 "name the fetch as an input of a slot that reads state"
             )
-        askErrors(nodeId, name, template, scope) ++ stageError.toList
+        val drawn = (template, src.expr.steps) match
+          case (f, (_: Step.Chart) :: _) if f.output != ValueType.Series =>
+            Some(
+              s"$nodeId: slot '$name' draws '${f.key}' as a chart, which takes " +
+                "a series — show its answer as json"
+            )
+          case _ => None
+        askErrors(nodeId, name, template, scope) ++ stageError ++ drawn
       }
 
     /** Which holes a slot's type allows: escaping is removed only where a card
@@ -395,7 +407,7 @@ private[model] object Validate:
             s"$nodeId: input '$name' is not a name an expression " +
               "can read — letters, digits and '_', not starting with a digit"
           )
-        else if (Cel.fixedNames.contains(name) || name == PagePath.Name)
+        else if (Cel.fixedNames.contains(name) || Dashboard.PageVars(name))
           List(
             s"$nodeId: input '$name' would hide the '$name' every " +
               "expression already reads — rename it"
@@ -473,13 +485,9 @@ private[model] object Validate:
         s.expr.unnamedComparison(s"$nodeId: slot '$n'", s.typed)
       )
 
-    /** A variable's value is the viewer's, so it is read only where bytes are
-      * rendered per viewer: a leaf's value slot. A signal is named by what it
-      * reads and shared by every viewer, and structure is never re-rendered.
-      * The exception is a test the browser can make off the variable's own
-      * signals ([[ValueExpr.varTest]]), on any card. A `valueWhile` is read as
-      * part of its slot: decided at the viewer's values, it makes the slot the
-      * viewer's too.
+    /** A variable read is declared above, and stands anywhere but in the bytes
+      * of a card holding regions, which are never rendered again. What a fetch
+      * asks by is checked for a declarer with it ([[askErrors]]).
       */
     def slotVarErrors(
         nodeId: String,
@@ -491,26 +499,22 @@ private[model] object Validate:
       slots.flatMap { (_, name, s) =>
         val read = s.variables.sorted
         val where = read.map(v => s"'$v'").mkString(", ")
+        // A chart's bytes are the card's, whatever it asks for.
+        val asSignal =
+          s.signal.isDefined && s.fetch.isEmpty && s.reads == Reads.Live
         read
+          .diff(s.fetches.flatMap(_.fetch.variables))
           .filterNot(scope.contains)
           .map(v =>
             s"$nodeId: slot '$name' reads the variable '$v', which no " +
               "ancestor declares — declare it on the node that owns the choice"
           ) ++ (
-          if (read.isEmpty || s.chosenSignal.isDefined) None
-          else if (structural)
-            Some(
-              s"$nodeId: slot '$name' reads the variable $where, but card " +
-                s"'$cardName' holds regions, so its bytes are never re-rendered " +
-                "for a viewer — read it in a leaf below it"
-            )
-          else if (s.signal.isDefined)
-            Some(
-              s"$nodeId: slot '$name' reads the variable $where, but it is a " +
-                "signal, which every viewer shares — read it in a slot that " +
-                "is not a signal, or as `v.valueIs(x)` in a bool one"
-            )
-          else None
+          Option.when(read.nonEmpty && structural && !asSignal)(
+            s"$nodeId: slot '$name' reads the variable $where, but card " +
+              s"'$cardName' holds regions, so its bytes are never re-rendered " +
+              "for a viewer — read it in a leaf below it, or make the slot " +
+              "a signal slot"
+          )
         )
       }
 
@@ -622,9 +626,9 @@ private[model] object Validate:
         .toList
         .sorted ++ vars.sortBy(_.name).flatMap { d =>
         Option
-          .when(d.name == PagePath.Name)(
-            s"$nodeId: the variable '${d.name}' is the page's path, which " +
-              "the page itself sets — name it something else"
+          .when(Dashboard.PageVars(d.name))(
+            s"$nodeId: the variable '${d.name}' is one the page itself sets " +
+              "— name it something else"
           )
           .toList ++ above
           .get(d.name)
@@ -634,7 +638,10 @@ private[model] object Validate:
               "something else"
           )
           .toList ++ Option
-          .when(!d.name.matches("[A-Za-z][A-Za-z0-9_]*"))(
+          .when(
+            !Dashboard.PageVars(d.name) &&
+              !d.name.matches("[A-Za-z][A-Za-z0-9_]*")
+          )(
             s"$nodeId: variable '${d.name}' is not a plain name " +
               "([A-Za-z][A-Za-z0-9_]*) — it is spelled into signal names and " +
               "the URL mirror"
@@ -1279,26 +1286,31 @@ private[model] object Validate:
         }
 
     // A decision's reads are what it asks every version, whoever is viewing,
-    // so its window is written down: one chosen by state would be a pick per
+    // so its question is written down: one chosen by state would be a pick per
     // version, and one a viewer's variable chooses would be asked per viewer.
     // Lifting it: resolve the decision's fetches at the viewer's values (the
     // memo's key already carries them) and answer them with the viewer's env
     // (`Snapshots.decisionAnswers`); reopen when a card needs a decision over a
-    // chosen window.
+    // chosen question.
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>
-        f.window match
+        f.input match
+          case _ if f.ofSession =>
+            List(
+              s"$where reads the ${f.provider}, whose answer is one " +
+                "page's own: a decision asks what is the same for every viewer"
+            )
           case Choice.Chosen(by, _, _) if by.variables.nonEmpty =>
             by.variables.map(v =>
-              s"$where reads the fetch '${f.key}': a decision asks for its " +
-                s"fetches every version, so its window cannot read the variable '$v'"
+              s"$where reads the fetch '${f.provider}.${f.name}': a decision asks for its " +
+                s"fetches every version, so its question cannot read the variable '$v'"
             )
           case _: Choice.Chosen[?] =>
             List(
-              s"$where reads the fetch '${f.key}', whose window is chosen: a " +
-                "decision's window is written down"
+              s"$where reads the fetch '${f.provider}.${f.name}', whose question is chosen: a " +
+                "decision's question is written down"
             )
-          case Choice.Fixed(_) => Nil
+          case _ => Nil
       )
 
     // The page keys a script by its card, so a shared one would run twice.
@@ -1329,7 +1341,7 @@ private[model] object Validate:
       // its own island's to choose, and this one shows nothing for it.
       walk(
         index.root,
-        around.view.mapValues(_ => None).toMap + (PagePath.Name -> None)
+        (around.keySet ++ Dashboard.PageVars).map(_ -> None).toMap
       )
     if errors.nonEmpty then Left(errors)
     else

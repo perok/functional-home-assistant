@@ -200,7 +200,7 @@ private[runtime] object SlotReads:
             asks: List[fh.view.model.FetchTemplate]
         ): List[SourceKey] =
           fields.distinct.map(SourceKey.of) ++
-            (vars ++ asks.flatMap(_.variables)).distinct
+            vars
               .flatMap(varKey)
               .map(SourceKey.Var(_)) ++
             asks.map(f => SourceKey.Fetch(fetchKey(f)))
@@ -232,10 +232,7 @@ private[runtime] object SlotReads:
     c.slots.toList.flatMap { (k, s) =>
       val out = if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
       s.bound.valueWhile.toList
-        .flatMap(w =>
-          (w.variables ++ w.fetches.map(_.fetch).distinct.flatMap(_.variables))
-            .flatMap(varKey)
-        )
+        .flatMap(_.variables.flatMap(varKey))
         .distinct
         .map(v => SourceKey.Var(v) -> out)
     }.distinct

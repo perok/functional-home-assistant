@@ -1,9 +1,10 @@
 package fh.view.build
 
+import fh.view.fetch.Provider
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{Access, Dashboard, SitePaths, Theme}
+import fh.view.model.{Access, Dashboard, PagePath, SitePaths, Theme}
 import fh.view.telemetry.Logging
 import io.circe.{Decoder, Json}
 import org.typelevel.log4cats.Logger
@@ -19,7 +20,7 @@ object Site {
   val EntryFile: String = "site.pkl"
 
   /** Its presence tells `fh push site.pkl` apart from a single island. */
-  val IslandsKey: String = "islands"
+  val IslandsKey: String = CardPlaces.IslandsKey
 
   private val InsideKey = "inside"
 
@@ -40,14 +41,17 @@ object Site {
   /** Only the site shape raises; a failed island is a `Left`, since the others
     * still serve. `sources` only locates invalid transforms. What `live`
     * already serves unchanged is given back as it is; the rest is compiled
-    * together ([[DashboardBuild.compiler]]).
+    * together ([[DashboardBuild.compiler]]). `beside`: the pages there are
+    * whatever the site says.
     */
   def decode(
       json: Json,
       sources: Set[os.Path] = Set.empty,
       log: Logger[IO] = Logging.console.getLoggerFromName("fh.view.build.Site"),
       minifier: Minifier = Minifier.none,
-      live: Map[String, Dashboard.Validated] = Map.empty
+      live: Map[String, Dashboard.Validated] = Map.empty,
+      beside: List[PagePath] = AdminSite.pages,
+      providers: List[Provider[?, ?]]
   ): IO[Decoded] =
     json.asObject.flatMap(_(IslandsKey)).flatMap(_.asObject) match {
       case None     => notASite.raiseError[IO, Decoded]
@@ -60,17 +64,19 @@ object Site {
           // Unreadable falls back to the restrictive default (issue #89):
           // better a login than refusing the whole instance over one setting.
           access = root.hcursor.get[Access]("access").getOrElse(Access.default)
-          paths <- pathsOf(json)
+          paths <- pathsIn(json, beside)
+            .leftMap(FHError.badCondition)
+            .liftTo[IO]
           parsed <- ds.toList
             .sortBy((name, _) => (name != Dashboard.RootSlug, name))
             .traverse { (name, value) =>
               DashboardBuild
                 .parse(value, Some(name))
+                .flatTap(DashboardBuild.asksDeclared(_, providers))
                 // The root's settings are every island's ([[Defaults]]).
                 .map(d =>
                   if (d.isRoot) d.copy(theme = None, access = None) else d
                 )
-                .map(Dashboard.withOwnIds)
                 .attempt
                 .map(name -> _.leftMap(messageOf))
             }
@@ -102,13 +108,14 @@ object Site {
         } yield Decoded(built, paths, Defaults(theme, access))
     }
 
-  private def pathsOf(site: Json): IO[SitePaths] =
+  private[build] def pathsIn(
+      site: Json,
+      beside: List[PagePath]
+  ): Either[String, SitePaths] =
     site.hcursor
       .get[Map[String, SitePaths.Hole]](InsideKey)
       .leftMap(err => s"the site's `$InsideKey` does not decode: $err")
-      .flatMap(SitePaths.from)
-      .leftMap(FHError.badCondition)
-      .liftTo[IO]
+      .flatMap(SitePaths.from(_, beside))
 
   /** The library's `site.pkl` always sets a theme, a typed one, so a missing or
     * undecodable one is not the author's, and no dashboard can be served.

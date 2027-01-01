@@ -1,6 +1,6 @@
 package fh.view.runtime.render
 
-import fh.view.model.ClientModule
+import fh.view.model.JsModule
 
 /** The document head a page has, over all its parts. Values, not renderers: a
   * session keeps the one its page was sent, and would pin a replaced dashboard.
@@ -22,7 +22,7 @@ private[runtime] final case class PageHead(
     sheets: List[String],
     deferred: List[String],
     site: SiteFiles.Pair,
-    modules: List[ClientModule],
+    modules: List[JsModule],
     colors: List[(String, String)],
     banners: String
 ) derives CanEqual {

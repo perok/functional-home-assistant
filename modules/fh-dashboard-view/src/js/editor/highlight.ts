@@ -24,7 +24,7 @@ const CEL_STRINGS = `
 /** A class for each character from `from` on. */
 type Paint = (string | undefined)[]
 
-/** `keyword.operator` is `hl-keyword`: the colours are app.css's. */
+/** `keyword.operator` is `hl-keyword`: the colours are editor.css's. */
 const className = (capture: string) =>
   // What CEL's grammar calls a member, Pkl's calls a property.
   capture === "variable.member" ? "hl-property" : "hl-" + capture.split(".")[0]
@@ -71,11 +71,13 @@ const mark = (cls: string) => {
   return found
 }
 
+const engine = Parser.init({ locateFile: () => engineUrl })
+const pklLanguage = engine.then(() => Language.load(pklUrl))
+const parser = (language: Language) => new Parser().setLanguage(language)
+
 /** Pkl, and the CEL in it, coloured by their grammars. */
 export async function pklHighlighting(): Promise<Extension> {
-  await Parser.init({ locateFile: () => engineUrl })
-  const [pkl, cel] = await Promise.all([Language.load(pklUrl), Language.load(celUrl)])
-  const parser = (language: Language) => new Parser().setLanguage(language)
+  const [pkl, cel] = await Promise.all([pklLanguage, engine.then(() => Language.load(celUrl))])
   const pklParser = parser(pkl)
   const celParser = parser(cel)
   const pklQuery = new Query(pkl, PKL_CALLS + pklColours)

@@ -1,7 +1,9 @@
 package fh.view.model
 
+import fh.view.fetch.{Lives, Provider}
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Cel, Evaluator, VarKey}
+import fh.view.runtime.http.FrontendAssets
 import fh.view.runtime.render.{CompiledTheme, Templates}
 import io.circe.{Decoder, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
@@ -220,6 +222,11 @@ final case class BoundSlot(
   def variables: List[String] =
     (readVariables ++ valueWhile.toList.flatMap(_.variables)).distinct
 
+  /** [[ValueExpr.perViewer]], its inputs' and `valueWhile`'s included. */
+  def perViewer: Boolean =
+    expr.perViewer || inputs.values.exists(_.perViewer) ||
+      valueWhile.exists(_.perViewer)
+
   /** [[variables]] less its `valueWhile`'s. */
   def readVariables: List[String] =
     (expr.variables ++ inputs.values.flatMap(_.variables)).distinct
@@ -304,10 +311,10 @@ object BoundSlot:
   // A fetch slot's own entity is no wake (its answer is never pushed), but
   // what picks its window is.
   private def choosing(slots: Iterable[BoundSlot]): List[String] =
-    slots.toList.flatMap(_.fetch.toList.flatMap(_.window.entities))
+    slots.toList.flatMap(_.fetch.toList.flatMap(_.entities))
 
   private def choosingFields(slots: Iterable[BoundSlot]): List[EntityRead] =
-    slots.toList.flatMap(_.fetch.toList.flatMap(_.window.fields))
+    slots.toList.flatMap(_.fetch.toList.flatMap(_.fields))
 
   private def stateSlots(slots: Iterable[BoundSlot]): List[BoundSlot] =
     slots.toList.flatMap(_.shape match
@@ -436,18 +443,22 @@ object SignalBind:
   *     `theme.styles` in the cascade (ADR 0020).
   *   - `script`: the body of a setup the card's markup needs, which may
   *     `return` its undo ([[CardScript]]); a theme cannot drop it.
-  *   - `modules`: the script files it needs ([[ClientModule]]).
+  *   - `jsModules`: the script files it needs ([[JsModule]]).
   */
-/** A script file the server ships that a card's markup needs, by its vite
-  * entry.
+/** A script file a card's markup needs: where the card says it is, and the
+  * `url` a page has it at.
   */
-enum ClientModule(val entry: String) derives CanEqual:
-  case Apex extends ClientModule("apex")
+final case class JsModule private (address: String, url: String)
+    derives CanEqual
 
-object ClientModule:
-  given Decoder[ClientModule] = Decoder.decodeString.emap(s =>
-    values.find(_.entry == s).toRight(s"no client module '$s'")
-  )
+object JsModule:
+  def at(address: String): Either[String, JsModule] =
+    FrontendAssets
+      .at(address)
+      .map(JsModule(address, _))
+      .toRight(s"no script file at '$address'")
+
+  given Decoder[JsModule] = Decoder.decodeString.emap(at)
 
 /** A card's script, keyed on the page by its card, which is why a script
   * belongs to one card (`Validate`): the page runs `body` once per version and
@@ -462,7 +473,7 @@ case class CardDef(
     regions: Set[String] = Set.empty,
     css: String = "",
     script: Option[String] = None,
-    modules: List[ClientModule] = Nil
+    jsModules: List[JsModule] = Nil
 ) derives ConfiguredDecoder {
 
   /** Fixed nodes and a pick's case are spelled alike, which lets the document
@@ -645,9 +656,9 @@ object LayoutNode:
             k -> BoundSlot.bindAt(readable, k.placement, subjectEntity)(s)
           )
 
-    /** The names its CEL can read: its own inputs, and the page's path. */
+    /** The names its CEL can read: its own inputs, and the page's variables. */
     def readable: Map[String, ValueExpr] =
-      inputs.updated(PagePath.Name, Dashboard.PathRead)
+      inputs ++ Dashboard.PageReads
 
     /** Every node below, a choice's every case included, in name order for a
       * reproducible walk; ids do not come from this.
@@ -1007,13 +1018,11 @@ case class Dashboard(
     * from the set's scope, so a clause's declaration is that member's own
     * (#556). Every clause of a candidate shares the id, so their scopes merge:
     * a choice survives the member moving to another clause. Under them all, the
-    * page's path where it is read, and what is [[around]].
+    * page's variables where they are read, and what is [[around]].
     */
   lazy val varScopes: Map[NodeId, Map[String, Dashboard.InScope]] = {
     val page =
-      if (readsAround(PagePath.Name))
-        around.updated(PagePath.Name, Dashboard.PathScope)
-      else around
+      around ++ Dashboard.PageScope.view.filterKeys(readsAround)
     index.all.toList
       .groupMapReduce(index.id)(ix => page ++ ownScopes(ix.toInt))(_ ++ _)
   }
@@ -1035,14 +1044,12 @@ case class Dashboard(
   }
 
   /** The variables it reads or chooses that none of its own nodes declares
-    * there: the page's path, or one of an island around it.
+    * there: the page's own, or one of an island around it.
     */
   lazy val readsAround: Set[String] =
     index.all.flatMap { ix =>
       val c = index.node(ix)
-      val read = c.bound.values.flatMap(s =>
-        s.variables ++ s.fetches.flatMap(_.fetch.variables)
-      ) ++
+      val read = c.bound.values.flatMap(_.variables) ++
         c.chosen.values.flatMap(_.by.variables) ++
         c.set.toList.flatMap((_, s) =>
           s.orderBy.toList.flatMap(_.by.variables) ++
@@ -1078,16 +1085,93 @@ case class Dashboard(
       )
     }.distinct
 
-  /** Every chosen window's `by`, each compiled once ([[Ready.Compile]]). A
-    * decision's window is written down (`validate`), so a slot's are all.
+  /** What decides every fetch not written down, each compiled once
+    * ([[Ready.Compile]]). A decision's is (`validate`), so a slot's are all.
     */
   lazy val choiceBys: List[ValueExpr] =
     scopedSlots(card, Map.empty)
       .flatMap(_._1.fetches)
-      .collect { case SlotAsk(FetchTemplate(_, Choice.Chosen(by, _, _)), _) =>
-        by
-      }
+      .flatMap(_.fetch.by)
       .distinctBy(_.inputKey)
+
+  /** What it asks that none of `providers` answers, or answers otherwise than
+    * is written.
+    */
+  def undeclared(providers: List[Provider[?, ?]]): List[String] = {
+    def offered[A](
+        provider: String,
+        name: String,
+        what: String,
+        has: Provider[?, ?] => List[A],
+        nameOf: A => String
+    ): Either[String, (Provider[?, ?], A)] =
+      for {
+        p <- providers
+          .find(_.name == provider)
+          .toRight(
+            s"unknown provider '$provider', asked for its $what '$name' — one of " +
+              providers.map(_.name).mkString(", ")
+          )
+        one <- has(p)
+          .find(nameOf(_) == name)
+          .toRight(
+            s"the provider '$provider' has no $what '$name' — one of " +
+              has(p).map(nameOf).mkString(", ")
+          )
+      } yield (p, one)
+
+    def fetchErrors(
+        where: String,
+        f: FetchTemplate,
+        decides: Boolean
+    ): List[String] =
+      offered(f.provider, f.name, "fetch", _.fetches, _.name).fold(
+        List(_),
+        (p, its) => {
+          val asked = s"'${f.provider}.${f.name}'"
+          Option
+            .when(f.gives != its.gives)(
+              s"$where takes $asked for ${f.gives.wire}, which it gives as " +
+                its.gives.wire
+            )
+            .toList ++
+            Option.when(f.ofSession != (p.lives == Lives.WithSession))(
+              s"$where takes $asked for " +
+                (if (f.ofSession) "one page's own, which it is not"
+                 else "the same on every page, which it is not")
+            ) ++
+            Option.when(decides && p.access != Access.Public)(
+              s"$where reads $asked, which does not answer everyone: a " +
+                "decision is made once for every viewer"
+            ) ++
+            f.input.all.flatMap(its.problem(_)).map(e => s"$where $e")
+        }
+      )
+
+    val shown = for {
+      ix <- index.all.toList
+      (k, slot) <- index
+        .node(ix)
+        .bound
+        .toList
+        .sortBy((k, _) => SlotKey.label(k))
+      ask <- slot.fetches
+      e <- fetchErrors(
+        s"${index.id(ix)}: slot '${SlotKey.label(k)}'",
+        ask.fetch,
+        decides = false
+      )
+    } yield e
+    val decided = decisionFetches.flatMap(fetchErrors(_, _, decides = true))
+    val pressed = calls.values.toList
+      .flatMap(_.each)
+      .collect { case CallDecl.Command(c, _) =>
+        offered(c.provider, c.name, "command", _.commands, _.name)
+          .fold(List(_), _ => Nil)
+      }
+      .flatten
+    (shown ++ decided ++ pressed).distinct
+  }
 
   /** `scope` is where a tree starts. */
   private def scopedSlots(
@@ -1326,18 +1410,31 @@ object Dashboard:
   def called(slug: String): String =
     if (slug == RootSlug) "the site's own card" else s"island '$slug'"
 
-  /** What [[PagePath.Name]] reads: a variable no node declares, so it is one
-    * key, and one signal, on every island of a page. The session sets it, and
-    * nobody else can ([[fh.view.runtime.session.PagePart.path]]).
-    */
+  /** What [[PagePath.Name]] reads. */
   val PathKey: VarKey = VarKey(NodeId.derived("page"), PagePath.Name)
 
-  private[model] val PathRead: ValueExpr = ValueExpr(Value.Var(PagePath.Name))
+  /** What [[Access.Viewer]] reads. */
+  val ViewerKey: VarKey = VarKey(PathKey.declarer, Access.Viewer)
 
-  private val PathScope: InScope = InScope(
-    PathKey.declarer,
-    Declaration(PathKey.name, default = None, inUrl = false)
-  )
+  /** The page's variables: no node declares one, so it is one key, and one
+    * signal, on every island of a page. The session sets them, and nobody else
+    * can ([[fh.view.runtime.session.PagePart.values]]).
+    */
+  val PageVars: Set[String] = Set(PathKey.name, ViewerKey.name)
+
+  /** Those an expression's CEL reads by name. */
+  private[model] val PageReads: Map[String, ValueExpr] =
+    Map(PathKey.name -> ValueExpr(Value.Var(PathKey.name)))
+
+  private val PageScope: Map[String, InScope] =
+    PageVars
+      .map(name =>
+        name -> InScope(
+          PathKey.declarer,
+          Declaration(name, default = None, inUrl = false)
+        )
+      )
+      .toMap
 
   /** `d` with every id starting with its name. Several islands are in one
     * document, and what a navigation sends of the next is there before the last

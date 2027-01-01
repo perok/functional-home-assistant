@@ -4,7 +4,8 @@
 - **Date:** 2026-07-15
 - **Scope:** the build phase, the workspace bootstrap, the `fh` script
 - **See also:** ADR [0006](0006-pkl-authoring-track.md) (Pkl as the authoring language), ADR
-  [0013](0013-dump-codegen-and-typing.md) (what the dump contains and how it is typed).
+  [0013](0013-dump-codegen-and-typing.md) (what the dump contains and how it is typed), ADR [0037](0037-the-editor.md)
+  (the editor).
 
 ## Context
 
@@ -25,7 +26,7 @@ invariant the whole design hangs on:
 
 | | evaluates on | `@fh-dashboard` from | `@fh-home` from |
 |---|---|---|---|
-| **End user, `/edit`** | the HA server | the bundled lib | the server's own dump, at startup |
+| **End user, the editor** | the HA server | the bundled lib | the server's own dump, at startup |
 | **End user, local editor** | their laptop | the instance (`/system/pkl/packages/`) | `fh pull` re-pins from the instance |
 | **Repo developer** | laptop, local server | the repo's `lib/`, seeded on start | the server's dump, from a dev HA |
 | **Component developer** | their laptop | the lib package + their own cards | `fh pull` |
@@ -107,25 +108,6 @@ self-contained, so it needs nothing on the server, is validated exactly as an ev
 and is ephemeral. `fh push --write` is the persistent counterpart: it sends the **source** — the
 entry and its whole local import set — through the editor's own file route, so the instance owns
 and re-derives it, and a file that does not build locally is never written.
-
-### `/edit` runs pkl-lsp server-side
-
-The editor's completion comes from pkl-lsp run as a **subprocess** of the server against the
-on-disk workspace: an embedded one would exit the server when an editor tab closes (`exit` calls
-`exitProcess`), and its shaded jar clashes with other dependencies. The build resolves the jar like
-any dependency; without it `/edit` still serves, with no completion. Since the image has no `pkl`
-CLI to sync a project, the server writes the state pkl-lsp reads (`docs/pkl-editor-support.md`
-records what it answers).
-
-Each page has a pkl-lsp of its own, a JVM that takes seconds to start on a Pi, so the page waits a
-minute for its first answer. The server pings the socket, which Ember otherwise closes after a quiet
-minute, and a page that loses it opens another. The status bar says which of these it is in.
-
-Colours are the browser's own work, with tree-sitter and the grammars of Pkl and CEL as wasm
-(`src/js/editor/grammars`): they are there before pkl-lsp is, and CEL inside a string has its own,
-which no Pkl tool gives. pkl-lsp's semantic tokens mark only the names in doc comments, and a grammar
-for CodeMirror's own parser would be ours to keep. The CEL strings are found by the name of what they are passed to (`expr`,
-`exprOf`, `cel`, `celReading`), listed in `highlight.ts`.
 
 ### The add-on workspace
 

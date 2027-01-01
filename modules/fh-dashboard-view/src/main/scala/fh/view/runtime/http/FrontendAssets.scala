@@ -44,6 +44,14 @@ object FrontendAssets {
     )
   )
 
+  /** What a card's address names (`cardDef.jsModules`), which has no hash:
+    * `classpath:/web/<entry>.js`.
+    */
+  def at(address: String): Option[String] = address match {
+    case s"classpath:/web/$entry.js" => entries.get(entry)
+    case _                           => None
+  }
+
   def content(entry: String): String = resourceText("/" + url(entry))
 
   /** The route's guard: only names this build produced, so there is no path to

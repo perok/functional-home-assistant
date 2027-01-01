@@ -93,11 +93,19 @@ one built without the workspace's `c`, and is for what a card does, not how it i
   page by its card, so it belongs to one card (two carrying the same script fail the build). The
   page runs each once per version, undoing the old one first and one whose card left (`fhScripts`
   in `shell.ts`), of every island's cards at once, so a navigation neither starts nor stops one.
-- **A card names the script files it needs** (`cardDef.modules`, of those the server ships:
-  `ClientModule`), and the page loads each once: from its head where a card it opens showing needs it,
+- **A card names the script files it needs** (`cardDef.jsModules`) by their address,
+  `classpath:/web/apex.js`, of those the server ships; another is a build error. The address is without the
+  hash in the file's name, and one slash, since after two a URL has a host. And the page loads each once: from its head where a card it opens showing needs it,
   so that card is whole in the first paint, else once the page has loaded. The split matters: most
   cards open a more-info popup, which has a chart, and its library would otherwise delay every page.
   "Needs" is the site's: what another island's cards name is loaded too, so it is there to go to.
+- **What a page cannot draw with markup is a custom element** the card's template places, which is how a
+  library comes in (`<fh-chart>` with ApexCharts, `<fh-editor>`):
+  - *What it shows comes in by attributes*, each a slot, so a live value reaches it as it does any markup.
+  - *What is done in it goes out as events*, which the template makes a press of (`data-on:…`). So it has the
+    access rule, the busy state and the refusal of every press. A request of the script's own has none.
+  - *What it draws is in a shadow root*, where neither a morph nor a theme's rule reaches.
+  - *A library of some size is loaded by the element* where the card may not be shown, and not by every page.
 - **Every theme property has a working default**, so `new Theme {}` is complete and the core kit is
   checked under it.
 - A CSS or a card script change moves the patch hash (ADR 0011): a card script is

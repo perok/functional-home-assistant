@@ -603,6 +603,7 @@ class StepsSuite extends munit.FunSuite {
       Step.Compare(Op.Eq, text("on")),
       Step.Not,
       Step.Inside("on"),
+      Step.Admits(Access.Admin),
       Step.Check(List(Step.Compare(Op.Ne, text("on"))))
     )
     val bools = Value.List(

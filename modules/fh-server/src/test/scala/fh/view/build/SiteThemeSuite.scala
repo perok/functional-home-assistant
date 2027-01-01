@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.runtime.ServerApp
 import cats.effect.IO
 import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
@@ -44,14 +45,16 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     val sitePrimary = themeOf(Dashboard.RootSlug).flatMap(primary)
     assert(sitePrimary.isDefined, clue = themeOf(Dashboard.RootSlug))
     assertEquals(themeOf("home"), None)
-    Site.decode(result.value, result.imports).map { site =>
-      assertEquals(
-        site.islands.collect { case (slug, Right(v)) =>
-          slug -> v.worn.tokens.get("primary-color")
-        }.toMap,
-        Map(Dashboard.RootSlug -> sitePrimary, "home" -> sitePrimary)
-      )
-    }
+    Site
+      .decode(result.value, result.imports, providers = ServerApp.providers)
+      .map { site =>
+        assertEquals(
+          site.islands.collect { case (slug, Right(v)) =>
+            slug -> v.worn.tokens.get("primary-color")
+          }.toMap,
+          Map(Dashboard.RootSlug -> sitePrimary, "home" -> sitePrimary)
+        )
+      }
   }
 
   test("a reload that changes one dashboard keeps the site's compiled theme") {
@@ -67,8 +70,12 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       slug -> r.fold(e => fail(s"$slug: $e"), identity)
     }.toMap
     for {
-      before <- Site.decode(site("a")).map(built)
-      after <- Site.decode(site("b"), live = before).map(built)
+      before <- Site
+        .decode(site("a"), providers = ServerApp.providers)
+        .map(built)
+      after <- Site
+        .decode(site("b"), providers = ServerApp.providers, live = before)
+        .map(built)
     } yield {
       assert(after("same").ready eq before("same").ready)
       assert(!(after("edited").ready eq before("edited").ready))
@@ -154,7 +161,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       Site.IslandsKey -> Json.obj(Dashboard.RootSlug -> Json.obj()),
       "inside" -> Json.obj()
     )
-    Site.decode(site).attempt.map {
+    Site.decode(site, providers = ServerApp.providers).attempt.map {
       case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
       case ok      => fail(s"expected a refusal, got $ok")
     }

@@ -59,7 +59,7 @@ enum Window derives CanEqual {
     )
   }
 
-  /** A rule across two fields, so `validate`'s rather than the decoder's. */
+  /** A rule across two fields, so the build's rather than the decoder's. */
   def problem: Option[String] = this match {
     case Statistics(_, period, _) if Window.lengthOf(period) >= length =>
       Some(

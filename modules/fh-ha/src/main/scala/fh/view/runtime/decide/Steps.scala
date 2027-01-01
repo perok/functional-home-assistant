@@ -111,7 +111,8 @@ object Steps {
       case Step.Inside(path)    =>
         val at = text(value)
         at == path || at.startsWith(path + "/")
-      case Step.Not =>
+      case Step.Admits(by) => by.admits(text(value))
+      case Step.Not        =>
         value match
           case b: Boolean => !b
           case _          => null

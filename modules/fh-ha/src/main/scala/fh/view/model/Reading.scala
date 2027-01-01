@@ -3,9 +3,8 @@ package fh.view.model
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.fetch.{FetchKey, FetchRequest}
-import fh.view.history.Window
 import fh.view.runtime.decide.Evaluator
-import io.circe.{Decoder, DecodingFailure}
+import io.circe.{Decoder, Json}
 import io.circe.derivation.Configuration
 
 // The wire names each case exactly as here (`WireShapeSuite` checks Pkl's
@@ -135,29 +134,79 @@ object Case:
       (c.get[Lit]("is"), c.get[A]("value")).mapN(Case(_, _))
   }
 
-/** A history fetch as authored, its window written down or chosen. `history` is
-  * the one provider; a second makes this a sum, as [[FetchRequest]] is.
+/** What a fetch's answer is, to whoever reads it. */
+enum Gives(val wire: String, val output: ValueType) derives CanEqual:
+
+  /** `[epochMillis, value]` pairs: what a chart draws and CEL reads. */
+  case Series extends Gives("series", ValueType.Series)
+
+  /** For a script: no expression reads one. */
+  case Json extends Gives("json", ValueType.Json)
+
+  /** An answer as CEL reads it. */
+  def read(json: String): Object = this match
+    case Series => fh.view.history.Series.celPoints(json)
+    case Json   => json
+
+object Gives:
+  given Decoder[Gives] = Decoder[String].emap(s =>
+    values
+      .find(_.wire == s)
+      .toRight(
+        s"unknown '$s' — a fetch gives ${values.map(_.wire).mkString(" or ")}"
+      )
+  )
+
+/** A fetch as authored: one of what a provider declares, and what it is asked,
+  * written down or chosen. What it `gives` and whose its answer is are the
+  * provider's to say, written here too so an expression is typed with no list
+  * of providers in hand; the build compares (`Dashboard.undeclared`).
   */
-case class FetchTemplate(entity: String, window: Choice[Window])
-    derives CanEqual:
+final case class FetchTemplate(
+    provider: String,
+    name: String,
+    input: Choice[Json],
+    gives: Gives,
+    ofSession: Boolean
+) derives CanEqual:
 
-  def variables: List[String] = window.variables
+  // Made once, so a render's lookups by request hash none of its JSON.
+  private lazy val asks: Choice[FetchRequest] =
+    input.map(FetchRequest(provider, name, _))
 
-  /** Its window written down, so its answer is the same for every viewer. */
-  def closed: Boolean = window match
-    case Choice.Fixed(_) => true
-    case _               => false
+  /** What decides the request, where it is not written down. */
+  lazy val by: Option[ValueExpr] = input match
+    case Choice.Chosen(by, _, _) => Some(by)
+    case Choice.Fixed(_)         => None
 
-  /** No value where its window's choice decides none: it asks nothing. */
+  /** What its answer is, to whoever reads it. */
+  def output: ValueType = gives.output
+
+  def variables: List[String] = by.toList.flatMap(_.variables)
+
+  /** [[ValueExpr.perViewer]] of what reads its answer. */
+  def perViewer: Boolean = ofSession || by.exists(_.perViewer)
+
+  /** The entities [[by]] reads, which wake its reader as any entity read does.
+    */
+  def entities: List[String] = by.toList.flatMap(_.entities)
+
+  /** [[entities]] with the part each read takes. */
+  def fields: List[EntityRead] = by.toList.flatMap(_.fields)
+
+  /** The one request it can ask, where it is written down. */
+  lazy val closed: Option[FetchRequest] = asks match
+    case Choice.Fixed(request) => Some(request)
+    case _: Choice.Chosen[?]   => None
+
+  /** No value where [[by]] decides none: it asks nothing. */
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] =
-    window.decide(answer).map(FetchRequest.History(entity, _))
+    asks.decide(answer)
 
   lazy val key: String =
-    s"${FetchTemplate.Provider}($entity,${window.key(_.key)})"
+    FetchRequest.text(provider, name, input.key(FetchRequest.inputText))
 
 object FetchTemplate:
-
-  val Provider: String = "history"
 
   /** A `by` read at the declared values `scope`, over no state, as the build
     * reads one: a read of an entity is null there, so it decides no case.
@@ -175,18 +224,16 @@ object FetchTemplate:
       )
 
   given Decoder[FetchTemplate] = Decoder.instance { c =>
-    c.get[String]("provider").flatMap {
-      case Provider =>
-        (c.get[String]("entity"), c.get[Choice[Window]]("window"))
-          .mapN(FetchTemplate(_, _))
-      case other =>
-        Left(
-          DecodingFailure(
-            s"unknown fetch provider '$other' — one of $Provider",
-            c.history
-          )
-        )
-    }
+    Strict.only(
+      c,
+      Set("provider", "name", "input", "gives", "ofSession")
+    ) *> (
+      c.get[String]("provider"),
+      c.get[String]("name"),
+      c.getOrElse[Choice[Json]]("input")(Choice.Fixed(Json.Null)),
+      c.get[Gives]("gives"),
+      c.get[Boolean]("ofSession")
+    ).mapN(FetchTemplate(_, _, _, _, _))
   }
 
 /** What a slot asks, unresolved; [[SlotRead]] is it resolved for one render.
@@ -195,20 +242,18 @@ object FetchTemplate:
 case class SlotAsk(fetch: FetchTemplate, stage: Step.FetchStage)
     derives CanEqual:
 
-  /** `answer` is what its window's `by` reads now; none where the choice
-    * decides no case, which asks nothing. `key` is the declaration's.
+  /** `answer` is what its input's `by` reads now; none where the choice decides
+    * no case, which asks nothing. `key` is the declaration's.
     */
   def resolve(answer: ValueExpr => Any, key: FetchKey): Option[SlotRead] =
     fetch.resolve(answer).map(SlotRead(_, stage, key))
 
-  /** A window written down: what a decision reads, the same for every viewer,
+  /** An input written down: what a decision reads, the same for every viewer,
     * where `validate` refuses a chosen one.
     */
-  def fixed: SlotRead = fetch.window match
-    case Choice.Fixed(w) =>
-      SlotRead(FetchRequest.History(fetch.entity, w), stage)
-    case _: Choice.Chosen[?] =>
-      throw FHError.internal(s"${fetch.key} reached a decision chosen")
+  def fixed: SlotRead = fetch.closed.fold(
+    throw FHError.internal(s"${fetch.key} reached a decision chosen")
+  )(SlotRead(_, stage))
 
 object SlotAsk:
   /** What a decision reads of `fetches`, raw. */
@@ -216,7 +261,7 @@ object SlotAsk:
     fetches.map(SlotAsk(_, Step.Json).fixed).toSet
 
 /** Fetch and stage: two sizes of one chart share a fetch, not bytes. `key` is
-  * the declaration it was closed from, which its provider ticks (ADR 0031).
+  * the declaration it was closed from, which rolls (ADR 0031).
   */
 case class SlotRead(
     fetch: FetchRequest,
@@ -225,7 +270,7 @@ case class SlotRead(
 ) derives CanEqual
 
 object SlotRead:
-  /** A window written down: its request is its key. */
+  /** An input written down: its request is its key. */
   def apply(fetch: FetchRequest, stage: Step.FetchStage): SlotRead =
     SlotRead(fetch, stage, FetchKey.Closed(fetch))
 

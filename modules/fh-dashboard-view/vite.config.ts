@@ -51,39 +51,40 @@ function assertSelfContained(): Plugin {
 }
 
 /**
- * The tree-sitter engine without the modules it imports in Node. With an
- * `import()` in it the editor shares Vite's preload helper with `datastar`,
- * which is then a second file for every dashboard page to load.
+ * `import()` without Vite's preload helper: no chunk here imports another or
+ * has CSS, so there is nothing to preload, and the one module `datastar` and
+ * `editor` would share is a second file for every dashboard page to load. Each
+ * importer gets a copy of its own, which comes to nothing.
  */
-function treeSitterForBrowsers(): Plugin {
+function importsWithoutPreload(): Plugin {
+  const own = "\0fh/import?"
   return {
-    name: "fh-tree-sitter-for-browsers",
-    transform(code, id) {
-      if (!id.endsWith("/web-tree-sitter.js")) return
-      return { code: code.replace(/await import\("(module|fs\/promises)"\)/g, "{}"), map: null }
-    },
+    name: "fh-imports-without-preload",
+    enforce: "pre",
+    resolveId: (id, importer) => (id === "\0vite/preload-helper.js" ? own + importer : null),
+    load: (id) => (id.startsWith(own) ? "export const __vitePreload = (load) => load()" : null),
   }
 }
 
 // One build, six entries. The output tree mirrors the CLASSPATH, because
-// sbt's NpmPlugin copies it straight into managed resources: `fh/shell.js` is
-// read and inlined by `Server`, `editor/*.js` are served by `EditorRoutes` next
-// to the hand-written index.html/app.css/overlay.css that stay in
-// src/main/resources.
+// sbt's NpmPlugin copies it straight into managed resources: `shell` is
+// read and inlined by `PageShell`, the rest are served by name (`FrontendAssets`).
 //
 //   shell    inlined into every dashboard page by `PageShell.page`. Must work as a
 //            CLASSIC script: it defines helpers that a mid-body <script> and
 //            Datastar's first effect both call, so a deferred module is too
 //            late.
-//   app      <script type="module"> from the editor's index.html. CodeMirror +
-//            lsp-client are bundled in, which is the point: one file, one
-//            @codemirror/state instance, no CDN, no import map.
+//   editor   `<fh-editor>`, for a page with the editor's card (`JsModule`).
+//            Where one is shown it imports the editor itself, `app`: its markup
+//            and CSS, CodeMirror and lsp-client are bundled in, which is the
+//            point: one file, one @codemirror/state instance, no CDN, no import
+//            map.
 //   overlay  a classic <script src> injected into a dashboard under ?edit=1.
 //   datastar <script type="module"> on every dashboard page: the vendored
 //            Datastar bundle plus our own attributes, so the page has one
 //            Datastar instance and nothing hands it around. Also `<fh-chart>`.
 //   apex     the chart library, which a page showing a chart loads as a module
-//            script and any other chart imports (`ClientModule`).
+//            script and any other chart imports (`JsModule`).
 //   sw       the service worker, served at the fixed root URL `sw.js` — see the
 //            `entryFileNames` override below. CLASSIC script, import-free.
 //
@@ -111,7 +112,7 @@ export default defineConfig({
   // A chunk is found from the module importing it, not from `/`: behind Home
   // Assistant's ingress the add-on is not at the root.
   base: "./",
-  plugins: [assertSelfContained(), treeSitterForBrowsers()],
+  plugins: [assertSelfContained(), importsWithoutPreload()],
   build: {
     // Below Vite's default (Safari/iOS 16.4) for wall tablets that cannot
     // update: iPadOS 15 is the last for the iPad Air 2 and iPad mini 4. It
@@ -136,8 +137,8 @@ export default defineConfig({
         shell: resolve(import.meta.dirname, "src/js/shell.ts"),
         datastar: resolve(import.meta.dirname, "src/js/datastar.ts"),
         apex: resolve(import.meta.dirname, "src/js/chart/apex.ts"),
-        app: resolve(import.meta.dirname, "src/js/editor/app.js"),
-        overlay: resolve(import.meta.dirname, "src/js/editor/overlay.js"),
+        editor: resolve(import.meta.dirname, "src/js/editor/element.ts"),
+        overlay: resolve(import.meta.dirname, "src/js/editor/overlay.ts"),
         sw: resolve(import.meta.dirname, "src/js/sw.ts"),
       },
       output: {

@@ -171,6 +171,31 @@ card = c.column(new {
 There is nothing to register: the build finds each card on the nodes that use
 it. A card class may also be written in the entry itself, as a `local class`.
 
+The editor lists it under *Add…* too, if the function says it returns a card.
+Give it a name people will know it by:
+
+```pkl
+import "@fh-dashboard/core/editor.pkl" as editor
+
+/// A line over the whole page.
+@editor.InEditor { title = "Banner" }
+function banner(text: String): c.LayoutNode = …
+```
+
+The first paragraph of the comment stands beside the name. Without a title, the
+function's own name is shown.
+
+A function of yours that returns a tap is offered the same way, wherever a card
+takes one. Give an argument that is a page's path the type `tapMod.PagePath`,
+and the form lists the pages:
+
+```pkl
+import "@fh-dashboard/core/tap.pkl" as tapMod
+
+@editor.InEditor { title = "Ask, then go" }
+function askedGo(question: String, page: tapMod.PagePath): tapMod.TapAction = …
+```
+
 If your card should follow the workspace's `defaults` (set in its
 `components.pkl`), have your function take them: `mine.banner("Hello",
 c.defaults)`. Pkl has no way for a card to see them otherwise, which is also
@@ -330,12 +355,15 @@ Each viewer sees their own value, and a pick redraws the card for that viewer
 alone. A node above the card, or around the island it is in, must declare the
 variable, or the build fails.
 
-Because the value is the viewer's, only a plain value slot of a card that holds
-no other cards may read one. The build refuses it in a signal slot (and so in
-`cellStyle`), which every viewer shares. To show a different branch per viewer,
-use `c.iff(v.valueIs(x))`; to show a different set of members, or the same ones
+Any slot may read one, a signal slot and `cellStyle` included, but for a plain
+value slot of a card that holds other cards: that card is never drawn again, so
+the build refuses it. To show a different branch per viewer, use `c.iff(v.valueIs(x))`; to show a different set of members, or the same ones
 in another order, read it in the set (below); to give a slot a value only for
 some viewers, read it in its `valueWhile`.
+
+Who is looking is read the same way: an access rule, `c.access.admin` or
+`c.access.users(…)`, goes wherever `v.valueIs(x)` does, and nothing has to
+declare it.
 
 The one exception is a class: `cellClassWhen` takes `v.valueIs(x)` on any card.
 It is how a tab bar lights the open tab:
@@ -500,6 +528,25 @@ A page can post anything, so keep the value to what the field takes. `postingChe
 takes checks, and a value they refuse refuses the press before Home Assistant hears of
 it: `.postingChecked("brightness", dragged, simpleMod.within(0, 255))`, or
 `simpleMod.checkCel("value.size() == 2 && value[0] <= 360.0")` for a list.
+
+### A press that gives something back
+
+A provider has **commands** beside what it can be read for. The server does one once, at the press, and
+what it gives back goes to the card that pressed. So far the only ones are the editor's, in
+`providers/editor.pkl`, and they are an admin's alone. This asks for the text of a file:
+
+```pkl
+const local file: slotMod.PostedJson = new { key = "input"; js = "{file: 'site.pkl'}" }
+const local read: slotMod.CallSlot = new {
+  name = "read"
+  declares = new slotMod.CommandCall { command = p.editor.`open`; input = file }
+}
+```
+
+Put `read` in the card's `slots`, and press it from the template with
+`tapMod.post(read, List(file))`. The answer is JSON text in the signal `tapMod.outputSig`. Set that to
+`''` as you press, or a refused press leaves the answer before it. The library's own
+`components/admin.pkl` is a whole card made this way.
 
 ---
 
@@ -775,7 +822,7 @@ badly wherever the name is used.
 ## Checking your work
 
 Put the card on a dashboard and save. The server builds it at once: a mistake
-is shown in `/edit`, under the line at fault, and in the add-on's log, and the
+is shown in the editor, under the line at fault, and in the add-on's log, and the
 page keeps its last working version until it is fixed. Then look at the page, in light and in dark, and on a
 phone.
 

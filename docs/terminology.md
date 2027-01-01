@@ -42,7 +42,8 @@ its own, `callId` and `seen`. ADR 0017.
 **Display signal** vs **interaction signal** — which of the two a signal is decides how it is NAMED,
 so the distinction is load-bearing rather than descriptive. A *display* signal carries an entity's
 value and is named by what it READS (`_e.<domain>.<object_id>.<transform>`), so every card showing
-that value shares one signal and one frame entry. An *interaction* signal is client state with no
+that value shares one signal and one frame entry; one that reads a variable names its declarer too,
+and is that viewer's alone. An *interaction* signal is client state with no
 server truth to share — a drag position, an optimistic selection, a busy indicator — and stays
 scoped to the node that owns the control (`_<nodeId>__<slotName>`). Sharing an interaction signal
 would let one card's gesture drive another card's readout. ADR 0017, ADR 0025.
@@ -225,8 +226,8 @@ another. ADR 0016, 0023, 0024.
 
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
-every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or
-none to clear it), or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or none
+to clear it), a **command**, or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -337,6 +338,10 @@ prose, and `/d/` stays. ADR 0002, 0021.
 
 **Entry** — the Pkl module an island is (`entry.pkl`), amended in place or from a file. ADR 0021.
 
+**Draft** — the site as it would be with one author's unsaved text (`Draft`), shown in the preview of
+the editor page it was typed in and nowhere else. Not a **pushed** island, which is served to whoever
+the site admits. ADR 0037.
+
 ---
 
 ## Card structure — what a card's markup holds
@@ -425,6 +430,11 @@ another pick that flips, is in that placement instead. ADR 0007.
 **Page** — everything one path shows, from the root island in: never one island. **Page path**
 (`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
 expression is the path of the page an island is on, defaults filled in. ADR 0002.
+
+**Page variable** — one of the two the session sets and no node declares, the same on every island
+of a page (`Dashboard.PageVars`): `page_path`, and who is looking (`Access.Viewer`), which
+only an access rule reads. A rule decides what may be opened as an island's `access`, and what is shown as a
+condition. ADR 0023.
 
 **Hole** — where the next island goes in the one around it: the node of the card `islands`
 (`Renderer.holeNode`), in an element the server writes. What can stand in it, and which by default, is
@@ -523,8 +533,8 @@ anything computed from sources: a slot's value, a decision, a render, a host's k
 and screens, and it holds no values: it says what changed, and a session works out what that owes
 its own screen when it reads. A source every session shares is logged in the **store's**, written in
 the same update as the values (`StoreState.log`) for the fields some live renderer reads
-(`StoreState.watched`) and no others; a session's variables in its **own** (`PagePart.log`),
-which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
+(`StoreState.watched`) and no others; a session's variables, and the fetches only it is answered, in
+its **own** (`PagePart.log`), which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
 and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
 and a session's own in its own log.
 
@@ -613,7 +623,9 @@ but no server.
 that should change nothing can prove it. Distinct from the **visual snapshots**, which are PNG
 baselines behind their own gate.
 
-## History — what a chart is drawn from
+---
+
+## Providers and history — what is fetched, done and served
 
 Separate from the log/cursor vocabulary above, which is also about "history" in the sense of what a
 session has already been sent. Nothing here interacts with the **log** or **position**.
@@ -629,10 +641,12 @@ window, so viewers share.
 
 **Bucket** — two unrelated uses, so say which. A **cache bucket** is "now" floored to a window's
 step (its statistics period, or a 720th of a raw span), and is what makes a series expire by time
-moving rather than by a timer; its roll is when history ticks the fetch's key. A **statistics bucket** is one pre-aggregated interval in HA's own
+moving rather than by a timer; history's answer holds until it rolls. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
-**Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window.
+**Fetch** — a question to a **provider**: its name, which of its fetches, and what that is asked, its
+**input**, written down or chosen (`FetchTemplate`; closed, a `FetchRequest`). `history`'s of one entity over
+one window, or what the `editor` says of why the text is not built. It **gives** a series or JSON (`Gives`).
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
@@ -646,15 +660,24 @@ other half of `SlotShape`, opposite a state slot, and it has no `reads` and no s
 comes from and when it is read are not separate questions for one. Its one step, if any, is a
 chart. Only a component author writes a fetch slot.
 
-**Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
-exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
-request. `history` is the only one. A provider FETCHES and answers with an **answer**; it has no
+**Provider** — the named thing that answers a fetch, does a **command** and may serve a **mount**. It is
+declared as a value, apart from what runs, an `Instance` of it. `history`'s is shared by everyone;
+`editor`, for what a viewer has unsaved in the editor, has one of each **session's own** (`Lives`): opened at its first question, closed by its own clock once it is
+neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a
 forecast or a camera.
 
+**Command** — what a provider does once, at a press, where a fetch is asked again whenever the server
+needs to: a kind of declared call (`CallDecl.Command`), with an input the page posts and an **output**
+in the answer to that press, which the card that pressed reads as a signal. ADR 0031.
+
+**Mount** — what a provider serves that is no value, pages or a socket, at an address
+that lives as long as its instance, `/provider/<id>/` (`Mounts`): the editor's preview and its language
+server. ADR 0031.
+
 **Answer** — what a provider answers with: DATA plus a **version**, travelling together so a version
-with no content cannot be written. The version says AS OF WHEN this content became current, must be
+with no content cannot be written, and how long it **holds** (`Holds`), after which its key rolls. The version says AS OF WHEN this content became current, must be
 non-decreasing, and doubles as the caching policy — a stable one is shared by every viewer, one that
 moves every call is uncached by construction.
 
@@ -673,7 +696,7 @@ static input set stays enumerable before the walk.
 
 A **read** (`SlotRead`) is the same pair with every reference resolved — what this render actually
 asked for, and what the render key and both caches carry — beside the source key it was closed
-from, which only its provider reads. The pair rather than the fetch alone
+from, which the engine alone reads (`Rolls`). The pair rather than the fetch alone
 because the two deduplicate at different levels: two cards charting one sensor over one window at
 different sizes are ONE fetch and TWO drawings, so they share a version and must not share a cache
 entry.
@@ -681,6 +704,4 @@ entry.
 What a stage produces carries the provider's version unchanged, because a stage is a deterministic
 function of an answer and has no version of its own. The runtime type holding that pair is
 `Staged`, and the collection of them for one render is a `FetchSnapshot` — the fetch counterpart
-of the `Map[String, EntityState]` the state half travels as. Both were called `Fragment`/
-`Fragments`, which collided with the **fragment** defined above (a node's own HTML); the names
-were fixed before any of this merged.
+of the `Map[String, EntityState]` the state half travels as.

@@ -100,4 +100,8 @@ open class Tile extends nodeMod.ActiveNode {
   /// `.tapAction(null)` for no click at all.
   function tapAction(t: tapMod.TapAction?): this = (this) { tapAction = t }
   function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+  /// Adds to [[end]]: `.end(c.tap.toggle(l))`, or several, `.end(new { a; b })`.
+  function end(xs: buttonMod.Placing): this = (this) { end { ...buttonMod.several(xs) } }
+  /// Adds to [[bottom]], as `.end(…)`.
+  function bottom(xs: buttonMod.Placing): this = (this) { bottom { ...buttonMod.several(xs) } }
 }

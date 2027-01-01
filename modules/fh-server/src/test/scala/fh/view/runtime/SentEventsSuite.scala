@@ -21,14 +21,16 @@ class SentEventsSuite extends ServerHarness {
   private final case class Tab(
       ts: TestServer,
       conn: String,
-      document: TestServer.Document,
+      document: TestDashboard.Document,
       seen: Ref[IO, Vector[ServerSentEvent]],
       all: Ref[IO, Vector[ServerSentEvent]]
   ) {
 
     /** What `act` had sent, whole: a send ends quiet, and nothing follows. */
     def sentBy(act: IO[Any]): IO[Vector[ServerSentEvent]] =
-      seen.set(Vector.empty) *> act *> TestServer.quiet(seen.get.map(_.size)) *>
+      seen.set(Vector.empty) *> act *> TestDashboard.quiet(
+        seen.get.map(_.size)
+      ) *>
         seen.get
 
     /** Presses what reads `label`, on the page or in what it was sent. */
@@ -69,7 +71,7 @@ class SentEventsSuite extends ServerHarness {
   private def tab(ts: TestServer): IO[Tab] =
     for {
       resp <- ts.get(uri"/d/home")
-      doc <- resp.bodyText.compile.string.map(TestServer.Document.of)
+      doc <- resp.bodyText.compile.string.map(TestDashboard.Document.of)
       seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
       all <- Ref[IO].of(Vector.empty[ServerSentEvent])
     } yield Tab(ts, doc.conn, doc, seen, all)
@@ -128,9 +130,10 @@ class SentEventsSuite extends ServerHarness {
           _ <- edited.stream
           _ <- edited
             .sentBy(
-              ts.edit(ws / Site.EntryFile, site("Lights")) *> TestServer.poll(
-                edited.seen.get
-              )(_.exists(_.data.exists(_.contains("Lights"))))
+              ts.edit(ws / Site.EntryFile, site("Lights")) *> TestDashboard
+                .poll(
+                  edited.seen.get
+                )(_.exists(_.data.exists(_.contains("Lights"))))
             )
             .map(e => out += "an island is edited" -> e)
         } yield TextSnapshot.check(Golden, written(out.result()))

@@ -94,6 +94,40 @@ class SiteFrameSuite extends ServerHarness {
     }
   }
 
+  test("a menu in a bar has the admins' link for admins alone") {
+    val menu =
+      """nav = c.row(new {
+        |  c.button("Menu", c.view.popup("menu", c.column(new {
+        |    c.button("Home", c.view.navigate("home"))
+        |    c.iff(c.access.admin).then(c.button("Admin", c.view.navigate("manage")))
+        |  }))).icon("mdi:menu")
+        |})""".stripMargin
+    val admin =
+      """  ["manage"] { access = c.access.admin; card = c.title("Admin") }"""
+    booted(site(menu, home + "\n" + admin)).use { (_, ts) =>
+      def links(as: String): IO[List[String]] =
+        ts.run(
+          Request[IO](
+            Method.GET,
+            uri"/d/home".withQueryParam("v.site_root.popups", "menu")
+          ),
+          as = Some(as)
+        ).flatMap(_.bodyText.compile.string)
+          .map(html =>
+            List("d/home", "d/manage")
+              .filter(to => html.contains(s"""href="$to""""))
+          )
+      for {
+        user <- ts.auth.sessionFor(TestAuth.guest)
+        forAdmin <- links(ts.auth.defaultSession)
+        forUser <- links(user)
+      } yield {
+        assertEquals(forAdmin, List("d/home", "d/manage"))
+        assertEquals(forUser, List("d/home"))
+      }
+    }
+  }
+
   test("who may open no dashboard may press nothing in the bars") {
     val source =
       site(litNav, home, settings = "access = c.access.admin")

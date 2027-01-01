@@ -2,7 +2,7 @@ package fh.view.build
 
 import io.circe.Encoder
 
-/** Why a site is not served, and where in its sources: what `/edit` writes
+/** Why a site is not served, and where in its sources: what the editor writes
   * under the line. A place is read out of the message, since the page, the log
   * and `fh` all show that one text.
   */
@@ -11,8 +11,8 @@ final case class BuildError(message: String, places: List[BuildError.Place])
 
 object BuildError {
 
-  /** `file` as `/edit` lists it. `line` is as the build read the file, and the
-    * author may have typed since: `quote` tells which line it was.
+  /** `file` as the editor lists it. `line` is as the build read the file, and
+    * the author may have typed since: `quote` tells which line it was.
     */
   final case class Place(
       file: String,
@@ -58,7 +58,7 @@ object BuildError {
     """(\d+) \| (.*)\n( *)(\^+)\nat [^\n]*\((file:[^\n]*)\)\s*""".r
 
   private def fileIn(uri: String, workspace: os.Path): Option[String] =
-    Option(os.Path(java.nio.file.Path.of(java.net.URI.create(uri))))
+    Option(PklBuild.fileOf(java.net.URI.create(uri)))
       .filter(_.startsWith(workspace))
       .map(_.relativeTo(workspace).toString)
 

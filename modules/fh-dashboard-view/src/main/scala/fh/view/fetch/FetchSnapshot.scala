@@ -80,10 +80,9 @@ object FetchSnapshot {
     * not the render's; the caches bound each wait.
     */
   def resolve(
-      resolver: FetchResolver,
+      resolver: Providers,
       reads: List[SlotRead],
-      vars: Map[NodeId, Map[String, String]],
-      identity: FetchIdentity
+      vars: Map[NodeId, Map[String, String]]
   ): IO[FetchSnapshot] = {
     val wanted = reads.distinct
     // Two levels: one call per FETCH, one drawing per (fetch, stage).
@@ -92,14 +91,14 @@ object FetchSnapshot {
         .groupMap(_.fetch)(_.key)
         .toList
         .parTraverse((q, keys) =>
-          resolver.answer(identity, q, keys.distinct).attempt.map(q -> _)
+          resolver.answer(q, keys.distinct).attempt.map(q -> _)
         )
         .map(_.toMap)
       // Two reads differing by key alone are staged twice, from the cache.
       staged <- wanted.parTraverse { read =>
         answers(read.fetch)
           .liftTo[IO]
-          .flatMap(resolver.stage(identity, read.fetch, read.stage, _))
+          .flatMap(resolver.stage(read.fetch, read.stage, _))
           .attempt
           .map(s => read -> s.getOrElse(Staged.failed(read.stage)))
       }

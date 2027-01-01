@@ -25,7 +25,7 @@ to move it; 0003 and 0007 own two of the three node kinds it draws.
 - [0006 — Pkl as the dashboard authoring language](0006-pkl-authoring-track.md)
 - [0007 — If/else: a pick over state, not a node kind](0007-state-activated-surfaces.md)
 - [0008 — Every node is a cell: backend-owned layout wrappers + the `fh-` layout contract](0008-every-node-is-a-cell.md)
-- [0009 — How we test: functional tests over a fake HA, then browser smoke](0009-testing-strategy.md)
+- [0009 — How we test: as narrow as the claim, over a fake HA, then browser smoke](0009-testing-strategy.md)
 - [0010 — The live Pkl schema endpoint: `hass.pkl`/`dump.pkl` served over HTTP, resolved in-memory server-side](0010-live-pkl-schema-endpoint.md)
 - [0011 — The live connection: resume an SSE reconnect, health, and what may never be dropped](0011-the-live-connection.md)
 - [0012 — Each session renders what it is owed](0012-each-session-renders-what-it-is-owed.md)
@@ -52,3 +52,4 @@ to move it; 0003 and 0007 own two of the three node kinds it draws.
 - [0034 — Inputs and conditions: named inputs, and the slots that read them](0034-expression-values.md)
 - [0035 — The value language: one evaluator, typed reads, one absent value](0035-the-value-language.md)
 - [0036 — Memory is a size, not a sweep: keep no evaluation, cap the heap, trim the native pages, no forced collection](0036-memory-is-a-size-not-a-sweep.md)
+- [0037 — The editor: the text is the source, and the server knows Pkl](0037-the-editor.md)

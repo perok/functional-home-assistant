@@ -2,6 +2,7 @@
 /// shows a component author one mechanism.
 module components.examples
 
+import "../core/editor.pkl" as editorMod
 import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
@@ -85,5 +86,6 @@ const local covers: String =
 
 /// Now, low and high of `e` over the last 24 hours; `.fromChooser()` under a
 /// `c.history.chooser`.
+@editorMod.InEditor { title = "Now, lowest and highest" }
 function historyReadings(e: hass.SensorEntity): HistoryReadings =
   new HistoryReadings { entity = e }

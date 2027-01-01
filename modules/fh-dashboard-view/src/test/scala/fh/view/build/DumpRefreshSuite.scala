@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import fh.view.testkit.DumpOnTimeout
 
 import api.homeassistant.HomeAssistantApi
@@ -103,10 +104,12 @@ class DumpRefreshSuite extends DumpOnTimeout {
   test("a byte-identical dump is a no-op") {
     val ws = stage()
     val before = Pins.homeVersion(ws)
-    DumpRefresh.refresh(currentDump, ws).map { result =>
-      assertEquals(result, DumpRefresh.Unchanged)
-      assertEquals(Pins.homeVersion(ws), before)
-    }
+    DumpRefresh
+      .refresh(currentDump, ws, providers = List(HistoryProvider))
+      .map { result =>
+        assertEquals(result, DumpRefresh.Unchanged)
+        assertEquals(Pins.homeVersion(ws), before)
+      }
   }
 
   test("a green change swaps the pin; the old snapshot stays in the cache") {
@@ -114,31 +117,30 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = Pins.homeVersion(ws).getOrElse(fail("no initial pin"))
     // No dashboard references the TV.
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(version, seedLog, moved) =>
-        assertNotEquals(version, before)
-        assertEquals(Pins.homeVersion(ws), Some(version))
-        assertEquals(
-          moved,
-          List(RegistryDump.entityKey(HouseFixture.tv.entityId))
-        )
-        // A laptop pinned to the previous snapshot keeps resolving.
-        assert(
-          homeVersions(ws).contains(s"fh-home@$before"),
-          clue = homeVersions(ws)
-        )
-        // Seeded into the shared cache during validation, so the swap only
-        // moves the pin.
-        assert(
-          seedLog.exists(_.contains("pinned @fh-home")),
-          clue = seedLog
-        )
-        assert(
-          homeVersions(ws).contains(s"fh-home@$version"),
-          clue = homeVersions(ws)
-        )
-      case other => fail(s"expected Swapped, got $other")
-    }
+    DumpRefresh
+      .refresh(next, ws, providers = List(HistoryProvider))
+      .map {
+        case DumpRefresh.Swapped(version, seedLog, moved) =>
+          assertNotEquals(version, before)
+          assertEquals(Pins.homeVersion(ws), Some(version))
+          assertEquals(moved, List(HouseFixture.tv.entityId))
+          // A laptop pinned to the previous snapshot keeps resolving.
+          assert(
+            homeVersions(ws).contains(s"fh-home@$before"),
+            clue = homeVersions(ws)
+          )
+          // Seeded into the shared cache during validation, so the swap only
+          // moves the pin.
+          assert(
+            seedLog.exists(_.contains("pinned @fh-home")),
+            clue = seedLog
+          )
+          assert(
+            homeVersions(ws).contains(s"fh-home@$version"),
+            clue = homeVersions(ws)
+          )
+        case other => fail(s"expected Swapped, got $other")
+      }
   }
 
   test("a dump that breaks a building dashboard is rejected; the pin holds") {
@@ -146,18 +148,20 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = Pins.homeVersion(ws)
     val next =
       dumpText(HouseFixture.all.filterNot(_ == HouseFixture.kitchenLight))
-    DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Rejected(errors) =>
-        // Losing a named entity fails the entrypoint outright, so the rejection
-        // is reported against it.
-        assertEquals(errors.map(_._1), List(Site.EntryFile))
-        assert(
-          errors.head._2.contains("light_kitchen"),
-          clue = errors.head._2
-        )
-        assertEquals(Pins.homeVersion(ws), before)
-      case other => fail(s"expected Rejected, got $other")
-    }
+    DumpRefresh
+      .refresh(next, ws, providers = List(HistoryProvider))
+      .map {
+        case DumpRefresh.Rejected(errors) =>
+          // Losing a named entity fails the entrypoint outright, so the rejection
+          // is reported against it.
+          assertEquals(errors.map(_._1), List(Site.EntryFile))
+          assert(
+            errors.head._2.contains("light_kitchen"),
+            clue = errors.head._2
+          )
+          assertEquals(Pins.homeVersion(ws), before)
+        case other => fail(s"expected Rejected, got $other")
+      }
   }
 
   test("the reload after a green change reads the staged evaluation") {
@@ -172,13 +176,15 @@ class DumpRefreshSuite extends DumpOnTimeout {
       SourceEval.eval(ws, Site.EntryFile).fold(e => fail(e), identity)
     val before = eval()
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(_, _, _) =>
-        val reload = eval()
-        assert(reload.fromCache)
-        assertNotEquals(reload.value, before.value)
-      case other => fail(s"expected Swapped, got $other")
-    }
+    DumpRefresh
+      .refresh(next, ws, providers = List(HistoryProvider))
+      .map {
+        case DumpRefresh.Swapped(_, _, _) =>
+          val reload = eval()
+          assert(reload.fromCache)
+          assertNotEquals(reload.value, before.value)
+        case other => fail(s"expected Swapped, got $other")
+      }
   }
 
   test("a dashboard that is already broken does not veto a green change") {
@@ -194,10 +200,12 @@ class DumpRefreshSuite extends DumpOnTimeout {
       )
     )
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(version, _, _) =>
-        assertEquals(Pins.homeVersion(ws), Some(version))
-      case other => fail(s"expected Swapped, got $other")
-    }
+    DumpRefresh
+      .refresh(next, ws, providers = List(HistoryProvider))
+      .map {
+        case DumpRefresh.Swapped(version, _, _) =>
+          assertEquals(Pins.homeVersion(ws), Some(version))
+        case other => fail(s"expected Swapped, got $other")
+      }
   }
 }

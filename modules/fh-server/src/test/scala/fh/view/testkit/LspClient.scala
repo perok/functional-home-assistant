@@ -1,6 +1,6 @@
 package fh.view.testkit
 
-import fh.view.runtime.http.LspBridge
+import fh.view.runtime.editor.{LanguageServer, LspBridge}
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*
@@ -10,7 +10,7 @@ import io.circe.parser.parse
 
 import scala.concurrent.duration.*
 
-/** An LSP client on [[LspBridge.session]], the pipe `/edit`'s socket feeds:
+/** An LSP client on [[LspBridge.session]], the pipe the editor's socket feeds:
   * requests matched to replies by id, the server's own requests answered by
   * `answer`, and the last diagnostics per document kept.
   */
@@ -63,15 +63,18 @@ final class LspClient private (
 
 object LspClient {
 
-  /** The pkl-lsp the build resolved, which the image ships. */
-  def jar: os.Path =
-    os.Path(scala.io.Source.fromResource("pkl-lsp-jar.txt").mkString.trim)
+  /** The two the build stages, which the image ships. */
+  def pkls: LanguageServer = LanguageServer.Pkls(staged("pkls-bin.txt"))
+  def pklLsp: LanguageServer = LanguageServer.PklLsp(staged("pkl-lsp-jar.txt"))
+
+  private def staged(name: String): os.Path =
+    os.Path(scala.io.Source.fromResource(name).mkString.trim)
 
   /** `answer` gets each request the server sends (method, params) and returns
     * its result, or the error to reply with.
     */
   def spawn(
-      jar: os.Path,
+      server: LanguageServer,
       workspace: os.Path,
       answer: (String, Json) => Either[Json, Json],
       stderr: String => IO[Unit] = _ => IO.unit,
@@ -86,7 +89,7 @@ object LspClient {
       diags <- Resource.eval(Ref.of[IO, Map[String, Json]](Map.empty))
       _ <- Stream
         .fromQueueUnterminated(out)
-        .through(LspBridge.session(jar, workspace, stderr))
+        .through(LspBridge.session(server, workspace, stderr))
         .evalMap { text =>
           val msg = parse(text).getOrElse(Json.Null).hcursor
           val id = msg.downField("id").focus

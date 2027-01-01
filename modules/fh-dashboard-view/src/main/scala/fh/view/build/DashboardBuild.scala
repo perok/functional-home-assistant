@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.fetch.Provider
 import api.homeassistant.HomeAssistantApi
 import api.homeassistant.ws.domain.EntitiesEvent
 import cats.effect.IO
@@ -11,7 +12,7 @@ import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 
-/** Pkl sources to a validated [[Dashboard]], for both [[BuildApp]] and the
+/** Pkl sources to a validated [[Dashboard]], for both `BuildApp` and the
   * in-memory runtime.
   *
   * Decoding and compiling are `IO.blocking` though they only compute: on a cold
@@ -180,10 +181,12 @@ object DashboardBuild {
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
       serving: Iterable[Dashboard.Validated] = Nil,
-      placed: Dashboard => Either[String, Dashboard] = Right(_)
+      placed: Dashboard => Either[String, Dashboard] = Right(_),
+      providers: List[Provider[?, ?]]
   ): IO[Dashboard.Validated] =
     for {
       d <- parse(json, slug)
+        .flatTap(asksDeclared(_, providers))
         .flatMap(placed(_).leftMap(FHError.badCondition).liftTo[IO])
       defaults <- site
         .toRight(
@@ -219,9 +222,9 @@ object DashboardBuild {
     }
   }
 
-  /** The dashboard its author wrote. The slug is applied here, before
-    * validation, so a `Validated` is not proven against a slug it no longer
-    * has.
+  /** The dashboard its author wrote, under the name it goes by: its slug and
+    * its ids are of that, before validation, so a `Validated` is not proven
+    * against others.
     */
   def parse(json: Json, slug: Option[String] = None): IO[Dashboard] =
     IO.blocking(json.as[Dashboard])
@@ -230,7 +233,20 @@ object DashboardBuild {
           FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
         ).liftTo[IO]
       )
-      .map(d => slug.fold(d)(s => d.copy(slug = s)))
+      .map(d => slug.fold(d)(s => Dashboard.withOwnIds(d.copy(slug = s))))
+
+  /** Refused where it asks what none of `providers` has. Of a dashboard's text
+    * and not its compile, which a change of theme repeats.
+    */
+  def asksDeclared(
+      d: Dashboard,
+      providers: List[Provider[?, ?]]
+  ): IO[Unit] =
+    d.undeclared(providers) match {
+      case Nil  => IO.unit
+      case errs =>
+        FHError.badCondition(errs.mkString("\n")).raiseError[IO, Unit]
+    }
 
   /** `live`, when it was built from `d` in the theme `d` wears now. */
   def reused(
@@ -290,7 +306,8 @@ object DashboardBuild {
       dashboardsDir: os.Path,
       log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName),
       minifier: Minifier = Minifier.none,
-      live: Map[String, Dashboard.Validated] = Map.empty
+      live: Map[String, Dashboard.Validated] = Map.empty,
+      providers: List[Provider[?, ?]]
   ): IO[(Site.Decoded, SourceEval.Result)] =
     evalSource(dashboardsDir, Site.EntryFile).timed.flatMap { (took, r) =>
       val how = if (r.fromCache) "read from the eval cache" else "evaluated"
@@ -298,7 +315,14 @@ object DashboardBuild {
         s"${Site.EntryFile} $how in ${took.toMillis} ms " +
           s"(${r.imports.size} workspace files)"
       ) *> Site
-        .decode(r.value, r.imports, log, minifier, live)
+        .decode(
+          r.value,
+          r.imports,
+          log,
+          minifier,
+          live,
+          providers = providers
+        )
         .map(_ -> r)
     }
 

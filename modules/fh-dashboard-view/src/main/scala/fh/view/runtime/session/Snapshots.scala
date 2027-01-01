@@ -5,14 +5,7 @@ import cats.syntax.all.*
 import fh.view.runtime.decide.{Shared, SourceKey, Viewer}
 import fh.view.runtime.homeassistant.{HeldAnswer, StateStore}
 import fh.view.runtime.render.{Renderer, VarEnv}
-import fh.view.fetch.{
-  FetchIdentity,
-  FetchKey,
-  FetchRequest,
-  FetchResolver,
-  FetchSnapshot,
-  Staged
-}
+import fh.view.fetch.{FetchKey, FetchRequest, Providers, FetchSnapshot, Staged}
 import fh.view.model.{SlotRead, Step}
 import fs2.Stream
 import org.typelevel.log4cats.Logger
@@ -26,15 +19,19 @@ private[runtime] final class Snapshots(
     stateStore: StateStore,
     site: LiveSite,
     sessions: Sessions,
-    fetches: Option[FetchResolver],
+    fetches: Option[Providers],
+    // Of whose site they are, where the store is not this one's alone: it
+    // knows each reader by a name.
+    owner: String,
     logger: Logger[IO]
 ) {
 
   /** What `renderer` reads now: the snapshot its slug's step published last
     * ([[stepFor]]), never a newer store state, so a session's numbers only move
     * on. Before that step has published one (a start, a swap) it waits for it;
-    * a renderer swapped out first reads the store's newest, as its step's first
-    * would have been, which the swap repaints anyway.
+    * a renderer swapped out first, or an island gone from the site, whose step
+    * has stopped, reads the store's newest, as its step's first would have
+    * been.
     */
   def snapshot(live: LiveSlug, renderer: Renderer): IO[Shared] =
     snapshotFrom(live, renderer, 0L)
@@ -55,7 +52,11 @@ private[runtime] final class Snapshots(
             .compile
             .lastOrError,
           live.renderer.discrete
-            .find(!_.rendererOf.exists(_ eq renderer))
+            .map(!_.rendererOf.exists(_ eq renderer))
+            .merge(
+              site.changes.map(!_.get(live.slug).exists(_ eq live))
+            )
+            .find(identity)
             .compile
             .drain
         ).flatMap {
@@ -156,23 +157,11 @@ private[runtime] final class Snapshots(
       val (deciding, plain) =
         keys.partition(k => served.exists((_, _, r) => r.decidesBy(k)))
       def shown(k: FetchKey): IO[Boolean] =
-        served.existsM((slug, live, r) =>
-          if (!r.decidesBy(k)) IO.pure(false)
-          else
-            snapshot(live, r).flatMap(at =>
-              sessions
-                .forSlug(slug)
-                .flatMap(
-                  _.existsM(
-                    _.state.map(
-                      _.showing(slug).exists(
-                        r.showsReader(SourceKey.Fetch(k), _, at)
-                      )
-                    )
-                  )
-                )
-            )
-        )
+        served
+          .filter(_._3.decidesBy(k))
+          .existsM(on =>
+            sessions.forSlug(on._1).flatMap(_.existsM(showsReader(on, k, _)))
+          )
       IO.whenA(plain.nonEmpty)(stateStore.rolled(plain, Map.empty)) *>
         IO.whenA(deciding.nonEmpty)(
           deciding
@@ -192,6 +181,28 @@ private[runtime] final class Snapshots(
         )
     }
 
+  /** Whether the page of `session` shows a card that reads one of `keys`. */
+  def shows(session: Session, keys: Set[FetchKey]): IO[Boolean] =
+    servedRenderers.flatMap(
+      _.existsM(on => keys.toList.existsM(showsReader(on, _, session)))
+    )
+
+  private def showsReader(
+      on: (String, LiveSlug, Renderer),
+      key: FetchKey,
+      session: Session
+  ): IO[Boolean] = {
+    val (slug, live, renderer) = on
+    session.state
+      .map(_.showing(slug))
+      .flatMap(
+        _.existsM(part =>
+          snapshot(live, renderer)
+            .map(renderer.showsReader(SourceKey.Fetch(key), part, _))
+        )
+      )
+  }
+
   /** One dashboard's step over the store's frames ([[Renderer.step]]): it owns
     * the dashboard's decisions, publishes each frame's snapshot, and rings the
     * doorbell when the frame changed a key this dashboard reads. It decides
@@ -205,7 +216,7 @@ private[runtime] final class Snapshots(
     live.renderer.discrete
       .switchMap {
         case RendererState.Failed(_) =>
-          Stream.eval(stateStore.unwatch(slug)).drain
+          Stream.eval(stateStore.unwatch(owner + slug)).drain
         case RendererState.Ready(renderer) =>
           // Watched before the frames are subscribed, so a frame this step sees
           // is one the store logged for these reads.
@@ -216,7 +227,7 @@ private[runtime] final class Snapshots(
               .changed(List(SourceKey.Dashboard(slug)))
               .flatMap(m => live.marked.set(Some(renderer.generation -> m))) *>
               stateStore
-                .watch(slug, renderer.watched)
+                .watch(owner + slug, renderer.watched)
                 .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
           ) >>
             // Restarts per renderer: a `Shared` is one renderer's decisions.
@@ -244,7 +255,7 @@ private[runtime] final class Snapshots(
               .handleErrorWith(e => Stream.eval(failed(live, renderer, e)))
       }
       .drain
-      .onFinalize(stateStore.unwatch(slug))
+      .onFinalize(stateStore.unwatch(owner + slug))
 
   /** A step that raised publishes no more, and a page waits for every part it
     * has ([[together]]). So its island starts over as an edit would have it,
@@ -267,21 +278,36 @@ private[runtime] final class Snapshots(
         )
     }
 
-  /** With no resolver wired only a render that reads a fetch raises, so a
-    * dashboard without charts still works.
-    */
-  def answer(
+  /** [[answer]] to `s`, which has providers of its own. */
+  def answerFor(
+      s: PagePart,
       wanted: List[SlotRead],
       env: VarEnv
   ): IO[FetchSnapshot] =
-    (fetches, wanted) match {
+    answered(
+      s.fetches.map(_.as(s.viewer)).orElse(fetches),
+      wanted,
+      env
+    )
+
+  def answer(wanted: List[SlotRead], env: VarEnv): IO[FetchSnapshot] =
+    answered(fetches, wanted, env)
+
+  /** With no resolver wired only a render that reads a fetch raises, so a
+    * dashboard without charts still works.
+    */
+  private def answered(
+      by: Option[Providers],
+      wanted: List[SlotRead],
+      env: VarEnv
+  ): IO[FetchSnapshot] =
+    (by, wanted) match {
       case (Some(resolver), qs) if qs.nonEmpty =>
         FetchSnapshot
           .resolve(
             resolver,
             qs,
-            env,
-            FetchIdentity.Instance
+            env
           )
       // Keep the env: `FetchSnapshot.empty` would resolve declared values.
       case _ => IO.pure(FetchSnapshot.of(Map.empty, env))

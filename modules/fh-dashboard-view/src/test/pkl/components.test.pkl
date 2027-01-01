@@ -169,12 +169,12 @@ facts {
   }
 
   ["an option has one name on every card, as a property and as the method of that name"] {
-    local vocabulary = Set("label", "value", "secondary", "icon", "active", "disabled", "tapAction")
+    local vocabulary = Set("label", "value", "secondary", "icon", "active", "disabled", "tapAction", "start", "end", "bottom")
     // Names the same options once had on one card or another.
     local others = Set("readout", "reading", "glyph", "noIcon", "withSubSliders")
     // What the call that makes the card is given, or a card gives its own part.
     local given = Set("Icon.icon", "ProgressBar.value", "ChoiceLabel.label", "ChoiceLabel.icon",
-      "EntityOption.label", "EntityOption.icon", "EntityOption.tapAction", "TabButton.label", "TabButton.tapAction")
+      "EntityOption.label", "EntityOption.icon", "EntityOption.tapAction", "SliderPill.end", "TabButton.label", "TabButton.tapAction")
     local nodeClass = reflect.Class(nodeMod.Node)
     local cards = library.classes.filter((k) -> k.isSubclassOf(nodeClass))
     cards.length > 20
@@ -566,7 +566,7 @@ facts {
       == List("tile", "chooser", "entityInfo", "button")
     body.children[1].children[0].card == "historyChart"
     defaults.apply(body.children[1] as nodeMod.Node) == Map("window", "24h")
-    (body.children[1].children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name
+    (body.children[1].children[0].slotsByName["readings"].value.source.fetch.input.by.source as slotMod.VarRead).name
       == "window"
   }
 
@@ -578,23 +578,23 @@ facts {
     // name between them — which is the property, not the string: an author
     // cannot misspell one side of this pair because neither side is typed.
     defaults.apply(picked) == Map("window", "24h")
-    (picked.children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name == "window"
+    (picked.children[0].slotsByName["readings"].value.source.fetch.input.by.source as slotMod.VarRead).name == "window"
     // Each key the bar offers is a window the chart has: the bar and the
     // table are one mapping, so neither can offer what the other lacks.
-    picked.children[0].slotsByName["readings"].value.source.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
+    picked.children[0].slotsByName["readings"].value.source.fetch.input.cases.toList().map((k) -> k.`is`).toSet()
       == p.history.presets.keys
     // The entity is still written down beside it. Only a declared variable is
     // writable, so this chart's subject has nowhere for a write to land.
-    picked.children[0].slotsByName["readings"].value.source.fetch.entity == "sensor.power"
+    picked.children[0].slotsByName["readings"].value.source.fetch.input.cases.every((k) -> k.value.entity == "sensor.power")
   }
 
   ["a chart's window is picked with the providers imported or handed in, alike"] {
     local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
     local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
     imported.slotsByName["readings"].value.source.fetch == handed.slotsByName["readings"].value.source.fetch
-    imported.slotsByName["readings"].value.source.fetch.window == p.history.statistics(7.d, "hour")
+    imported.slotsByName["readings"].value.source.fetch.input.window == p.history.statistics(7.d, "hour")
     // A function answering anything but a window is a type error, not a chart.
-    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.window)
+    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.input.window)
       .contains("Window")
   }
 
@@ -823,6 +823,19 @@ facts {
       == List("label", "label")
     // Its own switch between main controls stays, first.
     (c.entitySlider(kitchen)) { end { c.tap.toggle(kitchen) } }.end.length == 2
+  }
+
+  ["a place's method adds as its braces do, one or several"] {
+    local a = c.label("a")
+    local b = c.tap.toggle(kitchen)
+    c.title("x").start(a).end(new { a; b }) == (c.title("x")) { start { a }; end { a; b } }
+    c.entityCard(kitchen).end(a).end(b).bottom(a) == (c.entityCard(kitchen)) { end { a; b }; bottom { a } }
+    // What the card put there stays, first.
+    c.entitySlider(kitchen).end(c.its.toggle).bottom(a) == (c.entitySlider(kitchen)) { end { c.its.toggle }; bottom { a } }
+    c.toggle(kitchen).end(b).end.length == 2
+    c.entityCard(kitchen).end(null) == (c.entityCard(kitchen)) { end { null } }
+    // Before or after the options of the card's own class.
+    c.entityCard(kitchen).bottom(a).columns(6).icon("mdi:fan") == c.entityCard(kitchen).icon("mdi:fan").columns(6).bottom(a)
   }
 
   ["a place takes a tap, a card, a c.its button and nothing"] {

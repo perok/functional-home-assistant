@@ -2,20 +2,16 @@ package fh.view.history
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, FetchIdentity, FetchKey, SharedCache}
-import fs2.Stream
-import fs2.concurrent.SignallingRef
+import fh.view.fetch.{Answer, Holds, SharedCache}
 import io.circe.syntax.*
 
 import java.time.Instant
 import scala.concurrent.duration.*
 
 /** `bucket` is the window's floor of "now", so an entry expires by its bucket
-  * rolling rather than by a timer. Identity is in the key because HA scopes
-  * recorder data by user.
+  * rolling rather than by a timer.
   */
 final case class SeriesKey(
-    identity: FetchIdentity,
     entityId: String,
     window: Window,
     bucket: Instant
@@ -32,111 +28,45 @@ final case class SeriesKey(
 final class History private (
     source: SeriesSource,
     cache: SharedCache[SeriesKey, Answer],
-    now: IO[Instant],
-    asked: SignallingRef[IO, Map[FetchKey, Instant]]
+    now: IO[Instant]
 ) {
 
   /** The bucket is the version, and it works as one because the past is
-    * immutable: two renders inside it read the same points. The clock is read
-    * here rather than handed in, because a bucket is this provider's policy — a
-    * provider whose data is pushed has no use for one.
-    *
-    * `keys` are the declarations asking: each is ticked when this bucket rolls
-    * ([[ticks]]), so a request is what starts its key's ticks.
+    * immutable: two renders inside it read the same points, and the answer
+    * holds until it rolls. The clock is read here rather than handed in,
+    * because a bucket is this provider's policy.
     */
   def answer(
-      identity: FetchIdentity,
       entityId: String,
-      window: Window,
-      keys: Iterable[FetchKey]
+      window: Window
   ): IO[Answer] =
-    now.flatMap { asOf =>
-      ask(keys, window.bucketOf(asOf).plusSeconds(window.bucket.toSeconds)) *>
-        answerAt(identity, entityId, window, asOf)
-    }
-
-  // Only a key's first roll is kept: its tick forgets every request under it.
-  // Read first, so an ask that changes nothing wakes no ticker.
-  private def ask(keys: Iterable[FetchKey], rolls: Instant): IO[Unit] =
-    asked.get.flatMap { m =>
-      IO.whenA(keys.exists(k => !rollsBy(m, k, rolls)))(
-        asked.update(m => keys.foldLeft(m)(earliest(rolls)))
-      )
-    }
-
-  // Every chart pull asks, and almost always for a key already held.
-  private def rollsBy(
-      m: Map[FetchKey, Instant],
-      k: FetchKey,
-      rolls: Instant
-  ): Boolean = {
-    val r = m.getOrElse(k, null)
-    r != null && !r.isAfter(rolls)
-  }
-
-  private def earliest(rolls: Instant)(
-      m: Map[FetchKey, Instant],
-      k: FetchKey
-  ): Map[FetchKey, Instant] =
-    m.updated(k, m.get(k).filter(_.isBefore(rolls)).getOrElse(rolls))
-
-  /** Names each key once a bucket asked under it rolls, every key due at one
-    * instant in one `changed`, without fetching, and forgets its requests: a
-    * key nobody asks for again stops. Runs for the provider's life.
-    */
-  def ticks(changed: List[FetchKey] => IO[Unit]): IO[Unit] =
-    asked.discrete
-      .switchMap(m =>
-        if (m.isEmpty) Stream.empty
-        else Stream.eval(tickAt(m.values.minBy(_.getEpochSecond), changed))
-      )
-      .compile
-      .drain
-
-  // `now` is read again after the sleep, so a stopped clock never ticks.
-  private def tickAt(
-      roll: Instant,
-      changed: List[FetchKey] => IO[Unit]
-  ): IO[Unit] =
-    now.flatMap { t =>
-      if (t.isBefore(roll))
-        IO.sleep(java.time.Duration.between(t, roll).toNanos.nanos) *>
-          tickAt(roll, changed)
-      else
-        // Whole: forgetting the requests wakes the stream, which would cancel
-        // `changed`.
-        asked
-          .modify { m =>
-            val (due, rest) = m.partition((_, r) => !r.isAfter(t))
-            (rest, due.keys.toList)
-          }
-          // A tick that lost the race to another has nothing left to name.
-          .flatMap(due => IO.whenA(due.nonEmpty)(changed(due)))
-          .uncancelable
-    }
+    now.flatMap(answerAt(entityId, window, _))
 
   // Encoded once, on the fetch: re-encoding per ask was 5 µs a read, all of a
   // warm chart pull's cost over a plain one (`FetchBench.pullChart`).
   private[history] def answerAt(
-      identity: FetchIdentity,
       entityId: String,
       window: Window,
       asOf: Instant
   ): IO[Answer] = {
-    val bucket = window.bucketOf(asOf)
-    cache.get(SeriesKey(identity, entityId, window, bucket))(
-      fetch(entityId, window, asOf)
-        .map(s => Answer(bucket.getEpochSecond, s.asJson))
+    val key = SeriesKey(entityId, window, window.bucketOf(asOf))
+    cache.get(key)(
+      fetch(entityId, window, asOf).map(s =>
+        Answer(
+          key.bucket.getEpochSecond,
+          s.asJson,
+          Holds.Until(key.expiresAt)
+        )
+      )
     )
   }
 
   private[history] def series(
-      identity: FetchIdentity,
       entityId: String,
       window: Window,
       asOf: Instant
   ): IO[Series] =
-    answerAt(identity, entityId, window, asOf)
+    answerAt(entityId, window, asOf)
       .flatMap(_.data.as[Series].liftTo[IO])
 
   private[history] def keys: IO[Set[SeriesKey]] = cache.keys
@@ -178,13 +108,11 @@ object History {
     // Expiry is asked PER KEY: windows bucket at different sizes, and sweeping
     // by the newest key's bucket evicted live 30 d entries whenever a 1 h one
     // landed.
-    (
-      SharedCache
-        .create[SeriesKey, Answer](
-          (added, other) => other.expiresAt.isAfter(added.bucket),
-          failureTtl,
-          onFailure
-        ),
-      SignallingRef[IO].of(Map.empty[FetchKey, Instant])
-    ).mapN(new History(source, _, now, _))
+    SharedCache
+      .create[SeriesKey, Answer](
+        (added, other) => other.expiresAt.isAfter(added.bucket),
+        failureTtl,
+        onFailure
+      )
+      .map(new History(source, _, now))
 }

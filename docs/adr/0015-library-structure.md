@@ -82,9 +82,9 @@ Between using a card and writing a template, an author composes, two ways:
 - **A place in a shipped card**: `start`, `end` and `bottom`, the same three on every card that has
   them. No middle: that is the card's own text, or a `c.card`. A place is typed `Listing<Placed?>`
   (`base/button.pkl`: a tap, a card, a `c.its` item), a hidden property the card turns into a nodes
-  slot. **It is a `Listing`, and has no builder that sets it**, so `end { x }` adds to what the card
-  put there and `end = new Listing { x }` replaces it, both plain Pkl. A library card that fills a
-  place does it by amending too.
+  slot. **Its method adds**, `.end(x)` or `.end(new { a; b })`, where an option's sets: a card's own
+  things in a place stay, as they do with `end { x }`, and a second call adds more. Replacing them is
+  `end = new Listing { x }` alone, since it is rare and says what it does.
 
 **This is the rule for every card there is or will be**, so that what an author learnt on one holds on
 the next:

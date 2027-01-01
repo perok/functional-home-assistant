@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, VarKey, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.render.{Renderer, VarEnv}
@@ -14,7 +15,7 @@ import fh.view.testkit.PklFixture
 import io.github.iltotore.iron.autoRefine
 import fh.view.model.*
 import fh.view.history.{ChartStyle, Window, Windows}
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import io.circe.parser.decode
 import fh.view.testkit.DashboardBuilders.declared
 
@@ -41,7 +42,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   private def chartSlot(param: Choice[Window] = chosen) =
     TemplateSlot(
       ValueExpr(
-        Value.Fetch(FetchTemplate("sensor.t", param)),
+        Value.Fetch(HistoryFetch("sensor.t", param)),
         List(Step.Chart(ChartStyle(width = 600)))
       ),
       `type` = SlotType.TextRaw
@@ -86,7 +87,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     reads.map(r =>
       Windows.presets
         .collectFirst {
-          case (k, w) if r.fetch == FetchRequest.History("sensor.t", w) => k
+          case (k, w) if r.fetch == HistoryRequest("sensor.t", w) => k
         }
         .getOrElse(fail(s"not a preset: ${r.fetch}"))
     )
@@ -122,6 +123,18 @@ class NodeVariablesSuite extends munit.FunSuite {
     )
     assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)).sorted, List("1h", "24h"))
+  }
+
+  test("no node declares a variable the page itself sets") {
+    Dashboard.PageVars.foreach(name =>
+      assertEquals(
+        dash(box(Map(name -> "x"))).validate(),
+        List(
+          s"c: the variable '$name' is one the page itself sets — name it " +
+            "something else"
+        )
+      )
+    )
   }
 
   test(
@@ -176,7 +189,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     assertEquals(t.variables, Nil)
     assertEquals(
       t.resolve(FetchTemplate.atDeclared(Map("window" -> Some("7d")))),
-      Some(FetchRequest.History("sensor.t", Windows.day))
+      Some(HistoryRequest("sensor.t", Windows.day))
     )
   }
 
@@ -329,7 +342,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     Map("sensor.t" -> EntityState("sensor.t", "21.4", Map.empty))
 
   private def readAt(window: String) = SlotRead(
-    FetchRequest.History("sensor.t", Windows.presets(window)),
+    HistoryRequest("sensor.t", Windows.presets(window)),
     Step.Chart(ChartStyle(width = 600))
   )
 

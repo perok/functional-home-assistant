@@ -12,19 +12,6 @@ export type Place = {
 /** Why the site on disk is not the one served (`BuildError`). */
 export type BuildError = { message: string; places: Place[] }
 
-const RETRY = 5_000
-
-/** Tells `on` what is wrong with the site on disk, or null, at each change. */
-export function watchBuild(url: string, on: (error: BuildError | null) => void) {
-  const events = new EventSource(url)
-  events.onmessage = (e) => on(JSON.parse(e.data))
-  // It reconnects by itself, but not after an answer that is no stream, such as
-  // the ingress's while the add-on restarts.
-  events.onerror = () => {
-    if (events.readyState === EventSource.CLOSED) setTimeout(watchBuild, RETRY, url, on)
-  }
-}
-
 class Message extends WidgetType {
   constructor(readonly text: string) {
     super()

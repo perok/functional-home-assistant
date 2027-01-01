@@ -5,15 +5,17 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
+import fh.view.runtime.editor.LanguageServer
 import fh.view.runtime.http.Server
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}
-import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace}
+import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace, Scene, TestAuth}
 import org.http4s.*
 
 import scala.concurrent.duration.*
 import org.http4s.syntax.literals.*
+import org.typelevel.ci.{CIString, CIStringSyntax}
 
 /** The startup path: a workspace whose entrypoint cannot evaluate still boots,
   * registers the failure (its error page at `/`), and the site's `default`
@@ -72,7 +74,7 @@ class ServerAppSuite extends DumpOnTimeout {
         broken <- get(app, s"/d/${SitePaths.DefaultKey}")
         unknown <- get(app, "/d/unknown")
         base <- get(app, "/system/pkl/base.pkl")
-        edit <- get(app, "/edit")
+        edit <- get(app, "/d/admin/edit")
       } yield {
         assertEquals(root._1, Status.Ok)
         assert(root._2.contains("failed to build"), clue = root._2)
@@ -81,7 +83,35 @@ class ServerAppSuite extends DumpOnTimeout {
         assertEquals(unknown._1, Status.NotFound)
         assertEquals(base._1, Status.Ok)
         assertEquals(edit._1, Status.Ok)
+        // With a draft of its own, and why there is no site to preview.
+        assert(
+          edit._2.contains("<fh-editor told=\"{&quot;draft&quot;:&quot;"),
+          clue = edit._2
+        )
+        // It says its own chrome colour, and waits for no other host.
+        assertEquals(
+          """<meta name="theme-color"[^>]*content="([^"]*)"""".r
+            .findAllMatchIn(edit._2)
+            .map(_.group(1))
+            .toSet,
+          Set("#1e1e1e")
+        )
+        assert(!edit._2.contains("https://"), clue = edit._2)
       }
+    }
+  }
+
+  test("the add-on's own pages are an admin's, and send a stranger to log in") {
+    served("this is not valid pkl").use { case (ts, _) =>
+      def status(as: Option[String]) = ts
+        .run(Request[IO](Method.GET, uri"/d/admin/edit"), as = as)
+        .map(_.status)
+      for {
+        guest <- ts.auth.sessionFor(TestAuth.guest)
+        _ <- assertIO(status(None), Status.SeeOther)
+        _ <- assertIO(status(Some(guest)), Status.Forbidden)
+        _ <- assertIO(status(Some(ts.auth.defaultSession)), Status.Ok)
+      } yield ()
     }
   }
 
@@ -177,6 +207,11 @@ class ServerAppSuite extends DumpOnTimeout {
   private def staged(
       entrypoint: String
   ): Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =
+    served(entrypoint).map((ts, prepared) => (prepared, ts.gatedApp))
+
+  private def served(
+      entrypoint: String
+  ): Resource[IO, (TestServer, ServerApp.Prepared)] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-all-failed")).toResource
       _ <- IO.blocking {
@@ -184,7 +219,7 @@ class ServerAppSuite extends DumpOnTimeout {
         os.write.over(tmp / Site.EntryFile, entrypoint)
       }.toResource
       booted <- TestServer.ofWorkspace(tmp)
-    } yield (booted._2, booted._1.gatedApp)
+    } yield booted
 
   private def get(app: HttpApp[IO], path: String): IO[(Status, String)] =
     app
@@ -199,4 +234,53 @@ class ServerAppSuite extends DumpOnTimeout {
 
   private def htmlEscape(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+  test(
+    "the editor's language server is pkls, unless the setting names the other"
+  ) {
+    def first(preferred: Option[String], pkls: Option[String] = Some("/pkls")) =
+      ServerApp
+        .languageServers(pkls, Some("/pkl-lsp.jar"), preferred)
+        .map(_.name)
+    assertEquals(first(None), List("pkls", "pkl-lsp"))
+    assertEquals(first(Some("pkl-lsp")), List("pkl-lsp", "pkls"))
+    assertEquals(first(None, pkls = None), List("pkl-lsp"))
+  }
+
+  test("pkls is not handed Home Assistant's token") {
+    val ws = os.temp.dir()
+    LanguageServer.Pkls(ws / "pkls").launch(ws).map(_.process).map { env =>
+      assert(!env.inheritEnv)
+      assertEquals(
+        env.extraEnv.keySet,
+        Set("PATH", "XDG_CACHE_HOME", "FH_PKL_DESCRIBED")
+      )
+    }
+  }
+
+  test(
+    "a page, a script, a refusal and a miss all carry the security headers"
+  ) {
+    TestServer
+      .resource(Scene.empty.dashboard, Nil)
+      .use { ts =>
+        val script = fh.view.runtime.http.FrontendAssets.url("datastar")
+        List(
+          ts.pageResponse() -> Status.Ok,
+          ts.get(Uri.unsafeFromString(s"/$script")) -> Status.Ok,
+          ts.run(Request[IO](Method.GET, uri"/system/pkl/base.pkl"), None) ->
+            Status.Unauthorized,
+          ts.get(uri"/web/nothing.js") -> Status.NotFound
+        ).traverse_ { (answer, status) =>
+          answer.map { r =>
+            assertEquals(r.status, status)
+            def header(name: CIString) =
+              r.headers.get(name).map(_.head.value)
+            assertEquals(header(ci"X-Content-Type-Options"), Some("nosniff"))
+            assertEquals(header(ci"Referrer-Policy"), Some("same-origin"))
+          }
+        }
+      }
+      .timeout(60.seconds)
+  }
 }

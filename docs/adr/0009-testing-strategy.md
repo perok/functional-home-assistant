@@ -1,4 +1,4 @@
-# ADR 0009 — How we test: functional tests over a fake HA, then browser smoke
+# ADR 0009 — How we test: as narrow as the claim, over a fake HA, then browser smoke
 
 - **Status:** Accepted
 - **Date:** 2026-07-14
@@ -14,20 +14,42 @@ per suite).
 
 ## Decision
 
-Two layers, one shared testkit, no live HA anywhere in the test tree.
+One shared testkit, no live HA anywhere in the test tree, and each test over the least that has the
+behaviour it is about.
+
+### 0. A test is as narrow as what it asserts
+
+A test takes only the parts its claim is about. A failure then names what broke, and nothing it does not
+mention can fail it or hide a fault from it: the draft's suites, taken off the whole server, showed at
+once that a preview could hang. The reason is quality and not time; a whole server costs some 0.1 s.
+
+| The claim is about | Take |
+|---|---|
+| a decision, a rule, an edit of a text | the function |
+| what a node or a page renders to | a `Renderer` (`TestRenderer`) |
+| what a site serves, or a draft of it shows | a `LiveSite` |
+| what one group of routes answers | those routes as an `HttpApp`, over stubs of what they call |
+| what a page is, what a session is sent, what a press does | `TestDashboard`: the `Server` over a `StateStore` and a `LiveSite` |
+| the feed, a reload, login, the editor, the order of the routes | `TestServer`: that inside `ServerApp` |
+| what only a browser does | `smoke` |
+
+**The parts taken are production's own**, put together as production does, never a hand-assembled copy of
+their insides; what is left out is what is around them. `TestDashboard` is in `fh-dashboard-view`, where
+`ServerApp` cannot be reached, so a suite there cannot grow broader unseen. Each piece of wiring has a
+few suites that go through it (`DashboardBehaviourSuite` is the whole loop), since no narrow one would
+notice it wrong.
 
 ### 1. Functional tests own the world and assert at the boundary
 
-A functional test **builds the world declaratively, drives it through the real wiring, and asserts
+A functional test **builds the world declaratively, drives it through the real parts, and asserts
 only what an outside observer could see** — response HTML, streamed SSE, recorded service calls.
 
 Its spine is **`FakeHomeAssistant`**, a real `HomeAssistantApi` implementing only what the runtime
 touches and failing loudly on anything else. It records service calls but never invents their
 consequences: a round-trip test posts the action, asserts the call, then emits the resulting state
-itself — baking "turn_on ⇒ on" into the fake would encode HA semantics we do not own. The server
-under test is the production assembly with only its edges stubbed, and its helpers return once the
-SERVER has served a frame to every held session (a client owed nothing receives nothing, so waiting
-on bytes alone would hang).
+itself — baking "turn_on ⇒ on" into the fake would encode HA semantics we do not own. The helpers of
+`TestDashboard`, which `TestServer` inherits, return once the SERVER has served a frame to every held
+session (a client owed nothing receives nothing, so waiting on bytes alone would hang).
 
 ### 2. The fixture and the dashboard derive from one source
 

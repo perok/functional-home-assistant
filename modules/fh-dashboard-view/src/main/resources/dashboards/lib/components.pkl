@@ -15,6 +15,7 @@
 module components
 
 import "hass.pkl"
+import "core/editor.pkl" as editorMod
 import "core/node.pkl" as nodeMod
 import "core/slot.pkl" as slotMod
 import "core/simple.pkl" as simpleMod
@@ -58,6 +59,7 @@ import "core/variable.pkl" as varMod
 import "recipes.pkl" as recipesMod
 import "components/defaults.pkl" as defaultsMod
 import "components/examples.pkl" as examplesMod
+import "components/admin.pkl" as adminMod
 
 // ---- namespaces ----
 
@@ -78,6 +80,7 @@ hidden its: itsMod = itsMod
 
 /// What a tap on `e` means, from its domain: a scene activates, a light
 /// toggles, a lock or a sensor opens more-info (`c.tap.default`).
+@editorMod.InEditor { title = "What suits the entity" }
 function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
 
 /// Values worked out from what is read, without an expression:
@@ -107,6 +110,10 @@ hidden history: historyMod = historyMod
 /// Cards to use as they are, or to copy and change:
 /// `c.examples.historyReadings(s)`, the lowest and highest of the last day.
 hidden examples: examplesMod = examplesMod
+
+/// For whoever looks after the dashboards: `c.admin.editor`, on an island with
+/// `access = c.access.admin`.
+hidden admin: adminMod = adminMod
 
 /// Whole sections: `c.recipes.floorView(floor)`.
 hidden recipes: recipesMod.Recipes = new { defaults = module.defaults }
@@ -174,13 +181,17 @@ hidden column: layoutMod.Column = layoutMod.column
 /// The 12-column grid, the default top-level container.
 hidden grid: layoutMod.Grid = layoutMod.grid
 /// Cards side by side: `c.row(new { a; b })`.
+@editorMod.InEditor { title = "Row" }
 function row(xs: Listing<nodeMod.LayoutNode>): layoutMod.Row = layoutMod.row(xs)
 /// Cards under each other: `c.column(new { a; b })`.
+@editorMod.InEditor { title = "Column" }
 function column(xs: Listing<nodeMod.LayoutNode>): layoutMod.Column = layoutMod.column(xs)
 /// Cards on the 12-column grid: `c.grid(new { a; b })`.
+@editorMod.InEditor { title = "Grid" }
 function grid(xs: Listing<nodeMod.LayoutNode>): layoutMod.Grid = layoutMod.grid(xs)
 /// A card of your own, a column on a card's surface:
 /// `c.card(new { c.title("Heating"); c.label("Away") })`.
+@editorMod.InEditor { title = "Group on a surface" }
 function card(xs: Listing<nodeMod.LayoutNode>): cardMod.Card = cardMod.card(xs)
 /// Space that takes what its row or column leaves: `c.row(new { a; c.spacer; b })`.
 hidden spacer: nodeMod.LayoutNode = layoutMod.spacer
@@ -208,54 +219,71 @@ hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
 // Real methods, since a function-valued property cannot be called as `c.f(x)`.
 
 /// `c.title("Active now")`, or live: `c.title(c.exprOf(e, "value.state"))`.
+@editorMod.InEditor { title = "Heading" }
 function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(t)
 /// A line of text in a tone: `c.label("Away until Monday")`, or live, as [[title]].
+@editorMod.InEditor { title = "Text" }
 function label(t: String|slotMod.Reading): textMod.Label = textMod.label(t)
 /// An icon in its round seat: `c.icon("mdi:fan").active(c.isOn(fan))`.
+@editorMod.InEditor { title = "Icon" }
 function icon(i: icons.Icon): iconMod.Icon = iconMod.icon(i)
 /// A picture from a link: `c.image("https://…/plan.svg").label("The ground floor")`.
+@editorMod.InEditor { title = "Picture" }
 function image(a: coreImageMod.Address): imageMod.Image = imageMod.image(a)
 /// HA-like entity card: icon, label and value.
+@editorMod.InEditor { title = "Entity" }
 function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
 /// An entity's id and every attribute it reports.
+@editorMod.InEditor { title = "All about an entity" }
 function entityInfo(e: hass.Entity): moreinfo.EntityInfo = moreinfo.entityInfo(e)
 /// An entity card with its switch in its `end`. The row itself is not pressed
 /// until given a tap: `c.toggle(l).tapAction(c.view.moreInfo(l))`.
+@editorMod.InEditor { title = "Entity with a switch" }
 function toggle(e: hass.Entity): control.Toggle = control.toggle(e)
 /// An entity's switch alone, for a card's `end`:
 /// `(c.entityCard(l)) { end { c.entitySwitch(l) } }`.
+@editorMod.InEditor { title = "Switch alone" }
 function entitySwitch(e: hass.Entity): control.EntitySwitch = control.entitySwitch(e)
 /// `c.button("Close", c.view.closePopup())`, `c.button("Kjøkken", c.tap.toggle(l))`.
+@editorMod.InEditor { title = "Button" }
 function button(l: String, a: tapMod.TapAction): buttonMod.Button = buttonMod.button(l, a)
 /// A button about an entity — its name, its icon and its domain's tap:
 /// `c.entityButton(l).active(c.isOn(l))`.
+@editorMod.InEditor { title = "Entity button" }
 function entityButton(e: hass.Entity): control.EntityButton = control.entityButton(e)
 /// A small button in its tap's look: `c.pill(c.tap.toggle(l))`, or
 /// `c.pill(c.view.navigate("under")).label("⬇️ Under")`.
+@editorMod.InEditor { title = "Small button" }
 function pill(a: tapMod.TapAction): buttonMod.Pill = buttonMod.pill(a)
 /// An entity for its domain's default axis, or a capability group for that
 /// axis: `c.entitySlider(l.colourTemp)`.
+@editorMod.InEditor { title = "Slider" }
 function entitySlider(a: axisMod.SlideAxis): sliderMod.EntitySlider =
   let (d = defaults) (sliderMod.entitySlider(a)) { defaults = d }
 /// The slider's track alone, for a card's `bottom`:
 /// `(c.entityCard(l)) { bottom { c.thinSlider(l) } }`.
+@editorMod.InEditor { title = "Thin slider" }
 function thinSlider(a: axisMod.SlideAxis): sliderMod.EntitySlider = sliderMod.thinSlider(a)
 /// A minus and a plus around what it is set to, one button for a card's `end`,
 /// or the width of its `bottom`: `(c.entityCard(h)) { end { c.stepper(h) } }`.
+@editorMod.InEditor { title = "Minus and plus" }
 function stepper(a: axisMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
 /// A ring filled to a number, from one end of its range to the other:
 /// `c.gauge(dump.entities.sensor_co2, 400, 2000)`. What stands in it is its
 /// `middle`.
+@editorMod.InEditor { title = "Gauge" }
 function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gaugeBase.Gauge = gaugeMod.gauge(of, from, to)
 /// An appliance mid-cycle, from its countdown or its percentage: the time left,
 /// what it is doing, and a bar. The rest is found beside the sensor on its
 /// device, by `defaults.progress`; `.percent`, `.total` and `.status` override
 /// one part.
+@editorMod.InEditor { title = "Appliance progress" }
 function progress(sensor: hass.SensorEntity): progressMod.ProgressCard =
   let (d = defaults) (progressMod.progress(sensor)) { defaults = d }
 /// One main-control switch over the light sliders beneath it:
 /// `c.controlChooser(new { c.entitySlider(l).fromChooser() })`.
 hidden controlChooser: selectMod.Chooser = sliderMod.controlChooser
+@editorMod.InEditor { title = "Light control chooser" }
 function controlChooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = sliderMod.controlChooser(xs)
 /// A node variable named `name`, for a node's `vars` and a [[select]] below
 /// it: `local shade = c.variable("shade")`.
@@ -264,6 +292,7 @@ function variable(name: String): varMod.Variable =
 /// One value for `t` — a node variable something above declares, a select
 /// entity, or a light's `effects` — as buttons until `.style("dropdown")` or
 /// `.style("cycle")`; `.options(…)` picks, orders and relabels them.
+@editorMod.InEditor { title = "Choice of options" }
 function select(t: selectMod.Target): selectMod.Select = selectMod.select(t)
 /// A select of a node variable over the cards beneath it, declaring the
 /// variable at its first option or `.defaultingTo(…)`:
@@ -287,6 +316,7 @@ function attr(attrName: String): slotMod.Reading = slotMod.attr(attrName)
 /// state is `e.state.isIn(List("open"))`.
 function isOn(e: hass.Entity): slotMod.Reading = e.state.isIn(List("on"))
 /// What `c.view.moreInfo(e)`'s popup holds.
+@editorMod.InEditor { title = "More about an entity" }
 function moreInfoBody(e: hass.Entity): layoutMod.Column = moreinfo.moreInfoBody(e)
 
 // ---- constructors as values, for a query's render positions ----

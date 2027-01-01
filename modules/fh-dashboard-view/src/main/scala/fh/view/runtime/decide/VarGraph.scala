@@ -52,8 +52,10 @@ private[runtime] final class VarGraph(
       VarKey(in.declarer, name) -> in.declaration
     }.toMap
 
+  // Who is looking is the server's alone: no signal holds it and no write
+  // names it.
   private val declarations: Map[VarKey, Dashboard.Declaration] =
-    seen -- around
+    seen -- around - Dashboard.ViewerKey
 
   /** Every variable in scope somewhere, those of the islands around included.
     */

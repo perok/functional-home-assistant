@@ -4,6 +4,7 @@
 /// written (ADR 0013). Other domains follow this pattern.
 module components.light
 
+import "../core/editor.pkl" as editorMod
 import "../hass.pkl"
 import "../core/layout.pkl" as layout
 import "entity.pkl" as entityMod
@@ -14,6 +15,7 @@ import "slider.pkl" as sliderMod
 /// colour-temperature slider when it has a kelvin range, a hue slider when it
 /// shows colour, an effect dropdown when it names effects: every control at once,
 /// where `c.entitySlider(l)` switches between them.
+@editorMod.InEditor { title = "All of a light" }
 function controls(l: hass.LightEntity): layout.Column = new layout.Column {
   children {
     when (l.supportsBrightness) {

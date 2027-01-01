@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{
   SessionDecisions,
   Shared,
@@ -39,7 +40,8 @@ import scala.collection.mutable.ListBuffer
   */
 class DecisionFetchSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history =
+    HistoryFetch("sensor.left", Choice.Fixed(Windows.day))
   private def past(f: FetchTemplate = history) =
     Map("past" -> ValueExpr(Value.Fetch(f)))
 
@@ -65,7 +67,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     }
 
   private def pastOf(entity: String) =
-    FetchTemplate(entity, Choice.Fixed(Windows.day))
+    HistoryFetch(entity, Choice.Fixed(Windows.day))
   private def readOf(entity: String) =
     SlotAsk(pastOf(entity), Step.Json).fixed
   private def hasPastOf(entity: String) =
@@ -276,9 +278,10 @@ class DecisionFetchSuite extends munit.FunSuite {
       """{"source":{"kind":"Present","candidates":["sensor.a","sensor.b"],
         |"when":{"sensor.b":{"source":{"kind":"Cel","src":"size(past) > 0",
         |"wireInputs":{"past":{"source":{"kind":"Fetch","fetch":{
-        |"provider":"history","entity":"sensor.left","window":{
+        |"provider":"history","name":"series","gives":"series",
+        |"ofSession":false,"input":{"entity":"sensor.left","window":{
         |"kind":"Statistics","period":"5minute","span":86400,
-        |"fallback":true}}}}}}}}}}""".stripMargin
+        |"fallback":true}}}}}}}}}}}""".stripMargin
     val d = dashboard(
       LayoutNode.Component(
         "call",
@@ -298,7 +301,9 @@ class DecisionFetchSuite extends munit.FunSuite {
     )
     assertEquals(d.validate(), Nil)
     assertEquals(
-      d.decisionFetches.map((where, f) => where -> f.entity),
+      d.decisionFetches.flatMap((where, f) =>
+        f.closed.collect { case HistoryRequest(entity, _) => where -> entity }
+      ),
       List("the call light/turn_off" -> "sensor.left")
     )
     val ready = d.validated.toOption.get.ready
@@ -317,7 +322,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("a decision's fetch cannot read a viewer's variable") {
-    val chosen = FetchTemplate(
+    val chosen = HistoryFetch(
       "sensor.left",
       DashboardBuilders.chosenBy("window", Map("day" -> Windows.day))
     )
@@ -326,8 +331,8 @@ class DecisionFetchSuite extends munit.FunSuite {
     assert(
       errs.exists(
         _.contains(
-          "a set's clause reads the fetch '" + chosen.key + "': a decision " +
-            "asks for its fetches every version, so its window cannot read " +
+          "a set's clause reads the fetch 'history.series': a decision " +
+            "asks for its fetches every version, so its question cannot read " +
             "the variable 'window'"
         )
       ),

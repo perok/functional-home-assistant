@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -29,7 +30,11 @@ class SiteAccessSuite extends DumpOnTimeout {
       .eval(tmp, Site.EntryFile)
       .fold(e => fail(s"site eval failed: $e"), identity)
     Site
-      .decode(result.value, result.imports)
+      .decode(
+        result.value,
+        result.imports,
+        providers = List(HistoryProvider)
+      )
       .map(
         _.islands.collect { case (slug, Right(v)) => slug -> v.access }.toMap
       )
@@ -73,7 +78,7 @@ class SiteAccessSuite extends DumpOnTimeout {
     */
   test("an unreadable site rule is treated as the default, not as public") {
     decodeSite(
-      s"""access { kind = "not-a-rule" }
+      s"""access { rule { kind = "not-a-rule" } }
          |card = (c.islands) { islands { ["home"] { $oneCard } } }""".stripMargin
     ).map(a => assertEquals(a.get("home"), Some(Access.default)))
   }

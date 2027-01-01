@@ -19,14 +19,15 @@ import fh.view.runtime.session.{
   Snapshots
 }
 import fh.view.FHError
+import fh.view.fetch.{FetchKey, ProviderCommand}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
-  PagePath,
-  Ready,
   CallDecl,
   CallField,
   CallId,
   NodeId,
+  PagePath,
+  Ready,
   Shown,
   SignalId,
   SlotValue,
@@ -138,6 +139,14 @@ private[runtime] final class PageActions(
               ),
             body.conn.toRight("missing conn")
           ).mapN(PageActions.Asked.Choice(_, d.value, _))
+        case Ready.CommandCall(d) =>
+          (
+            posted
+              .get(d.input.key)
+              .collect { case j: Json => j }
+              .toRight(s"the press posted no '${d.input.key}'"),
+            body.conn.toRight("missing conn")
+          ).mapN(PageActions.Asked.Command(d.command, _, _))
       }
       .flatMap(asked =>
         PageActions
@@ -162,6 +171,8 @@ private[runtime] final class PageActions(
             case PageActions.Asked.Service(p) => send(req, slug, conn, p)
             case PageActions.Asked.Choice(key, value, conn) =>
               choose(req, slug, renderer, key, value, conn, pending)
+            case PageActions.Asked.Command(command, input, conn) =>
+              run(req, command, input, conn)
           ).map(end => end.copy(told = end.told.orElse(before.told)))
       )
       .flatMap(_.told.fold(NoContent())(Ok(_)))
@@ -197,6 +208,39 @@ private[runtime] final class PageActions(
       ran = IO.pure(StepEnd.done)
     )(steps.choose(key, value))
   }
+
+  /** A command of a provider of the page's own, which says whom it is for.
+    * Outside the session's steps: what it moves comes in one of those, as a
+    * fetch's new answer.
+    */
+  private def run(
+      req: Request[IO],
+      command: ProviderCommand,
+      input: Json,
+      conn: String
+  ): IO[StepEnd] =
+    (gate.of(req), sessions.get(conn))
+      .flatMapN {
+        case (viewer, Some(session)) =>
+          session.state
+            .map(_.parts.head.fetches)
+            .flatMap(
+              _.liftTo[IO](FHError.badCondition("this page has no providers"))
+            )
+            .flatMap(_.as(viewer).run(command, input))
+            .map(out =>
+              StepEnd(PageActions.outputSignals(req, out), goesOn = true)
+            )
+        case (_, None) =>
+          IO.raiseError(FHError.badCondition(PageActions.NotConnectedMessage))
+      }
+      .recover {
+        case e: FHError if e.status < 500 =>
+          StepEnd(
+            Some(PageActions.actionSignals(req, e.message, None)),
+            goesOn = false
+          )
+      }
 
   /** The pressed node, the client's claim, and the dashboard's renderer. */
   private def pressAt(
@@ -308,7 +352,7 @@ private[runtime] final class PageActions(
           )
         )
     req.bodyText.compile.string
-      .map(io.circe.parser.parse(_).toOption.flatMap(connOf))
+      .map(PageWire.connIn)
       .flatMap {
         case None       => lost(asked)("missing conn")
         case Some(conn) =>
@@ -434,8 +478,22 @@ private[runtime] final class PageActions(
         case e: FHError if e.status < 500 => refuse(e.message)
       }
 
-  private def connOf(body: Json): Option[String] =
-    body.hcursor.get[String](PageWire.ConnSignal).toOption
+  /** Answers this page alone is given have moved: one step of its session, as a
+    * choice is.
+    */
+  def rolled(conn: String, keys: List[FetchKey]): IO[Unit] =
+    inSession(
+      _ => true,
+      servedOf,
+      conn,
+      gone = IO.unit,
+      left = IO.unit,
+      _ => IO.unit,
+      ran = IO.unit
+    )((_, renderer, part, _) => steps.rolled(keys)(renderer, part))
+      .handleErrorWith(e =>
+        logger.error(e)("a page could not be told of its moved answers")
+      )
 
   /** The press is answered within [[Server.SessionWindows]]' `answer`; a call
     * still running then goes on, and its failure is told to the page
@@ -565,6 +623,7 @@ private[runtime] object PageActions {
   enum Asked:
     case Service(call: Renderer.Pressed)
     case Choice(key: VarKey, value: Option[VarValue], conn: String)
+    case Command(command: ProviderCommand, input: Json, conn: String)
 
   /** How a step ended: the signals that tell the page, and whether the next one
     * runs. Only a refusal stops a press (ADR 0019): a call still running, or
@@ -649,6 +708,14 @@ private[runtime] object PageActions {
   private def idParam(req: Request[IO], name: String): Option[String] =
     req.uri.query.params.get(name).filter(IdClaim.matches)
 
+  /** What a command gives back, for the control that pressed: text, as a signal
+    * merges an object into the one before and takes a `null` out.
+    */
+  def outputSignals(req: Request[IO], output: Json): Option[Json] =
+    idParam(req, NodeParam).map(node =>
+      Json.obj(s"_${node}__output" -> Json.fromString(output.noSpaces))
+    )
+
   def actionSignals(
       req: Request[IO],
       message: String,
@@ -710,6 +777,7 @@ private[runtime] object PageActions {
       case ValueType.Int      => j.asNumber.flatMap(_.toLong)
       case ValueType.Real     => j.asNumber.map(_.toDouble)
       case ValueType.Bool     => j.asBoolean
+      case ValueType.Json     => Some(j)
       case ValueType.List(of) =>
         j.asArray.flatMap(_.toList.traverse(as(of, _)))
       case _ => j.asString

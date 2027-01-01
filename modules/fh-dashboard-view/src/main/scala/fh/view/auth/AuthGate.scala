@@ -1,6 +1,7 @@
 package fh.view.auth
 
 import api.homeassistant.ws.domain.HaUser
+import cats.Eq
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{Access, Admits, Shown}
@@ -50,6 +51,16 @@ open class AuthGate(
     trustedProxy: Option[Ipv4Address] = None
 ) {
 
+  /** This gate, asking the same of every page. */
+  def only(access: Access): AuthGate =
+    new AuthGate(
+      sessions,
+      identifyToken,
+      _ => IO.pure(access),
+      ingressUsers,
+      trustedProxy
+    )
+
   def sessionOf(req: Request[IO]): IO[Option[String]] =
     AuthSessions
       .cookieOf(req)
@@ -67,6 +78,16 @@ open class AuthGate(
           case None    => bearerUser(req)
         }
     }
+
+  /** [[of]], and again as it changes under a login. */
+  def viewers(req: Request[IO]): Stream[IO, Option[HaUser]] =
+    Stream
+      .eval(watchable(req))
+      .flatMap(
+        _.fold(Stream.eval(of(req)))(id =>
+          sessions.watch(Some(id), identity)(using Eq.fromUniversalEquals)
+        )
+      )
 
   private def ingressUser(req: Request[IO]): IO[Option[HaUser]] =
     trustedProxy
@@ -141,14 +162,12 @@ open class AuthGate(
       req: Request[IO],
       access: Admits
   ): IO[Stream[IO, Boolean]] =
-    ingressUser(req).flatMap {
-      case Some(_) => IO.pure(Stream.never[IO])
-      case None    =>
-        sessionOf(req).map {
-          case Some(id) => sessions.watch(Some(id), access.permits)
-          case None     => Stream.never[IO]
-        }
-    }
+    watchable(req).map(
+      _.fold(Stream.never[IO])(id => sessions.watch(Some(id), access.permits))
+    )
+
+  private def watchable(req: Request[IO]): IO[Option[String]] =
+    ingressUser(req).flatMap(_.fold(sessionOf(req))(_ => IO.none))
 
   private def session(req: Request[IO]): IO[Option[AuthSession]] =
     AuthSessions.cookieOf(req).flatTraverse(sessions.get)

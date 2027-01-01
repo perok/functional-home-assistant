@@ -63,7 +63,7 @@ private[view] object Evaluator {
       def fetched(f: FetchTemplate): Object = answer(f)
       def variable(name: String): String | Null = noVariable(name)
 
-    /** Variables and no answers: what a chosen window's `by` reads. */
+    /** Variables and no answers: what a chosen input's `by` reads. */
     def of(vars: Map[String, String]): Lookup = new Lookup:
       def fetched(f: FetchTemplate): Object = unanswered.fetched(f)
       def variable(name: String): String | Null = held(vars, name)
@@ -123,9 +123,9 @@ private[view] object Evaluator {
         of: Int => Aggregate
     ): Option[Aggregate] =
       val fetches = e.fetches
-      val viewers = fetches.nonEmpty &&
-        (e.variables.nonEmpty || !fetches.forall(_.closed))
-      Option.unless(posts || viewers)(
+      val unheld = fetches.nonEmpty &&
+        (e.perViewer || !fetches.forall(_.closed.isDefined))
+      Option.unless(posts || unheld)(
         numbered.getOrElseUpdate(e.inputKey, of(numbered.size))
       )
 
@@ -161,7 +161,7 @@ private[view] object Evaluator {
     /** What can move it. */
     def fields: List[EntityRead]
 
-    /** The fetches it reads, each of a window written down. */
+    /** The fetches it reads, each of an input written down. */
     def reads: Set[SlotRead]
 
   object Aggregate:
@@ -280,7 +280,7 @@ private[view] object Evaluator {
       outer: Map[String, Named]
   ): Built[Named] = e.source match
     case Value.Fetch(f) if e.steps.isEmpty =>
-      Right(Named((_, in) => in.fetched(f), ValueType.Series))
+      Right(Named((_, in) => in.fetched(f), f.output))
     case _ =>
       compile(e, scope, outer).map { c =>
         val run = c.run

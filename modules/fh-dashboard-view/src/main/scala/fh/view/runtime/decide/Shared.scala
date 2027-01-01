@@ -9,7 +9,6 @@ import fh.view.runtime.homeassistant.{
 import fh.view.runtime.render.VarEnv
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
-import fh.view.history.Series
 import fh.view.model.{NodeId, SignalId, SlotAsk, SlotRead, SlotValue, Step}
 
 import java.util.concurrent.ConcurrentHashMap
@@ -320,7 +319,7 @@ private[runtime] object Shared {
     private[runtime] def close(): Unit = done = true
 
     private val fetched: Fetched = Evaluator.Lookup.answering(f =>
-      Series.celPoints(have.staged(SlotAsk(f, Step.Json).fixed).value)
+      f.gives.read(have.staged(SlotAsk(f, Step.Json).fixed).value)
     )
 
     private[Shared] def answers(reads: Set[SlotRead]): Option[Fetched] =
@@ -841,7 +840,7 @@ private[runtime] object Decided {
     def fetched(f: fh.view.model.FetchTemplate): Object =
       store.answers.getOrElse(SlotAsk(f, Step.Json).fixed.fetch, null) match
         case null          => Evaluator.unanswered.fetched(f)
-        case a: HeldAnswer => a.points
+        case a: HeldAnswer => a.read(f.gives)
 
     /** Whether it holds an answer to each of `reads`. */
     def answers(reads: Set[SlotRead]): Boolean =

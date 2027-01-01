@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.HistoryProvider
 import cats.data.NonEmptyList
 import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{SourceLog, Viewing}
@@ -62,7 +63,9 @@ class HouseBench {
       os.write.over(ws / Site.EntryFile, HouseBench.Nested)
     }
     json = SourceEval.eval(ws, Site.EntryFile).fold(e => sys.error(e), _.value)
-    val decoded = Site.decode(json).unsafeRunSync()
+    val decoded = Site
+      .decode(json, providers = List(HistoryProvider))
+      .unsafeRunSync()
     served = decoded.islands
       .map((name, d) => name -> d.fold(e => sys.error(e), identity))
       .toMap
@@ -118,7 +121,11 @@ class HouseBench {
 
   @Benchmark
   def reload(bh: Blackhole): Unit =
-    bh.consume(Site.decode(json, live = served).unsafeRunSync())
+    bh.consume(
+      Site
+        .decode(json, providers = List(HistoryProvider), live = served)
+        .unsafeRunSync()
+    )
 
   /** `Dashboard.compiledIn` and the renderer's construction, the source index
     * included: what a boot, a reload or a dump refresh pays per dashboard after

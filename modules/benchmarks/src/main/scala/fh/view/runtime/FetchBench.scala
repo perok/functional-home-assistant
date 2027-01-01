@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
 import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink, VarEnv}
 import fh.view.runtime.session.{Reached, PagePart}
@@ -7,14 +8,13 @@ import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import fh.view.history.{History, SeriesSource}
+import fh.view.history.{Histories, SeriesSource}
 import fh.view.model.{
   SlotType,
   CardDef,
   Dashboard,
   LayoutNode,
   NodeId,
-  FetchTemplate,
   Choice,
   SlotAsk,
   SlotRead,
@@ -23,7 +23,7 @@ import fh.view.model.{
   ValueExpr,
   TemplateSlot
 }
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{Providers, FetchSnapshot}
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.history.Windows
 import fh.view.testkit.Slots
@@ -59,7 +59,7 @@ class FetchBench {
   import FetchBench.*
 
   private var renderer: Renderer = null
-  private var resolver: FetchResolver = null
+  private var resolver: Providers = null
   private var st: Shared = null
   // `st` as a viewer on the declared tab sees it: its panel is open.
   private var tabOpen: (Shared, VarEnv) = null
@@ -72,25 +72,30 @@ class FetchBench {
     val tabEnv = renderer.vars.env(Map.empty)
     tabOpen = (st.viewing(tabEnv), tabEnv)
     resolver = (for {
-      history <- History.create(
-        new SeriesSource {
-          def raw(start: Instant, end: Instant, entityId: String) =
-            IO.pure(
-              List.tabulate(200)(i =>
-                HistoryPoint("1.0", start.plusSeconds(i * 60L))
+      history <- IO(
+        Histories.over(
+          new SeriesSource {
+            def raw(start: Instant, end: Instant, entityId: String) =
+              IO.pure(
+                List.tabulate(200)(i =>
+                  HistoryPoint("1.0", start.plusSeconds(i * 60L))
+                )
               )
-            )
-          def statistics(
-              start: Instant,
-              end: Instant,
-              entityId: String,
-              period: StatisticsPeriod
-          ) = IO.pure(Nil)
-        },
-        // Fixed, so a bucket never rolls mid-run and the warm stays warm.
-        now = IO.pure(asOf)
+            def statistics(
+                start: Instant,
+                end: Instant,
+                entityId: String,
+                period: StatisticsPeriod
+            ) = IO.pure(Nil)
+          },
+          // Fixed, so a bucket never rolls mid-run and the warm stays warm.
+          now = IO.pure(asOf)
+        )
       )
-      r <- FetchResolver.create(history, (_, _) => IO.pure(Svg))
+      r <- Providers
+        .create(List(history), (_, _) => IO.pure(Svg))
+        .allocated
+        .map(_._1)
     } yield r).unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
@@ -121,12 +126,7 @@ class FetchBench {
   private def answer(reads: List[SlotRead]): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty))
     else
-      FetchSnapshot.resolve(
-        resolver,
-        reads,
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      FetchSnapshot.resolve(resolver, reads, Map.empty)
 
   private def plainKeys: List[SourceKey] =
     renderer.entitiesForNode(PlainId, st).map(SourceKey.Entity(_))
@@ -192,7 +192,7 @@ object FetchBench {
   private def fetchOf(entity: String): SourceKey =
     SourceKey.Fetch(
       SlotAsk(
-        FetchTemplate(entity, Choice.Fixed(Windows.day)),
+        HistoryFetch(entity, Choice.Fixed(Windows.day)),
         Step.Json
       ).fixed.key
     )
@@ -216,7 +216,9 @@ object FetchBench {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate(entity, Choice.Fixed(Windows.day))),
+              Value.Fetch(
+                HistoryFetch(entity, Choice.Fixed(Windows.day))
+              ),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw

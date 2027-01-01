@@ -3,6 +3,7 @@
 /// the mode, on a card tinted by how warm the room is.
 module components.climate
 
+import "../core/editor.pkl" as editorMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
 import "../core/layout.pkl" as layout
@@ -36,6 +37,7 @@ function tint(h: hass.ClimateEntity): slotMod.Reading =
 /// The room's temperature and what the heater is doing, on a card in the
 /// room's [[tint]], with the target and the mode under them. One that takes no
 /// single target (a range to keep within) has the mode alone.
+@editorMod.InEditor { title = "Heating card" }
 function controls(h: hass.ClimateEntity): entityMod.EntityCard =
   (entityMod.entityCard(h)) {
     value = slotMod.exprOf(h, "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue(value.state)")
@@ -59,6 +61,7 @@ local function doing(h: hass.ClimateEntity): slotMod.Reading =
 /// HA's thermostat: a ring filled to the target, orange while heating and blue
 /// while cooling, the room's temperature marked on it, the target large in the
 /// middle between a minus and a plus, and the mode below.
+@editorMod.InEditor { title = "Thermostat" }
 function thermostat(h: hass.ClimateEntity): cardMod.Card =
   if (h.target == null)
     throw("c.climate.thermostat: \(h.entity_id) takes no single temperature, so there is none to put on the ring; use c.climate.controls.")

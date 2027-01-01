@@ -6,9 +6,11 @@ import { defineConfig } from "vite"
 // V8 context runs (`JsHost`). Unminified, so a stack trace names the source.
 export default defineConfig({
   // No layout here for a chart to draw in, so `<fh-chart>` stays an element
-  // nobody defined, an empty box: its module is swapped for one
-  // this page has loaded already.
-  resolve: { alias: { "./chart": resolve(import.meta.dirname, "src/test/js/oracle/pre.js") } },
+  // nobody defined, an empty box: its module is swapped for one this page has
+  // loaded already.
+  resolve: {
+    alias: { "./chart": resolve(import.meta.dirname, "src/test/js/oracle/pre.js") },
+  },
   build: {
     target: "es2022",
     outDir: "target/frontend-test",

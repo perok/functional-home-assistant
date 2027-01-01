@@ -173,6 +173,17 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  // As a Back and a Forward in one go do.
+  test("a landing cut short by the next one is no error") {
+    onHome { (page, _) =>
+      IO.blocking(page.evaluate("""() => {
+        document.startViewTransition(() => {})
+        return document.startViewTransition(() => {}).finished
+      }"""))
+        .void
+    }
+  }
+
   test("the fade of a navigation is short: the page takes no taps under it") {
     onHome { (page, _) =>
       for {

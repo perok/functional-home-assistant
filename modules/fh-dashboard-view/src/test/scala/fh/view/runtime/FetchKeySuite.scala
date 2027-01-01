@@ -1,7 +1,8 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
-import fh.view.fetch.{FetchKey, FetchRequest}
+import fh.view.fetch.FetchKey
 import fh.view.history.{ChartStyle, Window, Windows}
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.declared
@@ -24,7 +25,7 @@ class FetchKeySuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate("sensor.t", window)),
+              Value.Fetch(HistoryFetch("sensor.t", window)),
               List(Step.Chart(ChartStyle(width = 600)))
             ),
             `type` = SlotType.TextRaw
@@ -62,12 +63,12 @@ class FetchKeySuite extends munit.FunSuite {
   private def declaredAt(slug: String, node: String) =
     FetchKey.Declared(slug, NodeId.derived(node), "window")
 
-  private val content = FetchTemplate("sensor.t", chosen).key
+  private val content = HistoryFetch("sensor.t", chosen).key
 
   test("a window written down is closed: its key is its request") {
     val d = dash(chart(Choice.Fixed(Windows.day)))
     val key =
-      FetchKey.Closed(FetchRequest.History("sensor.t", Windows.day))
+      FetchKey.Closed(HistoryRequest("sensor.t", Windows.day))
     assertEquals(keys(d), List(key))
     assert(TestRenderer(d).sourceIndex.reads(SourceKey.Fetch(key)))
   }

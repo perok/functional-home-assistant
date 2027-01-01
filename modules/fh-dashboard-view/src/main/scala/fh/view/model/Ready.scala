@@ -93,6 +93,15 @@ object Ready:
         .flatMap(_.bound.variables)
         .toSet
 
+    /** Whether its signals' values are every viewer's at a state version. Not
+      * where it reads a fetch: an answer has a version of its own, so two
+      * viewers at one version of the store may hold different ones.
+      */
+    lazy val signalsShared: Boolean =
+      fetching.isEmpty && !slots.values.exists(s =>
+        s.signal.isDefined && s.chosenSignal.isEmpty && s.bound.perViewer
+      )
+
   /** What a node's nodes slots hold: nodes written down, or one live fill,
     * which is its card's whole template (`validate`).
     */
@@ -244,6 +253,8 @@ object Ready:
 
   final case class SetVarCall(decl: CallDecl.SetVar) extends Step
 
+  final case class CommandCall(decl: CallDecl.Command) extends Step
+
   final case class SequenceCall(decl: CallDecl.Sequence, steps: List[Step])
       extends Call
 
@@ -335,9 +346,8 @@ object Ready:
           val scope = scopes.getOrElse(c.id, Map.empty)
           c.id -> c.slots.values
             .flatMap(_.bound.fetches)
-            .collect {
-              case SlotAsk(f @ FetchTemplate(_, _: Choice.Chosen[?]), _) => f
-            }
+            .map(_.fetch)
+            .filter(_.closed.isEmpty)
             .map(f =>
               f.key -> FetchKey.Open(
                 f.key,
@@ -493,11 +503,13 @@ object Ready:
     private def call(decl: CallDecl): Built[Call] = decl match
       case d: CallDecl.Service  => service(d)
       case d: CallDecl.SetVar   => Right(SetVarCall(d))
+      case d: CallDecl.Command  => Right(CommandCall(d))
       case d: CallDecl.Sequence =>
         d.each
           .traverse {
             case s: CallDecl.Service => service(s)
             case v: CallDecl.SetVar  => Right(SetVarCall(v))
+            case c: CallDecl.Command => Right(CommandCall(c))
           }
           .map(SequenceCall(d, _))
 
@@ -567,7 +579,7 @@ object Ready:
       calls: Map[CallId, Call],
       // Where a session opens a node variable, by its transform.
       initials: Map[Cel.Key, Cel.Program],
-      // Each chosen window's `by`, by its `inputKey`.
+      // What decides each fetch not written down, by its `inputKey`.
       choices: Map[String, Evaluator.Run],
       varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
       // Each chosen fetch's key, by the node reading it and its content.
@@ -578,10 +590,9 @@ object Ready:
       aggregates: Vector[Evaluator.Aggregate]
   ):
     /** The key of the fetch `f` read at `node`. */
-    def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match
-      case Choice.Fixed(w) =>
-        FetchKey.Closed(fh.view.fetch.FetchRequest.History(f.entity, w))
-      case _ =>
+    def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.closed match
+      case Some(request) => FetchKey.Closed(request)
+      case None          =>
         openFetches
           .getOrElse(node, Map.empty)
           .getOrElse(
@@ -591,7 +602,7 @@ object Ready:
             )
           )
 
-    /** What a chosen window's `by` reads over `states` and `in`. */
+    /** What a [[FetchTemplate.by]] reads over `states` and `in`. */
     def answer(
         states: Map[String, EntityState],
         in: Evaluator.Lookup
@@ -600,6 +611,6 @@ object Ready:
         .getOrElse(
           by.inputKey,
           throw fh.view.FHError.internal(
-            "a chosen window the compile did not see"
+            "a chosen input the compile did not see"
           )
         )(null, states, in)

@@ -203,6 +203,13 @@ class PostedRead extends Value {
   hidden js: String
 }
 
+/// What the press posts under [[key]], of whatever shape the command it is for
+/// takes.
+class PostedJson {
+  key: String
+  hidden js: String
+}
+
 /// A call a tap declares (`fh.view.model.CallDecl`), one kind per call.
 abstract class CallDecl {
   kind: String
@@ -227,11 +234,26 @@ class SetVarCall extends CallDecl {
   value: String?
 }
 
+/// What a named provider does, once, at a press. Each provider's module declares
+/// its own, as it does its [[Fetch]]es.
+class Command {
+  provider: String
+  name: String
+}
+
+/// [[command]], given what the press posts as [[input]]. What it gives back is
+/// for the card that pressed (`tapMod.outputSig`).
+class CommandCall extends CallDecl {
+  kind: "Command" = "Command"
+  command: Command
+  input: PostedJson
+}
+
 /// Each of [[steps]] once the one before it is done, a refused one ending the
 /// press.
 class SequenceCall extends CallDecl {
   kind: "Sequence" = "Sequence"
-  steps: List<ServiceCall|SetVarCall>(length > 1)
+  steps: List<ServiceCall|SetVarCall|CommandCall>(length > 1)
 }
 
 /// A call a node places under [[name]], which its template posts with
@@ -432,13 +454,34 @@ const function cssClass(n: String): Slot = new { name = n; themed = true }
 /// reading that names none (`Dashboard.SubjectSlot`).
 const subject: Slot = slot("entity_id")
 
-/// A read of a named provider. Each provider's component module declares its
-/// typed question as a subclass, which the backend decodes by `provider`.
+/// A question to a named provider. Each of a provider's is a subclass in its
+/// module, whose `gives` and `ofSession` say what the server's provider does: the
+/// build compares.
 abstract class Fetch {
   provider: String
+  name: String
+  /// Points, for a chart or an expression, or JSON for a script.
+  gives: "series"|"json"
+  /// Whether each page has an answer of its own, which no decision reads.
+  ofSession: Boolean = false
+  /// What is asked, as the provider takes it, or a [[ChosenInput]] of those.
+  input: Any = null
   /// Entities whose change re-reads whatever reads this. The server cannot see
   /// what an answer depends on, so none unless the provider's option says.
   hidden dependsOn: List<String> = List()
+}
+
+/// An input picked by what `by` reads (`fh.view.model.Choice.Chosen`).
+class ChosenInput {
+  kind: "Chosen" = "Chosen"
+  by: Expr
+  cases: Listing<InputCase>
+  otherwise: Any = null
+}
+
+class InputCase {
+  `is`: String|Boolean|Int
+  value: Any
 }
 
 typealias SlotType = "text"|"textRaw"|"bool"|"number"

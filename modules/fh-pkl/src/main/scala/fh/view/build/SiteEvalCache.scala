@@ -4,7 +4,6 @@ import io.circe.syntax.*
 import io.circe.{Codec, Json, parser}
 
 import java.net.URI
-import java.nio.file.Paths
 import java.security.MessageDigest
 
 import scala.util.Try
@@ -22,7 +21,7 @@ import scala.util.Try
 object SiteEvalCache {
 
   /** Bump when [[PklBuild.eval]] renders differently. */
-  private val Format = "3"
+  private val Format = "5"
 
   private val Kept = 4
 
@@ -33,7 +32,7 @@ object SiteEvalCache {
       s"$name ${if (os.isFile(p)) sha256(os.read.bytes(p)) else "-"}"
     val moduleLines = modules.toList.map { u =>
       if (u.getScheme == "file") {
-        val p = os.Path(Paths.get(u))
+        val p = PklBuild.fileOf(u)
         fileLine(
           if (p.startsWith(dashboardsDir)) p.relativeTo(dashboardsDir).toString
           else p.toString,
@@ -62,13 +61,16 @@ object SiteEvalCache {
     Try(os.read(dir / s"$key.json")).toOption
       .flatMap(parser.decode[Entry](_).toOption)
 
-  /** Best effort: a cache that cannot be written costs the next boot an
+  def write(dir: os.Path, key: String, entry: Entry): Unit =
+    put(dir, key, entry.asJson)
+
+  /** Best effort: a cache that cannot be written costs the next one an
     * evaluation, never this one its result.
     */
-  def write(dir: os.Path, key: String, entry: Entry): Unit = {
+  private[build] def put(dir: os.Path, key: String, entry: Json): Unit = {
     val _ = Try {
       os.makeDir.all(dir)
-      val tmp = os.temp(entry.asJson.noSpaces, dir = dir, deleteOnExit = false)
+      val tmp = os.temp(entry.noSpaces, dir = dir, deleteOnExit = false)
       os.move(
         tmp,
         dir / s"$key.json",
@@ -83,7 +85,7 @@ object SiteEvalCache {
     }
   }
 
-  private def sha256(bytes: Array[Byte]): String =
+  private[build] def sha256(bytes: Array[Byte]): String =
     MessageDigest
       .getInstance("SHA-256")
       .digest(bytes)

@@ -175,7 +175,8 @@ self.addEventListener("fetch", (event) => {
     event.waitUntil(caches.delete(Pages))
     return
   }
-  if (req.method !== "GET" || /^(edit|auth)(\/|$)/.test(path)) return
+  // A provider's pages are the editor's previews, of what is not saved.
+  if (req.method !== "GET" || /^(edit|auth|provider)(\/|$)/.test(path)) return
   if (req.mode === "navigate") {
     const server = fetch(req)
     const kept = store(

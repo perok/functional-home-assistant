@@ -1,6 +1,7 @@
 package fh.view.runtime
 
-import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.history.{HistoryFetch, HistoryRequest}
+import fh.view.runtime.decide.{Shared, VarKey, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.Slots
 
@@ -8,7 +9,7 @@ import fh.view.testkit.DashboardBuilders
 
 import fh.view.testkit.TestCard
 import fh.view.history.Windows
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.model.*
 import io.circe.parser.decode
 
@@ -18,9 +19,10 @@ import io.circe.parser.decode
   */
 class FetchValueSuite extends munit.FunSuite {
 
-  private val history = FetchTemplate("sensor.left", Choice.Fixed(Windows.day))
+  private val history: FetchTemplate =
+    HistoryFetch("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
-    FetchRequest.History("sensor.left", Windows.day),
+    HistoryRequest("sensor.left", Windows.day),
     Step.Json
   )
   // A wash that started at 101 after an idle 0.
@@ -164,7 +166,8 @@ class FetchValueSuite extends munit.FunSuite {
         .contains("reads a live count, condition or fetch")
     )
     val undeclared =
-      history.copy(window =
+      HistoryFetch(
+        "sensor.left",
         DashboardBuilders.chosenBy("window", Windows.presets)
       )
     assert(
@@ -308,7 +311,8 @@ class FetchValueSuite extends munit.FunSuite {
         .contains("'unread' its expression does not read")
     )
     val undeclared =
-      history.copy(window =
+      HistoryFetch(
+        "sensor.left",
         DashboardBuilders.chosenBy("window", Windows.presets)
       )
     assert(
@@ -324,6 +328,45 @@ class FetchValueSuite extends munit.FunSuite {
           )
         )
       ).contains("fetches, so it is read as the answer, with no steps")
+    )
+  }
+
+  test("a signal over a window the viewer chooses is each viewer's own") {
+    val chosen =
+      HistoryFetch(
+        "sensor.left",
+        DashboardBuilders.chosenBy("window", Windows.presets)
+      )
+    val d = dashboard(of(Map("past" -> ValueExpr(Value.Fetch(chosen)))))
+    val r = TestRenderer(
+      d.copy(card = d.card match
+        case c: LayoutNode.Component =>
+          c.copy(
+            vars = DashboardBuilders.declared("window" -> "24h"),
+            id = Some("bar")
+          ))
+    )
+    val answers = Map("24h" -> 101, "7d" -> 303).map((w, top) =>
+      SlotRead(
+        HistoryRequest("sensor.left", Windows.presets(w)),
+        Step.Json
+      ) -> Staged(1L, s"""{"points":[[0,0.0],[60000,$top.0]]}""")
+    )
+    // One version, so what one viewer is sent could reach the next.
+    val at = Shared.of(states("90"))
+    val key = VarKey(NodeId.derived("bar"), "window")
+    val sent = List("24h", "7d", "24h").map { w =>
+      val env = r.vars.env(Map(key -> w))
+      r.signalsFor(
+        NodeId.derived("bar"),
+        at.viewing(env),
+        FetchSnapshot.of(answers, env)
+      ).values
+        .toList
+    }
+    assertEquals(
+      sent.map(_.map(_.toString)),
+      List("101", "303", "101").map(List(_))
     )
   }
 
@@ -351,9 +394,10 @@ class FetchValueSuite extends munit.FunSuite {
     val slot = decode[TemplateSlot](
       """{"source": {"kind": "Entity"}, "steps": [{"kind": "Cel", "src": "size(past)", "wireInputs": {"past": {
         |  "source": {"kind": "Fetch", "fetch": {
-        |  "provider": "history", "entity": "sensor.left", "window": {
+        |  "provider": "history", "name": "series", "gives": "series",
+        |  "ofSession": false, "input": {"entity": "sensor.left", "window": {
         |  "kind": "Statistics", "span": 86400, "period": "5minute",
-        |  "fallback": true}}}}}}]}""".stripMargin
+        |  "fallback": true}}}}}}}]}""".stripMargin
     )
     assertEquals(
       slot.map(_.expr.cels.flatMap(_._2).toMap),

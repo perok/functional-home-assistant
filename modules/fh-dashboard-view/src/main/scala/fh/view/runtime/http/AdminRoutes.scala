@@ -1,5 +1,6 @@
 package fh.view.runtime.http
 
+import fh.view.fetch.Provider
 import cats.effect.IO
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
@@ -17,7 +18,6 @@ import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{Dashboard, NodeId}
 import io.circe.Json
-import io.circe.syntax.*
 import org.http4s.*
 import org.http4s.circe.*
 import org.http4s.dsl.io.*
@@ -27,7 +27,7 @@ import org.typelevel.log4cats.SelfAwareStructuredLogger
 import scala.concurrent.duration.FiniteDuration
 
 /** What only an admin may ask of the running server, the editor's own routes
-  * apart ([[EditorRoutes]]).
+  * apart.
   */
 private[runtime] final class AdminRoutes(
     gate: AuthGate,
@@ -35,6 +35,7 @@ private[runtime] final class AdminRoutes(
     snapshots: Snapshots,
     dumpRefresh: Option[IO[DumpRefresh.Result]],
     minifier: Minifier,
+    providers: List[Provider[?, ?]],
     supervisor: Supervisor[IO],
     answerWithin: FiniteDuration,
     logger: SelfAwareStructuredLogger[IO]
@@ -43,11 +44,6 @@ private[runtime] final class AdminRoutes(
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
     case GET -> Root / "edit" / "node" / slug / id / "debug" =>
       nodeDebug(slug, id)
-
-    case GET -> Root / "edit" / "node" / slug / id / "source" =>
-      site
-        .placeOf(slug, NodeId.derived(id))
-        .flatMap(_.fold(NotFound())(p => Ok(p.asJson)))
 
     // The body is the wire JSON the Pkl layer emits (ADR 0010, persona 4).
     case req @ POST -> Root / "system" / "push" / slug =>
@@ -167,6 +163,7 @@ private[runtime] final class AdminRoutes(
                   defaults,
                   slug = Some(slug),
                   minifier = minifier,
+                  providers = providers,
                   serving = serving.values,
                   placed = d =>
                     PlacedIslands(
@@ -188,7 +185,10 @@ private[runtime] final class AdminRoutes(
 
   private def pushSite(json: Json): IO[Response[IO]] =
     site.serving
-      .flatMap(live => Site.decode(json, minifier = minifier, live = live))
+      .flatMap(live =>
+        Site
+          .decode(json, minifier = minifier, live = live, providers = providers)
+      )
       .flatMap { site =>
         site.islands.collect { case (slug, Left(err)) =>
           s"${Dashboard.called(slug)}: $err"

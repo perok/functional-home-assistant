@@ -86,7 +86,7 @@ class IslandChainSuite extends ServerHarness {
   /** The page at `path`, its stream open and its opening in. */
   private def open(ts: TestServer, path: String): IO[Open] =
     for {
-      doc <- html(ts, path).map(TestServer.Document.of)
+      doc <- html(ts, path).map(TestDashboard.Document.of)
       seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
       opened <- Deferred[IO, Unit]
       resp <- ts.get(doc.stream)
@@ -283,7 +283,7 @@ class IslandChainSuite extends ServerHarness {
       for {
         page <- open(ts, "d/upstairs/bedroom")
         press <- html(ts, "d/upstairs").map(b =>
-          TestServer.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
+          TestDashboard.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
         )
         chosen <- page.sent(
           ts.post(
@@ -509,6 +509,30 @@ class IslandChainSuite extends ServerHarness {
     }
   }
 
+  // A page shows several islands at once, and the next before the last has left.
+  test("an island pushed alone has ids of its own, as the site gives it") {
+    def ids(page: String) =
+      """ id="([^"]*)"""".r.findAllMatchIn(page).map(_.group(1)).toSet
+    server() { ts =>
+      for {
+        built <- html(ts, "d/upstairs/wing/attic")
+        _ <- pushed(
+          ts,
+          "attic",
+          """amends "@fh-dashboard/entry.pkl"
+            |import "@fh-dashboard/components.pkl" as c
+            |card = (c.column) { children { c.title("Pushed") } }
+            |""".stripMargin
+        )
+        own <- html(ts, "d/upstairs/wing/attic")
+      } yield {
+        assert(own.contains("Pushed"), clue = own)
+        assertEquals(ids(own) -- ids(built), Set.empty)
+        assert(ids(own)("attic_c_0"), clue = own)
+      }
+    }
+  }
+
   test("an island that comes to hold others is repainted where it stood") {
     // Its ids start with its name from then on, its root's too.
     val before = house()
@@ -556,7 +580,7 @@ class IslandChainSuite extends ServerHarness {
 
   private def press(ts: TestServer, page: Open, path: String, node: String) =
     html(ts, path)
-      .map(TestServer.pressIn(_, node).getOrElse(fail(s"no press on $node")))
+      .map(TestDashboard.pressIn(_, node).getOrElse(fail(s"no press on $node")))
       .flatMap(url =>
         ts.postResult(
           url,

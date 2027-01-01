@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{Dashboard, LayoutNode, PagePath, SitePaths, Theme}
@@ -17,7 +18,9 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     evaluated(s"card = (c.islands) { islands {\n$islands\n} }")
 
   private def decodedSite(body: String): IO[Site.Decoded] =
-    evaluated(body).flatMap(Site.decode(_))
+    evaluated(body).flatMap(
+      Site.decode(_, providers = List(HistoryProvider))
+    )
 
   private def evaluated(body: String): IO[io.circe.Json] =
     IO.blocking(
@@ -245,7 +248,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           )
           assert(
             why.contains(
-              s"the pages are ${(names ++ List("up", "up/room")).mkString(", ")}"
+              s"the pages are ${(names ++ List("up", "up/room") ++ AdminSite.pages.map(_.text)).mkString(", ")}"
             ),
             clue = (where, why)
           )
@@ -260,11 +263,15 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     for {
       both <- siteJson(s"""$linking
         |  ["up"] = room""".stripMargin)
-      before <- Site.decode(both)
+      before <- Site.decode(both, providers = List(HistoryProvider))
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 3)
       alone <- siteJson(linking)
-      after <- Site.decode(alone, live = live)
+      after <- Site.decode(
+        alone,
+        providers = List(HistoryProvider),
+        live = live
+      )
     } yield assert(
       after.islands.toMap.apply("home").left.exists(_.contains("'up'")),
       clue = after.islands
@@ -416,10 +423,14 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         )
       )
     for {
-      before <- site("day").flatMap(Site.decode(_))
+      before <- site("day").flatMap(
+        Site.decode(_, providers = List(HistoryProvider))
+      )
       live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
       _ = assertEquals(live.size, 4, clue = before.islands)
-      after <- site("night").flatMap(Site.decode(_, live = live))
+      after <- site("night").flatMap(
+        Site.decode(_, providers = List(HistoryProvider), live = live)
+      )
     } yield assertEquals(
       after.islands.collect {
         case (n, Right(v)) if v.dashboard ne live(n).dashboard => n
@@ -438,7 +449,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           .top
           .get
       )
-      .flatMap(Site.decode(_))
+      .flatMap(Site.decode(_, providers = List(HistoryProvider)))
       .map(d =>
         assert(
           failures(d)("reader").contains("island 'up' does not build"),
@@ -464,12 +475,47 @@ class PlacedIslandsSuite extends DumpOnTimeout {
             |""".stripMargin
         )
         .value
-    ).flatMap(Site.decode(_).attempt)
-      .map(r =>
-        assert(
-          r.left.exists(_.getMessage.contains("'loop' is inside itself")),
-          clue = r
-        )
+    ).flatMap(
+      Site.decode(_, providers = List(HistoryProvider)).attempt
+    ).map(r =>
+      assert(
+        r.left.exists(_.getMessage.contains("'loop' is inside itself")),
+        clue = r
       )
+    )
+  }
+
+  test("a link may go to the add-on's own pages, and no island has their key") {
+    val linking =
+      s"""["home"] { card = c.button("Edit", c.view.navigate("${AdminSite.editor.text}")) }"""
+    val key = AdminSite.editor.keys.head
+    def refused(islands: String): IO[String] =
+      decoded(islands).attempt.map(
+        _.fold(_.getMessage, d => fail(s"not refused: ${d.paths}"))
+      )
+    for {
+      linked <- decoded(linking)
+      _ = assertEquals(failures(linked), Map.empty)
+      why <- refused(s"""["$key"] { card = c.title("Mine") }""")
+      _ = assert(
+        why.contains(s"the key '$key' is the add-on's own"),
+        clue = why
+      )
+      // It is the site's own keys that are taken, not an island's further in.
+      deeper <- decoded(
+        s"""["up"] { card = (c.islands) { islands { ["$key"] { card = c.title("Mine") } } } }"""
+      )
+      _ = assertEquals(failures(deeper), Map.empty)
+      pushed = PlacedIslands(
+        linked.islands
+          .map((name, d) => name -> d.map(_.dashboard))
+          .toMap
+          .updated(key, deeper.islands.toMap.apply(key).map(_.dashboard)),
+        linked.paths.of(linked.slugs.toSet + key)
+      ).alone(key)
+    } yield assert(
+      pushed.left.exists(_.contains(s"the key '$key' is the add-on's own")),
+      clue = pushed
+    )
   }
 }

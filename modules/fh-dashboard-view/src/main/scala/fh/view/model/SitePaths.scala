@@ -12,10 +12,14 @@ import io.circe.derivation.ConfiguredDecoder
   * @param rooted
   *   whether the site's own island is round every page. Not while no site has
   *   evaluated.
+  * @param beside
+  *   the pages of the add-on's own site, which a link may go to and whose first
+  *   key is no island's of this one
   */
 final case class SitePaths(
     holes: Map[String, SitePaths.Hole],
-    rooted: Boolean = false
+    rooted: Boolean = false,
+    beside: List[PagePath] = Nil
 ) derives CanEqual:
   import SitePaths.*
 
@@ -38,6 +42,16 @@ final case class SitePaths(
       NonEmptyList
         .fromList(Option.when(rooted)(Site).toList ++ way.map(_._2))
         .map(Place(PagePath(way.map(_._1)), _))
+    )
+
+  def leadsTo(path: PagePath): Boolean =
+    at(path).isDefined || beside.contains(path)
+
+  /** Why `name` cannot be the key of an island among the site's own. */
+  def taken(name: String): Option[String] =
+    Option.when(beside.exists(_.keys.headOption.contains(name)))(
+      s"the key '$name' is the add-on's own, for its pages at d/$name — give " +
+        "the island another"
     )
 
   /** Every path there is, the default page's first. One that stops where a hole
@@ -72,7 +86,7 @@ final case class SitePaths(
     val placed =
       (site.islands.values ++ inside.values.flatMap(_.islands.values)).toSet
     val loose = (served -- placed - Site).map(n => n -> n).toMap
-    SitePaths(
+    copy(
       inside.updated(Site, only(site, loose).defaulting),
       rooted = served(Site)
     )
@@ -107,9 +121,12 @@ object SitePaths:
       derives CanEqual
 
   /** `holes` by the island each is in. Refused where an island is inside
-    * itself, whose pages would have no end.
+    * itself, whose pages would have no end, or is where a page of `beside` is.
     */
-  def from(holes: Map[String, Hole]): Either[String, SitePaths] =
+  def from(
+      holes: Map[String, Hole],
+      beside: List[PagePath]
+  ): Either[String, SitePaths] =
     def again(name: String, around: List[String]): Option[String] =
       if (around.contains(name)) Some(name)
       else
@@ -118,15 +135,20 @@ object SitePaths:
           .toList
           .flatMap(_.islands.values.toList.distinct)
           .collectFirstSome(again(_, name :: around))
+    val paths = SitePaths(
+      holes.updatedWith(Site)(_.map(_.defaulting)),
+      rooted = true,
+      beside
+    )
     holes.keys.toList.sorted
       .collectFirstSome(again(_, Nil))
       .map(name => s"the island '$name' is inside itself")
-      .toLeft(
-        SitePaths(
-          holes.updatedWith(Site)(_.map(_.defaulting)),
-          rooted = true
-        )
+      .orElse(
+        holes
+          .get(Site)
+          .flatMap(_.islands.keys.toList.sorted.collectFirstSome(paths.taken))
       )
+      .toLeft(paths)
 
   /** Every island among the site's own, `default` shown at `/`. */
   def flat(default: Option[String]): SitePaths =

@@ -6,7 +6,14 @@ import io.github.iltotore.iron.autoRefine
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.history.{ChartStyle, History, Series, SeriesSource, Windows}
+import fh.view.history.{
+  ChartStyle,
+  Histories,
+  HistoryRequest,
+  Series,
+  SeriesSource,
+  Windows
+}
 import fh.view.model.Step
 import io.circe.Json
 import io.circe.syntax.*
@@ -18,7 +25,7 @@ import io.circe.syntax.*
 class StageCacheSuite extends DumpOnTimeout {
 
   private def question(entity: String): FetchRequest =
-    FetchRequest.History(entity, Windows.day)
+    HistoryRequest(entity, Windows.day)
 
   private val q = question("sensor.t")
 
@@ -48,15 +55,16 @@ class StageCacheSuite extends DumpOnTimeout {
       draw: (Series, ChartStyle) => IO[String],
       failureTtl: scala.concurrent.duration.FiniteDuration =
         SharedCache.FailureTtl
-  ): IO[FetchResolver] =
-    History
-      .create(unused)
-      .flatMap(FetchResolver.create(_, draw, failureTtl))
+  ): IO[Providers] =
+    Providers
+      .create(List(Histories.over(unused)), draw, failureTtl)
+      .allocated
+      .map(_._1)
 
   private def fixture(
       draw: (Series, ChartStyle) => IO[String] = (_, s) =>
         IO.pure(s"<svg>${s.width}</svg>")
-  ): IO[(FetchResolver, Ref[IO, Int])] =
+  ): IO[(Providers, Ref[IO, Int])] =
     for {
       draws <- Ref[IO].of(0)
       r <- resolver((series, style) =>
@@ -65,14 +73,17 @@ class StageCacheSuite extends DumpOnTimeout {
     } yield (r, draws)
 
   private def stage(
-      r: FetchResolver,
+      r: Providers,
       request: FetchRequest,
       st: Step.FetchStage,
       version: Long,
       answer: Json = data
   ): IO[String] =
-    r.stage(FetchIdentity.Instance, request, st, Answer(version, answer))
-      .map(_.value)
+    r.stage(
+      request,
+      st,
+      Answer(version, answer, Holds.Always)
+    ).map(_.value)
 
   test("ten viewers of one version cost one drawing") {
     // Every session resolves for itself, so without this every page open would

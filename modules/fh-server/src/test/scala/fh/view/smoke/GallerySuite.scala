@@ -2,6 +2,7 @@ package fh.view.smoke
 
 import cats.effect.IO
 import com.microsoft.playwright.{Browser, Locator, Page}
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.{
   AriaRole,
   ColorScheme,
@@ -11,6 +12,7 @@ import fh.view.build.PklBuild
 import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
 import fh.view.smoke.BrowserSuite.asJsStrings
+import fh.view.testkit.SmokeDashboard.InterFont
 import fh.view.testkit.{FixtureEntries, PklFixture, Scene, VisualSnapshot}
 import io.circe.parser
 import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
@@ -115,9 +117,14 @@ class GallerySuite extends SmokeSuite {
       e.source,
       e.entities,
       settings = BareThemeSmokeSuite.Settings
+        .replace("Theme {}", s"Theme { stylesheets { \"$InterFont\" } }")
     )
     withPageOn(served, viewport) { (page, _) =>
       IO.blocking {
+        // The system's own font is another machine's.
+        page.addStyleTag(
+          new Page.AddStyleTagOptions().setContent("body{font-family:Inter}")
+        )
         ready(page)
         VisualSnapshot.check("page/parts-bare", whole(page))
       }
@@ -148,8 +155,55 @@ class GallerySuite extends SmokeSuite {
           panel.waitFor()
           page.mouse().move(0, 0)
           seen ++= visibleCards(page.locator("[data-card=popup]:visible"))
-          VisualSnapshot.check(s"page/$name", panel.screenshot(steady))
+          VisualSnapshot.check(
+            s"page/$name",
+            panel.screenshot(
+              steady.setStyle(
+                s"$HideClock .fh-entity-info-id{font-family:Inter!important}"
+              )
+            )
+          )
         }
+      }
+    }
+  }
+
+  // On a page of the theme's, none of which reaches it.
+  test("the editor looks right") {
+    def entry(rest: String) =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |$rest
+         |""".stripMargin
+    val served = TestServer.servedWorkspace(
+      "home",
+      entry("access = c.access.public\ncard = c.title(\"Home\")"),
+      Nil,
+      others = List(
+        "manage" -> entry("access = c.access.admin\ncard = c.admin.editor")
+      ),
+      bars = """nav = c.button("Home", c.view.navigate("home"))"""
+    )
+    withPageOn(served, Some(1200 -> 700)) { (page, ts) =>
+      IO.blocking {
+        page.navigate(s"${signedIn(page, ts)}/d/manage")
+        assertThat(
+          page
+            .frameLocator("#fh-preview-frame")
+            .locator("h1, h2, .fh-title")
+            .first
+        ).isVisible()
+        assertThat(page.locator(".cm-line .hl-keyword").first).isVisible()
+        settle(page)
+        // A served workspace does not say which card is which.
+        seen += "editor"
+        val steady = new Page.ScreenshotOptions()
+          // What says that the cards are looked up comes and goes, and the
+          // system's fonts, which the editor uses, are another machine's.
+          .setStyle(
+            "#fh-status-cards { visibility: hidden } #fh-tree * { font-family: Inter !important }"
+          )
+        VisualSnapshot.check("page/editor", page.screenshot(steady))
       }
     }
   }

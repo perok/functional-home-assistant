@@ -129,6 +129,7 @@ import "core/shell.pkl"
 /// author chose under any theme: the cards emit its `mdi mdi-x` classes. ~500 KB
 /// for a few dozen used glyphs: the way out is to inline the used icons as SVG
 /// paths at build time (`@mdi/js`), since every icon name is known then.
+/// The editor offers the icons of the same version (`package.json`).
 const local mdiVersion: String = "7.4.47"
 const mdiCdn: String =
   "https://cdn.jsdelivr.net/npm/@mdi/font@\(mdiVersion)/css/materialdesignicons.min.css"

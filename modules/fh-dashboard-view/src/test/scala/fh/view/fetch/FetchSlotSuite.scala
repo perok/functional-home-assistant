@@ -1,5 +1,6 @@
 package fh.view.fetch
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.Evaluator
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.TestRenderer
@@ -10,7 +11,7 @@ import fh.view.testkit.Slots
 import fh.view.testkit.TestCard
 import fh.view.testkit.Conds
 
-import fh.view.fetch.{FetchRequest, FetchSnapshot}
+import fh.view.fetch.FetchSnapshot
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
 import fh.view.model.{
@@ -34,7 +35,14 @@ import fh.view.model.{
   TemplateSlot
 }
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
-import fh.view.history.{ChartStyle, History, SeriesSource, Window, Windows}
+import fh.view.history.{
+  ChartStyle,
+  Histories,
+  HistoryProvider,
+  SeriesSource,
+  Window,
+  Windows
+}
 import fh.view.runtime.{choosing, viewedOf}
 import io.github.iltotore.iron.*
 import fh.view.FHError
@@ -58,11 +66,11 @@ class FetchSlotSuite extends DumpOnTimeout {
     * assertions stay about the fetch slot, not variables. Named by preset.
     */
   private def chart(window: String = "24h") =
-    FetchTemplate("sensor.t", Choice.Fixed(Windows.presets(window)))
+    HistoryFetch("sensor.t", Choice.Fixed(Windows.presets(window)))
 
   /** What the caches and the render key see. */
   private def resolved(window: String = "24h") =
-    FetchRequest.History("sensor.t", Windows.presets(window))
+    HistoryRequest("sensor.t", Windows.presets(window))
 
   private def ask(window: String = "24h", width: Int = 600) =
     SlotAsk(chart(window), drawn(width))
@@ -198,20 +206,24 @@ class FetchSlotSuite extends DumpOnTimeout {
       fetches: Ref[IO, Int],
       draws: Ref[IO, Int],
       failWidth: Option[Int] = None
-  ): IO[FetchResolver] =
+  ): IO[Providers] =
     for {
-      history <- History.create(
-        source((_, _) => fetches.update(_ + 1).as(Nil)),
-        now = IO.pure(Instant.EPOCH)
-      )
-      r <- FetchResolver.create(
-        history,
-        (_, style) =>
-          draws.update(_ + 1) *>
-            (if (failWidth.contains(style.width))
-               IO.raiseError(RuntimeException("no drawing"))
-             else IO.pure(s"<svg>${style.width}</svg>"))
-      )
+      r <- Providers
+        .create(
+          List(
+            Histories.over(
+              source((_, _) => fetches.update(_ + 1).as(Nil)),
+              now = IO.pure(Instant.EPOCH)
+            )
+          ),
+          (_, style) =>
+            draws.update(_ + 1) *>
+              (if (failWidth.contains(style.width))
+                 IO.raiseError(RuntimeException("no drawing"))
+               else IO.pure(s"<svg>${style.width}</svg>"))
+        )
+        .allocated
+        .map(_._1)
     } yield r
 
   test("two sizes of one window are ONE fetch and TWO drawings") {
@@ -221,12 +233,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       fetches <- Ref[IO].of(0)
       draws <- Ref[IO].of(0)
       r <- resolver(fetches, draws)
-      f <- FetchSnapshot.resolve(
-        r,
-        List(wide, narrow),
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      f <- FetchSnapshot.resolve(r, List(wide, narrow), Map.empty)
       counts <- (fetches.get, draws.get).tupled
     } yield {
       assertEquals(counts, (1, 2))
@@ -240,30 +247,29 @@ class FetchSlotSuite extends DumpOnTimeout {
     // drawings apart.
     def sensor(e: String) =
       SlotAsk(
-        FetchTemplate(e, Choice.Fixed(Windows.day)),
+        HistoryFetch(e, Choice.Fixed(Windows.day)),
         drawn()
       )
     val a = sensor("sensor.a")
     val b = sensor("sensor.b")
     val reads = List(a, b).map(_.fixed)
     for {
-      history <- History.create(
-        source { (entityId, end) =>
-          val v = if (entityId == "sensor.a") "1.0" else "2.0"
-          IO.pure(List(HistoryPoint(v, end)))
-        },
-        now = IO.pure(Instant.EPOCH)
-      )
-      r <- FetchResolver.create(
-        history,
-        (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
-      )
-      f <- FetchSnapshot.resolve(
-        r,
-        reads,
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      r <- Providers
+        .create(
+          List(
+            Histories.over(
+              source { (entityId, end) =>
+                val v = if (entityId == "sensor.a") "1.0" else "2.0"
+                IO.pure(List(HistoryPoint(v, end)))
+              },
+              now = IO.pure(Instant.EPOCH)
+            )
+          ),
+          (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
+        )
+        .allocated
+        .map(_._1)
+      f <- FetchSnapshot.resolve(r, reads, Map.empty)
     } yield {
       assertEquals(f.staged(a.fixed).value, "<svg>1.0</svg>")
       assertEquals(f.staged(b.fixed).value, "<svg>2.0</svg>")
@@ -278,12 +284,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       fetches <- Ref[IO].of(0)
       draws <- Ref[IO].of(0)
       r <- resolver(fetches, draws)
-      f <- FetchSnapshot.resolve(
-        r,
-        List(raw),
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      f <- FetchSnapshot.resolve(r, List(raw), Map.empty)
       d <- draws.get
     } yield {
       assertEquals(d, 0)
@@ -304,12 +305,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       fetches <- Ref[IO].of(0)
       draws <- Ref[IO].of(0)
       r <- resolver(fetches, draws, failWidth = Some(1))
-      f <- FetchSnapshot.resolve(
-        r,
-        List(ok, bad),
-        Map.empty,
-        FetchIdentity.Instance
-      )
+      f <- FetchSnapshot.resolve(r, List(ok, bad), Map.empty)
     } yield {
       assertEquals(f.staged(ask(width = 600).fixed).value, "<svg>600</svg>")
       assertEquals(
@@ -363,7 +359,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         .map(r =>
           Windows.presets
             .collectFirst {
-              case (k, w) if r.fetch == FetchRequest.History("sensor.t", w) => k
+              case (k, w) if r.fetch == HistoryRequest("sensor.t", w) => k
             }
             .getOrElse(fail(s"not a preset: ${r.fetch}"))
         )
@@ -383,13 +379,18 @@ class FetchSlotSuite extends DumpOnTimeout {
       )
     )
 
-  test("an unknown provider fails the decode, naming the ones that exist") {
+  test("an unknown provider fails the build, naming the ones that exist") {
     // Otherwise the slot renders empty forever and never enters the key: a
     // blank chart with nothing saying why.
-    val err = io.circe.parser
-      .decode[FetchTemplate]("""{"provider": "forecast"}""")
-      .fold(_.getMessage, t => fail(s"decoded $t"))
-    assert(err.contains("unknown fetch provider"), clue = err)
+    val asked = io.circe.parser
+      .decode[FetchTemplate](
+        """{"provider": "forecast", "name": "week", "gives": "json", "ofSession": false}"""
+      )
+      .fold(throw _, identity)
+    val err = dashboard(TemplateSlot(ValueExpr(Value.Fetch(asked))))
+      .undeclared(List(HistoryProvider))
+      .mkString
+    assert(err.contains("unknown provider"), clue = err)
     assert(err.contains("history"), clue = err)
   }
 
@@ -425,7 +426,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       TemplateSlot(
         ValueExpr(
           Value.Fetch(
-            FetchTemplate(
+            HistoryFetch(
               "sensor.t",
               Choice.Fixed(Window.Statistics(3600L, StatisticsPeriod.Hour))
             )
@@ -434,7 +435,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         ),
         `type` = SlotType.TextRaw
       )
-    ).validate()
+    ).undeclared(List(HistoryProvider))
     assert(errs.exists(_.contains("shorter than the span")), clue = errs)
   }
 }

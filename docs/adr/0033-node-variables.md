@@ -38,7 +38,9 @@ string convention in the browser, or buried in a CEL string, could not be.
    that reads a variable declared differently around each.
 9. A value is per viewer, kept on the session and addressed by declarer and name, so a write to an
    inner declaration cannot move a reader of an outer one.
-10. Only a viewer's choice writes a value — a press of a declared choice, a `v.` link, or what a
+10. Two variables are the page's, and no node declares them: `page_path` (ADR 0002) and who is
+    looking, which only an access rule reads (ADR 0023). The session sets them.
+11. Only a viewer's choice writes any other value — a press of a declared choice, a `v.` link, or what a
     reconnect carries — and every reader in the island that declares it must accept it, or the write is
     refused. An island inside never refuses one.
 
@@ -123,8 +125,8 @@ own, reads the ask while one is out, and is written for the viewer in the docume
 `Value.Var(name)` reads the viewer's value, beside entity, fetch and literal sources (ADR 0035).
 **An expression is decided where its most local source lives**: one reading only entities, fetches
 and literals is decided once per state version for every viewer; one reading a variable is decided
-per viewer. So a variable read stands only where bytes render per viewer — `validate` refuses one
-in a call (evaluated once, for the press), in any signal slot (shared by name), and on structure.
+per viewer, a signal's value included (ADR 0017). `validate` refuses one in a call (evaluated once, for
+the press) and in the bytes of a card holding regions (never rendered again).
 
 A pick, a set's guard or order, and a slot's `valueWhile` may read a variable: each is then decided
 at the viewer's values, kept in that session's decisions, and what changed logged in its own log; a write

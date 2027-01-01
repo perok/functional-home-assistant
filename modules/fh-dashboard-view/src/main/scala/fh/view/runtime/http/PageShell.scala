@@ -1,10 +1,10 @@
 package fh.view.runtime.http
 
 import cats.effect.IO
-import fh.view.model.{ClientModule, PagePath}
+import fh.view.model.{JsModule, PagePath}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
-import fh.view.build.Site
+import fh.view.build.{AdminSite, Site}
 import io.circe.Json
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -117,8 +117,8 @@ private[runtime] object PageShell {
   }
 
   // The browser runs a module once however often it is imported.
-  private def importCalls(modules: List[ClientModule]): String =
-    modules.map(m => s"import('./${FrontendAssets.url(m.entry)}');").mkString
+  private def importCalls(modules: List[JsModule]): String =
+    modules.map(m => s"import('./${m.url}');").mkString
 
   /** The page's module scripts, in the head so the browser has them early, and
     * in order: what a shown card needs is there when Datastar's module defines
@@ -127,10 +127,10 @@ private[runtime] object PageShell {
     * ignores it. The rest waits for the page, or a popup nobody opened would
     * delay it.
     */
-  def moduleTags(shown: Set[ClientModule], all: List[ClientModule]): String = {
+  def moduleTags(shown: Set[JsModule], all: List[JsModule]): String = {
     val (now, later) = all.partition(shown)
     val hold = if (now.isEmpty) "" else """ blocking="render""""
-    val tags = (now.map(m => FrontendAssets.url(m.entry)) :+ DatastarScript)
+    val tags = (now.map(_.url) :+ DatastarScript)
       .map(src => s"""  <script type="module"$hold src="$src"></script>""")
     val rest = Option.when(later.nonEmpty)(
       s"  <script>addEventListener('load',()=>{${importCalls(later)}})</script>"
@@ -216,7 +216,7 @@ private[runtime] object PageShell {
          |    <h1>Island $title failed to build</h1>
          |    <pre>${PageShell.escapeHtml(message)}</pre>
          |    <p>Fix the source in the editor — the dashboard reloads automatically.</p>
-         |    <p><a href="edit/file/${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
+         |    <p><a href="${AdminSite.editor.url}?file=${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
          |  </div>
          |</body>
          |</html>""".stripMargin
@@ -230,7 +230,7 @@ private[runtime] object PageShell {
   def pageInto(
       out: Sink,
       path: PagePath,
-      // Its last island, which names the page and is what `/edit` opens.
+      // Its last island, which names the page and is what the editor opens.
       slug: String,
       bodyInto: Sink => Unit,
       // [[PageShell.moduleTags]].
@@ -274,11 +274,14 @@ private[runtime] object PageShell {
     ).mkString("\n")
     val baseHref = ingressPrefix.fold("/")(p => s"$p/")
     val pageTitle = PageShell.titleTag(head.title)
+    // Not from the editor's preview: a worker keeps to the base it was
+    // registered from, and a draft's is gone with its editor.
+    val worker =
+      if (editMode) "" else s"<script>${PageShell.swRegisterCall}</script>"
     val editAssets =
       if (!editMode) ""
       else
-        s"""<link rel="stylesheet" href="edit/overlay.css">
-           |<script>window.__FH_EDIT__={"slug":"$slug","base":"$baseHref"};</script>
+        s"""<script>window.__FH_EDIT__={"slug":"$slug","base":"$baseHref"};</script>
            |<script src="${FrontendAssets.url(
             "overlay"
           )}"></script>""".stripMargin
@@ -350,7 +353,7 @@ private[runtime] object PageShell {
        |  <link rel="icon" href="icon-192.png">
        |  $pageTitle
        |  <script>${PageShell.ShellScript}</script>
-       |  <script>${PageShell.swRegisterCall}</script>
+       |  $worker
        |$links
        |$moduleTags
        |</head>

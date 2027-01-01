@@ -1,5 +1,6 @@
 package fh.view.runtime.http
 
+import api.homeassistant.ws.domain.HaUser
 import api.homeassistant.HomeAssistantApi
 import cats.effect.{IO, Resource}
 import cats.effect.kernel.Ref
@@ -25,8 +26,7 @@ import fh.view.runtime.session.{
 import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.FetchResolver
+import fh.view.fetch.{Instance, Lives, Provider, Providers}
 import fh.view.model.{
   Access,
   CallId,
@@ -78,14 +78,25 @@ class Server(
     tracer: Tracer[IO] = Tracer.noop,
     loggerFactory: LoggerFactory[IO] = Logging.console,
     meters: Meters = Meters.noop,
-    fetches: Option[FetchResolver] = None,
-    minifier: Minifier = Minifier.none
+    fetches: Option[Providers] = None,
+    minifier: Minifier = Minifier.none,
+    // What its site goes by, where that is not the workspace's ([[beside]]).
+    besideAs: Option[String] = None,
+    // What each session has an instance of; one of a site beside has none.
+    providers: List[Provider.Placed] = Nil
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
 
   private val snapshots =
-    Snapshots(stateStore, site, sessions, fetches, logger)
+    Snapshots(
+      stateStore,
+      site,
+      sessions,
+      fetches,
+      besideAs.fold("")(_ + "/"),
+      logger
+    )
   private val steps =
     SessionSteps(stateStore, site, snapshots, assets, healthy, logger)
   private val taps =
@@ -109,6 +120,7 @@ class Server(
     assets,
     healthy,
     windows,
+    fetchesFor,
     tracer,
     meters,
     logger
@@ -120,6 +132,7 @@ class Server(
       snapshots,
       dumpRefresh,
       minifier,
+      providers.map(_.provider),
       supervisor,
       windows.answer,
       logger
@@ -207,7 +220,54 @@ class Server(
       req,
       Requirement.FromSite(Shown.Page(path)),
       AuthGate.orLogIn(req)
-    )(pages.pageResponse(path, req))
+    )(gate.of(req).flatMap(pages.pageResponse(path, _, req)))
+
+  /** Whether a page of this server's goes by `conn`. */
+  private[runtime] def has(conn: String): IO[Boolean] =
+    sessions.get(conn).map(_.isDefined)
+
+  /** The pages open now: one whose stream has ended is not. */
+  private[runtime] def openPages: IO[Set[PagePath]] =
+    sessions.all.flatMap(
+      _.values.toList
+        .traverseFilter(s =>
+          (s.tenure.get, s.state).mapN {
+            case (Tenure.Fresh | Tenure.Held(_), state) => Some(state.path)
+            case _                                      => None
+          }
+        )
+        .map(_.toSet)
+    )
+
+  /** A server of another site, for admins alone: pages and sessions of its own,
+    * over the same home.
+    */
+  def beside(
+      name: String,
+      other: LiveSite,
+      providers: List[Provider.Placed] = Nil
+  ): Resource[IO, Server] =
+    Sessions.create.toResource.flatMap(own =>
+      Server.withSite(
+        actions,
+        stateStore,
+        other,
+        own,
+        gate.only(Access.Admin),
+        assets,
+        healthy,
+        SystemPkl.empty,
+        None,
+        windows,
+        tracer,
+        loggerFactory,
+        Meters.noop,
+        fetches,
+        minifier,
+        besideAs = Some(name),
+        providers = providers
+      )
+    )
 
   /** Test seam: a doorbell pull with no stream waiting on one. */
   private[runtime] def pull(session: Session): IO[List[SseFrame]] =
@@ -334,7 +394,7 @@ class Server(
       pageOpt <- site.pageOf(path)
       // Only for a stream that will run: nothing else gives a session back.
       adopted <- pageOpt.traverse(page =>
-        adoptOrMint(page, conn).tupleLeft(page)
+        adoptOrMint(page, conn, gate.of(req)).tupleLeft(page)
       )
       _ <- PageWire
         .cursorAnomaly(req)
@@ -383,6 +443,14 @@ class Server(
                   .concurrently(
                     healthy.discrete.changes
                       .evalMap(h => session.run(steps.tellHaDown(!h)))
+                  )
+                  // It may have changed while no stream was here. Not knowing it
+                  // leaves the page as it is.
+                  .concurrently(
+                    gate
+                      .viewers(req)
+                      .handleErrorWith(_ => Stream.empty)
+                      .evalMap(v => session.run(steps.seenBy(v)))
                   )
                   .merge(heldOf(req))
                   .merge(keepAliveComments))
@@ -598,7 +666,11 @@ class Server(
     * so its opening repaints (bytes, never staleness). The reaper may win the
     * race with the adopt for the same reason.
     */
-  private def adoptOrMint(page: LivePage, conn: String): IO[(Session, Int)] =
+  private def adoptOrMint(
+      page: LivePage,
+      conn: String,
+      viewer: IO[Option[HaUser]]
+  ): IO[(Session, Int)] =
     sessions
       .get(conn)
       .flatMap(_.flatTraverse(s => s.adopt.map(_.map(s -> _))))
@@ -606,12 +678,41 @@ class Server(
         case Some(adopted) => IO.pure(adopted)
         // A session minted by its own stream is Held(1) from birth.
         case None =>
-          Session
-            .create(SessionState.on(page), supervisor, logger)
+          (viewer, fetchesFor(conn))
+            .flatMapN((v, own) =>
+              Session.create(SessionState.on(page, v, own), supervisor, logger)
+            )
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
       }
+
+  /** What answers the session of `conn`: what is shared, and an instance of its
+    * own of each provider. It looks the session up by name, so it can be had
+    * before the session is.
+    */
+  private def fetchesFor(conn: String): IO[Option[Providers]] = {
+    val each = providers.filter(_.provider.lives == Lives.WithSession)
+    fetches
+      .traverse(shared =>
+        each
+          .traverse(p =>
+            Instance
+              .whileShown(
+                p.open,
+                keys => supervisor.supervise(taps.rolled(conn, keys)).void,
+                keys =>
+                  sessions
+                    .get(conn)
+                    .flatMap(_.existsM(snapshots.shows(_, keys))),
+                windows.linger,
+                supervisor
+              )
+              .map(i => p.provider.name -> (p.provider.access, i))
+          )
+          .map(own => shared.withOwn(own.toMap))
+      )
+  }
 
   /** A stream registers the session it minted only once its body runs. One that
     * never does (the slug is not served, or the response was dropped first)
@@ -695,8 +796,10 @@ object Server {
       tracer: Tracer[IO],
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
-      fetches: Option[FetchResolver],
-      minifier: Minifier = Minifier.none
+      fetches: Option[Providers],
+      minifier: Minifier = Minifier.none,
+      besideAs: Option[String] = None,
+      providers: List[Provider.Placed] = Nil
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -716,11 +819,15 @@ object Server {
         loggerFactory,
         meters,
         fetches,
-        minifier
+        minifier,
+        besideAs,
+        providers
       )
       _ <- server.dashboardSteps.compile.drain.background
-      // Beside the ticks, so one slow answer holds up no other key's.
+      // Beside the ticks, so one slow answer holds up no other key's. A tick is
+      // told once, and the store hands it on to the other sites' steps.
       _ <- fetches
+        .filter(_ => besideAs.isEmpty)
         .traverse_(
           _.ticks(keys =>
             supervisor.supervise(server.snapshots.rolled(keys)).void
@@ -747,9 +854,10 @@ object Server {
       meters: Meters,
       windows: SessionWindows,
       minifier: Minifier,
-      historyClock: IO[java.time.Instant]
+      clock: IO[java.time.Instant],
+      providers: List[Provider.Placed]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, loggerFactory, historyClock)
+    fetchesOf(providers, loggerFactory, clock)
       .flatMap(fetches =>
         withSite(
           actions(feed.api),
@@ -766,39 +874,27 @@ object Server {
           loggerFactory = loggerFactory,
           meters = meters,
           fetches = Some(fetches),
-          minifier = minifier
+          minifier = minifier,
+          providers = providers
         )
       )
 
-  private def historyFetches(
-      api: HomeAssistantApi[IO],
+  /** What everyone is answered from, started here. */
+  private[runtime] def fetchesOf(
+      providers: List[Provider.Placed],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
-  ): Resource[IO, FetchResolver] = {
-    val log = loggerFactory.getLoggerFromName("fh.view.history")
-    for {
-      history <- History
-        .create(
-          SeriesSource.fromApi(api),
-          onFailure = (k, e) =>
-            log.warn(e)(
-              s"history of ${k.entityId} over ${k.window.key} could not " +
-                "be fetched; its charts show their error until a retry"
-            ),
-          now = clock
-        )
-        .toResource
-      resolver <- FetchResolver
-        .create(
-          history,
-          onFailure = (k, e) =>
-            log.warn(e)(
-              s"${Step.key(k.stage)} of ${k.question._2} failed; " +
-                "it shows its error until a retry"
-            )
-        )
-        .toResource
-    } yield resolver
+  ): Resource[IO, Providers] = {
+    val log = loggerFactory.getLoggerFromName("fh.view.fetch")
+    Providers.create(
+      providers.filter(_.provider.lives == Lives.WithServer),
+      onFailure = (k, e) =>
+        log.warn(e)(
+          s"${Step.key(k.stage)} of ${k.question} failed; " +
+            "it shows its error until a retry"
+        ),
+      now = clock
+    )
   }
 
   /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind

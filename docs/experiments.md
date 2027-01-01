@@ -884,7 +884,7 @@ it happens beside an evaluation of several seconds. The per-frame paths are a se
 
 2026-12-30. **Not worth doing.**
 
-**Question.** `/edit` colours the CEL in a Pkl string. Would a CEL language server complete in it too?
+**Question.** The editor colours the CEL in a Pkl string. Would a CEL language server complete in it too?
 
 **How.** Read the packages and their repositories; nothing was built. The one that runs in a browser is
 `codemirror-cel` 0.1.1, a fork of `celsp` (Rust) as WASM in a worker.
@@ -1048,3 +1048,29 @@ declared type.
 
 **Worth asking again if** typing shows in a site's build time, or the build and the compile disagree
 about a type.
+
+## Cards written as `row { cardA { … } cardB { … } }`
+
+2026-12-31. **Pkl cannot say it.**
+
+**Question.** Could a page be nested blocks, a card's name and its body, with no call, no `new` and no
+parentheses?
+
+**How.** Each shape evaluated against a real home (Pkl 0.33.2), beside the same row written as today, and
+both language servers asked what they complete in it.
+
+**Answer.** In a body, `cardA { … }` is the property `cardA`, and a property is there once:
+
+| Shape | |
+|---|---|
+| `row { entityCard { … } entityCard { … } }` | `Duplicate definition of member` |
+| `c.entityCard(e) { … }` | a syntax error: an amended call needs its parentheses |
+| `new c.Row { c.title("a") }` | `cannot have an element`: a typed object takes properties alone |
+| `c.row(new { new { entity = e } })` | nothing says which card it is |
+| `tiles(new { [e] { icon = "…" } })`, a `Mixin` of a `Mapping` | the same page as today, and completed; an entity is there once, and all are one kind of card |
+
+Pkl's maintainers find `{}` alone
+[too hidden, and ambiguous](https://github.com/apple/pkl/discussions/419).
+
+**Worth asking again if** Pkl drops the parentheses of an amended call, or lets a typed object have
+elements. [`foo.bar { }`](https://github.com/apple/pkl/issues/423), planned for 0.34, does neither.

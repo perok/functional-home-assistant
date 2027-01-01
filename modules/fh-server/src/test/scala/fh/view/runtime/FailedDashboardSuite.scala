@@ -31,7 +31,7 @@ class FailedDashboardSuite extends ServerHarness {
     * written before `use` runs.
     */
   private def withLiveServer(start: Option[RendererState])(
-      use: (TestServer, RendererState => IO[Unit]) => IO[Unit]
+      use: (TestDashboard, RendererState => IO[Unit]) => IO[Unit]
   ): IO[Unit] =
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "a0"))) { ts =>
       for {
@@ -59,7 +59,10 @@ class FailedDashboardSuite extends ServerHarness {
           clue = body
         )
         assert(body.contains(htmlEscape(boom)), clue = body)
-        assert(body.contains("edit/file/site.pkl"), clue = body)
+        assert(
+          body.contains("href=\"d/admin/edit?file=site.pkl\""),
+          clue = body
+        )
       }
     }
   }
@@ -632,7 +635,7 @@ class FailedDashboardSuite extends ServerHarness {
     staged(Broken).use { ws =>
       def eval(live: Map[String, Dashboard.Validated]) =
         DashboardBuild
-          .evalSite(ws, live = live)
+          .evalSite(ws, live = live, providers = ServerApp.providers)
           .map(
             _._1.islands.collect { case (slug, Right(v)) => slug -> v }.toMap
           )

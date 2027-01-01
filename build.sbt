@@ -23,6 +23,10 @@ val endiveVersion = "1.3.1"
 // the dashboard.
 lazy val PklLsp = config("pkl-lsp").hide
 
+lazy val stagePkls = taskKey[File](
+  "Stage pkls, the default language server, for this machine"
+)
+
 lazy val stagePklLsp = taskKey[File](
   "Stage the pkl-lsp CLI jar beside the add-on jar"
 )
@@ -93,14 +97,26 @@ val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
     "org.typelevel" %% "cats-effect" % "3.7.1"
-  )
+  ),
+  // sbt packs everything that is in `resourceManaged`, and a run reads the
+  // jars: what a generator made before it moved or changed its name was served
+  // in place of what is made now.
+  Compile / packageBin / mappings := Def.uncached {
+    val conv = fileConverter.value
+    val managed = (Compile / resourceManaged).value.toPath
+    val made = (Compile / managedResources).value.map(_.toPath).toSet
+    (Compile / packageBin / mappings).value.filter { (file, _) =>
+      val path = conv.toPath(file)
+      !path.startsWith(managed) || made(path)
+    }
+  }
 )
 // Datastar dashboard: build phase (regenerate dashboard.json) and runtime
 // server. There is nothing to name — a workspace has ONE entrypoint,
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
 addCommandAlias(
   "dashboardBuild",
-  "fh-server/runMain fh.view.build.BuildApp"
+  "fh-server/runMain fh.view.runtime.BuildApp"
 )
 addCommandAlias(
   // `sbt 'dashboardServe <dir>'` — the directory is REQUIRED (the alias
@@ -115,9 +131,9 @@ addCommandAlias(
   // writes. So naming a directory that does not exist yet is how you get a
   // fresh scratch workspace, not an error.
   "dashboardServe",
-  // stagePklLsp first: `run / envVars` points PKL_LSP_JAR at what it writes,
-  // and a dev run never assembles, which is the other thing that stages it.
-  "; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
+  // Staged first: `run / envVars` points at what these write, and a dev run
+  // never assembles, which is the other thing that stages them.
+  "; fh-server/stagePkls ; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
 )
 // Rebaseline snapshots after an INTENTIONAL change.
 //
@@ -219,6 +235,8 @@ lazy val `fh-ha` = project
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-client" % http4sVersion,
+      // A provider can serve a socket (`Provider.serves`).
+      "org.http4s" %% "http4s-server" % http4sVersion,
       "io.circe" %% "circe-core" % "0.14.17",
       "io.circe" %% "circe-parser" % "0.14.17",
       "io.github.iltotore" %% "iron-circe" % "3.4.1",
@@ -276,13 +294,10 @@ lazy val `fh-pkl` = project
       "io.circe" %% "circe-parser" % "0.14.17",
       // filesystem paths/IO for the build phase
       "com.lihaoyi" %% "os-lib" % "0.11.10",
-      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
-      "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // already a runtime dep of pkl-core; explicit so PklDump can compile
-      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.2",
-      // the same, for where a card was written (`CardPlaces`)
-      "org.graalvm.truffle" % "truffle-api" % "25.2.4",
+      // pkl evaluation for the build phase (pure Java, needs JDK 17+). With
+      // what it says it needs only at run time: `PklDump` calls its parser's
+      // `Lexer`, and `CardPlaces` reads Truffle's source positions.
+      "org.pkl-lang" % "pkl-core" % "0.33.2" % "compile->runtime",
       "org.scalameta" %% "munit" % "1.3.7" % Test,
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
     )
@@ -299,7 +314,7 @@ lazy val `fh-dashboard-view` = project
   .enablePlugins(NpmPlugin, WasmPlugin)
   .settings(
     commonSettings,
-    // The CSS and JS minifier (ADR 0037): Rust, committed as wasm, on the
+    // The CSS and JS minifier (its README): Rust, committed as wasm, on the
     // classpath as JVM classes.
     wasmModule := (ThisBuild / baseDirectory).value /
       "modules" / "minify-wasm" / "minify.wasm",
@@ -311,6 +326,40 @@ lazy val `fh-dashboard-view` = project
           .toVirtualFile(jar.toPath): xsbti.HashedVirtualFileRef
       )
     },
+    // The add-on's own site, evaluated here and not on a Pi (`AdminSite`).
+    Compile / resourceGenerators += Def.task {
+      val dashboards =
+        (Compile / resourceDirectory).value / "dashboards"
+      val source = dashboards / "admin_site.pkl"
+      val out = (Compile / resourceManaged).value / "admin_site.json"
+      val stamp = target.value / "admin-site.stamp"
+      val build = (ThisBuild / baseDirectory).value / "build.sbt"
+      val conv = fileConverter.value
+      val cp = (`fh-pkl` / Compile / fullClasspath).value
+        .map(e => conv.toPath(e.data).toString)
+      val log = streams.value.log
+      Def.uncached {
+        NpmPlugin.stamped(
+          stamp,
+          (dashboards / "lib").allPaths.get() ++ Seq(source, build),
+          force = !out.exists
+        ) {
+          log.info(s"evaluating $source")
+          val code = Fork.java(
+            ForkOptions().withOutputStrategy(OutputStrategy.LoggedOutput(log)),
+            Seq(
+              "-cp",
+              cp.mkString(java.io.File.pathSeparator),
+              "fh.view.build.PklText",
+              source.getPath,
+              out.getPath
+            )
+          )
+          if (code != 0) sys.error(s"$source did not evaluate")
+        }
+        Seq(out)
+      }
+    }.taskValue,
     // The browser suites are tagged "Slow", as in `fh-server`.
     Test / testQuick / testOptions +=
       Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
@@ -347,22 +396,28 @@ lazy val `fh-server` = project
   .settings(
     commonSettings,
     run / fork := true,
-    // Where `PklEditorSupportSuite` finds pkl-lsp: tests run in the sbt
+    // Where the suites find the language servers: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
+      val pkls = stagePkls.value
       val jar = stagePklLsp.value
-      val out = (Test / resourceManaged).value / "pkl-lsp-jar.txt"
+      val out = (Test / resourceManaged).value
       Def.uncached {
-        IO.write(out, jar.getAbsolutePath)
-        Seq(out)
+        Seq("pkls-bin.txt" -> pkls, "pkl-lsp-jar.txt" -> jar).map {
+          (name, at) =>
+            IO.write(out / name, at.getAbsolutePath)
+            out / name
+        }
       }
     }.taskValue,
     // No DASHBOARDS_DIR here on purpose: a local run serves the workspace it is
     // GIVEN (`sbt 'dashboardServe <dir>'`), and refuses to guess one. See the
     // `dashboardServe` alias above.
     run / envVars ++= (Test / envFromFile).value,
-    // The pkl-lsp CLI jar the build stages. The add-on image sets the same
-    // variable at its own path; nothing downloads it at runtime.
+    // The language servers the build stages. The add-on image sets the same
+    // variables at its own paths; nothing downloads them at runtime.
+    run / envVars += "PKLS_BIN" ->
+      ((ThisBuild / addonStage).value / s"pkls-${Pkls.host}").toString,
     run / envVars += "PKL_LSP_JAR" ->
       ((ThisBuild / addonStage).value / "pkl-lsp.jar").toString,
     // Fat jar for the HA add-on image (home-addon/Dockerfile COPYs it from
@@ -380,6 +435,11 @@ lazy val `fh-server` = project
     // `Def.uncached` for the reason `NpmPlugin` documents: sbt 2 caches task
     // results by default and a `File` is not a valid cached output, because
     // the graph cannot see whether the file is still where it was put.
+    stagePkls := {
+      val out = (ThisBuild / addonStage).value
+      val log = streams.value.log
+      Def.uncached(Pkls.stage(Pkls.host, out, log))
+    },
     stagePklLsp := {
       val out = (ThisBuild / addonStage).value
       val resolved = update.value.select(configurationFilter(PklLsp.name))
@@ -395,7 +455,12 @@ lazy val `fh-server` = project
       }
     },
     // One `assembly` leaves a complete build context for the Dockerfile.
-    assembly := assembly.dependsOn(stagePklLsp).value,
+    assembly := {
+      val out = (ThisBuild / addonStage).value
+      val log = streams.value.log
+      Pkls.Image.foreach(Pkls.stage(_, out, log))
+      assembly.dependsOn(stagePklLsp).value
+    },
     assembly / assemblyMergeStrategy := {
       // JPMS descriptors from multi-release deps (circe/cats/pkl-core) —
       // meaningless on a flat classpath. Do NOT blanket-discard META-INF:
@@ -424,7 +489,7 @@ lazy val `fh-server` = project
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,
-      // The language server behind /edit, in the other hidden configuration:
+      // The language server the editor can go back to, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
       // Logging, and the ONE slf4j binding in the build. log4cats and an

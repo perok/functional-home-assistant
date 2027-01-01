@@ -4,33 +4,38 @@ import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client"
 export type LspState = "starting" | "ready" | "lost"
 
 // The client's own 3 s cover `initialize` too, and one that times out there
-// never asks again. The server is a JVM started for this page: a Pi needs longer.
+// never asks again. pkl-lsp is a JVM started for this page: a Pi needs longer.
 const TIMEOUT = 60_000
+
+const ABOUT_THE_CLI = ["Could not find Pkl CLI", "Project sync successful"]
 
 const RETRY_MIN = 1_000
 const RETRY_MAX = 30_000
 
 /**
- * The language server behind `url`, for as long as the page lives: a socket that
- * closes (a restart, a laptop asleep) is opened again, onto a new server, which
- * is told what is open.
+ * The language server behind `url`, from `open` to `close`: a socket that closes
+ * otherwise (a restart, a laptop asleep) is opened again, onto a new server,
+ * which is told what is open. That one can have another address.
  */
-export function languageServer(url: string, on: (state: LspState) => void): LSPClient {
+export function languageServer(url: () => string, on: (state: LspState) => void) {
   const client = new LSPClient({
     extensions: languageServerExtensions(),
     timeout: TIMEOUT,
     notificationHandlers: {
-      // The image has no Pkl CLI and needs none: the server writes what
-      // pkl-lsp would have asked it for.
-      "window/showMessage": (_, params) => params.message.startsWith("Could not find Pkl CLI"),
+      // The image has no Pkl CLI and needs none: the server has what either
+      // language server would have asked it for.
+      "window/showMessage": (_, params) => ABOUT_THE_CLI.some((m) => params.message.startsWith(m)),
     },
   })
   let retry = RETRY_MIN
-  const open = () => {
-    const socket = new WebSocket(url)
+  let again: ReturnType<typeof setTimeout> | undefined
+  let now: WebSocket | null = null
+  function open() {
+    const socket = (now = new WebSocket(url()))
     const handlers = new Set<(message: string) => void>()
     socket.onmessage = (e) => handlers.forEach((h) => h(e.data))
     socket.onopen = () => {
+      if (socket !== now) return
       on("starting")
       client.connect({
         send: (message) => socket.send(message),
@@ -46,13 +51,26 @@ export function languageServer(url: string, on: (state: LspState) => void): LSPC
       )
     }
     socket.onclose = () => {
+      if (socket !== now) return
       client.disconnect()
       on("lost")
-      setTimeout(open, retry)
+      again = setTimeout(open, retry)
       retry = Math.min(retry * 2, RETRY_MAX)
     }
   }
-  on("starting")
-  open()
-  return client
+  function close() {
+    clearTimeout(again)
+    const socket = now
+    now = null
+    client.disconnect()
+    socket?.close()
+  }
+  return {
+    client,
+    open() {
+      on("starting")
+      open()
+    },
+    close,
+  }
 }

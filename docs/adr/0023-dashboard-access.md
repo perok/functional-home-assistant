@@ -79,6 +79,16 @@ open one of the pages the island is on. So a bar of the site's, which is on ever
 press from outside on a site with no public page. Plain bars for a viewer an outer part's own rule
 refuses could be added; today they are refused the page.
 
+**A rule is also a condition**: `c.iff(c.access.admin)`, or `c.access.users(…)` in any place a condition
+goes. It is the same rule with the same answer, asked of who is looking, which the session sets from the
+user the gate reads as a page variable (ADR 0033). So there is one vocabulary for who someone is, and no role
+beside it. As a condition it hides and does not protect. A press is admitted by its
+island and not by whether its card was shown, so what acts for admins stands on an island for admins.
+Refusing the press of a card hidden from its viewer was left out: it would be a second rule about
+access, on a card, beside the one on the island. A role that changes repaints an open page, at once
+for a login and behind ingress when its stream next connects. It does not reload it: logging out of a
+public page would, and the device would keep a new copy of it (ADR 0014).
+
 **Admission is not a one-time event.** A stream runs for hours, so it is interrupted by the *same*
 predicate the door used: logging out, revocation in HA or losing a role reaches an open dashboard.
 A revoked stream says goodbye with the page's reload signal, so the tab is sent to login rather

@@ -1,0 +1,221 @@
+/// What the editor can add: the functions that return a card, by reflection, those
+/// that return a tap, and what of the home their arguments can be (ADR 0037). `CardCatalogue`
+/// evaluates it beside the workspace's own modules, so `@` is the workspace's.
+module fhCatalogue
+
+import "pkl:reflect"
+import "@fh-dashboard/components.pkl" as c
+import "@fh-dashboard/hass.pkl" as hass
+import "@fh-dashboard/core/editor.pkl" as editorMod
+import "@fh-dashboard/core/icon.pkl" as icons
+import "@fh-dashboard/core/node.pkl" as nodeMod
+import "@fh-dashboard/core/tap.pkl" as tapMod
+import "@fh-home/dump.pkl" as dump
+
+class Input {
+  /// `"cards"` is a container's own: made empty, and filled in the preview.
+  kind: "entity"|"area"|"floor"|"text"|"page"|"icon"|"number"|"switch"|"choice"|"tap"|"cards"
+  /// The classes an entity, or a tap, has to be of one of.
+  of: List<String>?
+  choices: List<String>?
+}
+
+class Parameter {
+  name: String
+  /// `null` where the editor has no way to ask for it.
+  input: Input?
+}
+
+class Card {
+  from: String
+  /// `climate.thermostat` where `from` has it in a module of its own.
+  name: String
+  /// Of its `InEditor`, where it has one.
+  title: String?
+  doc: String
+  /// It returns a list of cards.
+  several: Boolean
+  /// `null` for one that is no function, but amended: `(c.tabs) { … }`.
+  takes: List<Parameter>?
+  /// Which of [[optionsOf]] can be called on it; `null` for several cards.
+  options: String?
+}
+
+/// What a tap can be: a function that returns one.
+class Tap {
+  from: String
+  name: String
+  title: String?
+  classes: List<String>
+  takes: List<Parameter>
+}
+
+/// What can be called on a card, as `.icon(…)`.
+class Option {
+  name: String
+  doc: String
+  takes: List<Parameter>
+}
+
+local node = reflect.Class(nodeMod.LayoutNode)
+local entity = reflect.Class(hass.Entity)
+local tap = reflect.Class(tapMod.TapAction)
+
+local function classOf(t: reflect.Type): reflect.Class? =
+  if (t is reflect.DeclaredType)
+    let (r = t.referent)
+      if (r is reflect.Class) r else classOf((r as reflect.TypeAlias).referent)
+  else null
+
+local function isCard(t: reflect.Type): Boolean = classOf(t)?.isSubclassOf(node) ?? false
+
+local function isCards(t: reflect.Type): Boolean =
+  List("List", "Listing").contains(classOf(t)?.name)
+    && t is reflect.DeclaredType
+    && !t.typeArguments.isEmpty
+    && isCard(t.typeArguments.first)
+
+/// Of a union, what the first of its types that can be asked for takes. Not a
+/// yes or no: one that takes another thing as well is for a condition.
+local function inputOf(t: reflect.Type): Input? =
+  if (t is reflect.NullableType) inputOf(t.member)
+  else if (t is reflect.UnionType)
+    if (t.members.every((m) -> m is reflect.StringLiteralType))
+      new { kind = "choice"; choices = t.members.map((m) -> (m as reflect.StringLiteralType).value) }
+    else
+      let (all = t.members.map((m) -> inputOf(m)).filterNonNull().filter((i) -> i.kind != "switch"))
+        if (all.firstOrNull?.kind == "entity")
+          new { kind = "entity"; of = all.flatMap((i) -> i.of ?? List()).distinct }
+        else all.firstOrNull
+  else if (isCards(t)) new { kind = "cards" }
+  else if (t is reflect.DeclaredType)
+    let (r = t.referent)
+      if (r is reflect.TypeAlias)
+        if (r == reflect.TypeAlias(icons.Icon)) new { kind = "icon" }
+        else if (r == reflect.TypeAlias(tapMod.PagePath)) new { kind = "page" }
+        else inputOf(r.referent)
+      else if (r is reflect.Class) ofClass(r)
+      else null
+  else null
+
+local function ofClass(cls: reflect.Class): Input? =
+  if (cls.isSubclassOf(entity)) new { kind = "entity"; of = List(cls.name) }
+  else if (cls == reflect.Class(hass.Area)) new { kind = "area" }
+  else if (cls == reflect.Class(hass.Floor)) new { kind = "floor" }
+  else if (cls.name == "String") new { kind = "text" }
+  else if (List("Number", "Int", "Float").contains(cls.name)) new { kind = "number" }
+  else if (cls.name == "Boolean") new { kind = "switch" }
+  else if (cls == tap) new { kind = "tap" }
+  else if (cls.isSubclassOf(tap)) new { kind = "tap"; of = List(cls.name) }
+  else null
+
+local function offered(m: reflect.Property|reflect.Method): Boolean = !m.modifiers.contains("local")
+
+/// What makes a card, or several, in `m`, which a file has as `from`: its own,
+/// and that of the modules it gives a name, as `c.climate`.
+function cardsOf(from: String, m: Module): List<Card> =
+  partsOf(m).entries.toList().flatMap((part) -> cardsIn(from, part.key, part.value))
+
+/// What makes a tap in `m`, as [[cardsOf]]. The library says of its own which a
+/// form can offer, by a title: some are another's short form, or take what only
+/// text can say.
+function tapsOf(file: String, m: Module): List<Tap> =
+  partsOf(m).entries.toList()
+    .flatMap((part) -> part.value.methods.values.toList()
+      .filter((f) -> offered(f) && (classOf(f.returnType)?.isSubclassOf(tap) ?? false))
+      .map((f) -> new Tap {
+        from = file
+        name = part.key + f.name
+        title = titleOf(f)
+        classes = classesOf(classOf(f.returnType)!!)
+        takes = parametersOf(f)
+      }))
+    .filter((t) -> askable(t.takes))
+
+local function askable(takes: List<Parameter>): Boolean =
+  takes.every((p) -> p.input != null && p.input.kind != "cards")
+
+/// `m`, and the modules it gives a name, each by what stands before its functions'
+/// names; and what those have in a class of their own, as `c.tap.lights`.
+local function partsOf(m: Module): Map<String, reflect.Class> =
+  let (cls = reflect.Module(m).moduleClass)
+  let (modules = named("", cls, (c) -> c.isSubclassOf(reflect.Class(Module))))
+    modules.entries.fold(Map("", cls) + modules, (all, part) ->
+      all + named(part.key, part.value, (c) ->
+        c.enclosingDeclaration.uri == part.value.enclosingDeclaration.uri && !c.isSubclassOf(node)))
+
+local function named(before: String, cls: reflect.Class, one: (reflect.Class) -> Boolean): Map<String, reflect.Class> =
+  cls.properties.values.toList()
+    .filter((p) -> offered(p) && (classOf(p.type).ifNonNull((c) -> one.apply(c)) ?? false))
+    .toMap((p) -> before + p.name + ".", (p) -> classOf(p.type)!!)
+
+/// By the classes of the cards `m` makes, what can be called on each that the editor has a way to ask for.
+function optionsOf(m: Module): Map<String, List<Option>> =
+  partsOf(m).values.toList()
+    .flatMap((cls) -> cls.methods.values.toList())
+    .filter((f) -> offered(f) && isCard(f.returnType))
+    .map((f) -> classOf(f.returnType)!!)
+    .distinctBy((cls) -> keyOf(cls))
+    .toMap((cls) -> keyOf(cls), (cls) -> methodsOf(cls)
+      .filter((o) -> offered(o) && o.returnType is reflect.ThisType)
+      .distinctBy((o) -> o.name)
+      .map((o) -> new Option { name = o.name; doc = o.docComment ?? ""; takes = parametersOf(o) })
+      .filter((o) -> askable(o.takes)))
+
+local function keyOf(cls: reflect.Class): String = "\(cls.enclosingDeclaration.uri)#\(cls.name)"
+
+/// Its own before those of the class it extends, which every card has.
+local function methodsOf(cls: reflect.Class): List<reflect.Method> =
+  cls.methods.values.toList() + (if (cls.superclass == null) List() else methodsOf(cls.superclass!!))
+
+local function parametersOf(m: reflect.Method): List<Parameter> =
+  m.parameters.values.toList().map((p) -> new Parameter { name = p.name; input = inputOf(p.type) })
+
+local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<Card> =
+  let (functions = cls.methods.values.toList()
+      .filter((f) -> offered(f) && (isCard(f.returnType) || isCards(f.returnType))))
+    functions.map((f) -> new Card {
+      from = file
+      name = prefix + f.name
+      title = titleOf(f)
+      doc = f.docComment ?? ""
+      several = isCards(f.returnType)
+      takes = parametersOf(f)
+      options = if (isCard(f.returnType)) keyOf(classOf(f.returnType)!!) else null
+    })
+      + cls.properties.values.toList()
+        .filter((p) -> offered(p) && isCard(p.type) && !functions.any((f) -> f.name == p.name))
+        .map((p) -> new Card {
+          from = file
+          name = prefix + p.name
+          title = titleOf(p)
+          doc = p.docComment ?? ""
+          several = false
+          takes = null
+          options = null
+        })
+
+local function titleOf(m: reflect.Property|reflect.Method): String? =
+  (m.annotations.findOrNull((a) -> a is editorMod.InEditor) as editorMod.InEditor?)?.title
+
+local function classesOf(cls: reflect.Class): List<String> =
+  if (cls.superclass == null) List() else List(cls.name) + classesOf(cls.superclass)
+
+/// The members of one of the dump's namespaces, by the names a file has them by.
+local function membersOf(namespace: Typed): Map<String, Any> =
+  reflect.Class(namespace.getClass()).properties.keys.toList()
+    .filter((k) -> !List("all", "allWithHidden").contains(k))
+    .toMap((k) -> k, (k) -> namespace.getProperty(k))
+
+cards: List<Card> = cardsOf("@fh-dashboard/components.pkl", c)
+taps: List<Tap> = tapsOf("@fh-dashboard/components.pkl", c).filter((t) -> t.title != null)
+options: Map<String, List<Option>> = optionsOf(c)
+
+entities = membersOf(dump.entities).entries.map((e) -> new Dynamic {
+  key = e.key
+  id = (e.value as hass.Entity).entity_id
+  name = (e.value as hass.Entity).friendly_name ?? id
+  classes = classesOf(reflect.Class((e.value as hass.Entity).getClass()))
+})
+areas = membersOf(dump.areas).entries.map((e) -> new Dynamic { key = e.key; name = (e.value as hass.Area).area_name })
+floors = membersOf(dump.floors).entries.map((e) -> new Dynamic { key = e.key; name = (e.value as hass.Floor).floor_name })

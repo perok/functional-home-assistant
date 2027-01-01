@@ -34,11 +34,10 @@ import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
-import fh.view.history.Series
+import fh.view.fetch.{FetchKey, FetchSnapshot}
 import fh.view.model.{
   Access,
-  ClientModule,
+  JsModule,
   Choice,
   Dashboard,
   DomId,
@@ -565,7 +564,7 @@ class Renderer(val validated: Dashboard.Validated) {
   private def refusedAt(
       f: FetchTemplate,
       vars: Map[String, String]
-  ): Option[String] = f.window match
+  ): Option[String] = f.input match
     case c @ Choice.Chosen(by, cases, _) if c.refusesUntaken =>
       val read = dashboard.answer(Map.empty, Evaluator.Lookup.of(vars))(by)
       Option.unless(c.takes(read))(
@@ -574,18 +573,17 @@ class Renderer(val validated: Dashboard.Validated) {
       )
     case _ => None
 
-  /** An ask at `node`: its window's `by` over `states` and the node's
-    * variables, none where it decides no case.
+  /** An ask at `node`: its [[FetchTemplate.by]] over `states` and the node's
+    * variables, none where that decides nothing.
     */
   private def readOf(
       ask: SlotAsk,
       states: Map[String, EntityState],
       vars: Map[String, String],
       node: NodeId
-  ): Option[SlotRead] = ask.fetch.window match
-    case Choice.Fixed(w) =>
-      Some(SlotRead(FetchRequest.History(ask.fetch.entity, w), ask.stage))
-    case _ =>
+  ): Option[SlotRead] = ask.fetch.closed match
+    case Some(request) => Some(SlotRead(request, ask.stage))
+    case None          =>
       ask.resolve(
         dashboard.answer(states, Evaluator.Lookup.of(vars)),
         dashboard.fetchKey(node, ask.fetch)
@@ -1140,8 +1138,8 @@ class Renderer(val validated: Dashboard.Validated) {
   /** What the cards of the page as shown need; a set counts whole, whoever is
     * in it now.
     */
-  def modulesShown(shared: Shared): Set[ClientModule] =
-    if (dashboard.cards.values.forall(_.modules.isEmpty)) Set.empty
+  def modulesShown(shared: Shared): Set[JsModule] =
+    if (dashboard.cards.values.forall(_.jsModules.isEmpty)) Set.empty
     else
       containersShown(shared).iterator
         .flatMap(containerNodeIds)
@@ -1152,7 +1150,7 @@ class Renderer(val validated: Dashboard.Validated) {
               Ready.components(c)
             case _ => Iterator(c)
         }
-        .flatMap(c => dashboard.cards.get(c.card).toList.flatMap(_.modules))
+        .flatMap(c => dashboard.cards.get(c.card).toList.flatMap(_.jsModules))
         .toSet
 
   /** The resume's second candidate set: nothing may have recorded a shown case
@@ -1496,7 +1494,11 @@ class Renderer(val validated: Dashboard.Validated) {
               id,
               SlotKey.label(slot),
               src.entityId,
-              src.valueKey,
+              // Two choosers on a page have a value each.
+              src.valueKey + src.bound.variables.sorted
+                .flatMap(vars.keyAt(id, _))
+                .map(k => s"|${k.committedSignal}")
+                .mkString,
               kind
             )
           )
@@ -1648,9 +1650,7 @@ class Renderer(val validated: Dashboard.Validated) {
     // Not gated on own rendering: structure's signal slots would be seeded
     // once and then never move.
     node match {
-      // A fetch's answer is the viewer's; a variable cannot reach a signal
-      // (validate refuses it).
-      case c: Ready.Component if c.fetching.isEmpty =>
+      case c: Ready.Component if c.signalsShared =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }
@@ -1787,7 +1787,7 @@ class Renderer(val validated: Dashboard.Validated) {
   ): Evaluator.Lookup = new Evaluator.Lookup:
     def fetched(f: FetchTemplate): Object =
       readOf(SlotAsk(f, Step.Json), shared.states, fragments.varsAt(node), node)
-        .fold(null)(r => Series.celPoints(fragments.staged(r).value))
+        .fold(null)(r => f.gives.read(fragments.staged(r).value))
     def variable(name: String): String | Null =
       Evaluator.held(fragments.varsAt(node), name)
     override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =

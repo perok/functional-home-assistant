@@ -435,6 +435,10 @@ open class Slider extends nodeMod.Node {
   function active(a: nodeMod.BooleanInput): this = (this) { active = a }
   function busyVisual(b: Boolean): this = (this) { busyVisual = b }
   function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+  /// Adds to [[end]]: `.end(c.tap.toggle(l))`, or several, `.end(new { a; b })`.
+  function end(xs: buttonMod.Placing): this = (this) { end { ...buttonMod.several(xs) } }
+  /// Adds to [[bottom]], as `.end(…)`.
+  function bottom(xs: buttonMod.Placing): this = (this) { bottom { ...buttonMod.several(xs) } }
   // The track is the wrapper, its input and `.fh-slider-fill`: no browser paints
   // the filled part of a range input the way another does.
   //

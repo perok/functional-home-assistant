@@ -3,10 +3,16 @@ package fh.view.build
 import io.circe.Codec
 import org.pkl.core.ast.member.ObjectMember
 import org.pkl.core.{Evaluator, EvaluatorImpl, ModuleSource}
-import org.pkl.core.runtime.{Identifier, VmCollection, VmMap, VmObject, VmTyped}
+import org.pkl.core.runtime.{
+  Identifier,
+  VmCollection,
+  VmListing,
+  VmMap,
+  VmObject,
+  VmTyped
+}
 
 import java.net.URI
-import java.nio.file.Paths
 import java.util.{ArrayDeque, IdentityHashMap}
 import java.util.function.Function as JFunction
 
@@ -14,9 +20,10 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
-/** Where the author wrote each card of an evaluated site, for `/edit`, by the
-  * card's path in the site's JSON (`islands/home/root/…`). A card not in it was
-  * made by the one around it: a slider's head, a set's member.
+/** Where the author wrote each card of an evaluated site, for the editor, by
+  * the card's path in the site's JSON (`islands/home/root/…`), and by
+  * `islands/home` the file that island is, where it is one. A card not in it
+  * was made by the one around it: a slider's head, a set's member.
   *
   * Pkl keeps every position for its error messages and offers none of them:
   * they are read out of its internals, one private method among them, which any
@@ -25,15 +32,41 @@ import scala.util.control.NonFatal
   */
 object CardPlaces {
 
-  /** `file` as `/edit` lists it. `text` is its line as it was evaluated,
-    * unindented, for finding it again in a text edited since.
+  /** `file` as the editor lists it. `text` is its line as it was evaluated,
+    * unindented, for finding it again in a text edited since. `item` is where
+    * it stands in a list the author wrote, which for one given a name first is
+    * not where it is made; none where that is no list, or several.
     */
-  final case class Place(file: String, line: Int, text: String)
-      derives Codec.AsObject
+  final case class Place(
+      file: String,
+      line: Int,
+      text: String,
+      item: Option[Item] = None
+  ) derives Codec.AsObject
+
+  /** The first character of an item of a list, both counted from 1. */
+  final case class Item(file: String, line: Int, column: Int)
+      derives Codec.AsObject,
+        CanEqual
 
   type Places = Map[String, Place]
 
-  val Separator = "/"
+  val IslandsKey: String = "islands"
+
+  /** Of what is at `path` in the island `slug`. */
+  def keyOf(slug: String, path: List[String]): String =
+    (IslandsKey :: slug :: path).mkString(Separator)
+
+  /** The file the island `slug` is, where it is one. */
+  def fileOf(places: Places, slug: String): Option[String] =
+    places.get(keyOf(slug, Nil)).map(_.file)
+
+  def without(places: Places, slug: String): Places =
+    places.filterNot((at, _) =>
+      at == keyOf(slug, Nil) || at.startsWith(keyOf(slug, List("")))
+    )
+
+  private val Separator = "/"
 
   /** `source` is one `evaluator` has evaluated: it answers with that module. */
   private[build] def of(
@@ -70,13 +103,25 @@ object CardPlaces {
     /** The member of the workspace's sources each card is the value of. */
     private val written = new IdentityHashMap[VmObject, ObjectMember]
 
+    /** The items of the author's lists that are that card. */
+    private val items = new IdentityHashMap[VmObject, Set[Item]]
+
     def of(site: VmTyped): Places = {
       findWritten(site)
       val places = Map.newBuilder[String, Place]
       def at(path: String, v: Any): Unit = {
         v match {
           case c: VmTyped if isCard(c) =>
-            writtenAs(c).foreach(m => places += path -> placeOf(m))
+            writtenAs(c).foreach((card, m) =>
+              places += path -> placeOf(m).copy(item =
+                Option(items.get(card))
+                  .filter(_.size == 1)
+                  .flatMap(_.headOption)
+              )
+            )
+          case m: VmTyped if m.isModuleObject =>
+            fileIn(m.getModuleInfo.getModuleKey.getUri)
+              .foreach(file => places += path -> Place(file, 1, ""))
           case _ => ()
         }
         shown(v).foreach((name, part) =>
@@ -104,8 +149,10 @@ object CardPlaces {
         if (holds(v) && !seen.containsKey(v)) {
           val _ = seen.put(v, true)
           v match {
-            case o: VmObject => Option(o.getParent).foreach(left.push)
-            case _           => ()
+            case o: VmObject =>
+              Option(o.getParent).foreach(left.push)
+              argumentsOf(o).foreach(left.push)
+            case _ => ()
           }
           members(v).foreach { (_, member, part) =>
             (member, part) match {
@@ -114,6 +161,9 @@ object CardPlaces {
                 // longer text of the two.
                 val _ =
                   written.merge(c, m, (a, b) => if (longer(b, a)) b else a)
+                if (m.isElement) {
+                  val _ = items.merge(c, Set(itemOf(m)), _ ++ _)
+                }
               case _ => ()
             }
             left.push(part)
@@ -122,11 +172,20 @@ object CardPlaces {
       }
     }
 
+    /** The lists of the call that made `o`: `.end(new { … })` spreads its own
+      * over the card's, and the result has none of the author's members.
+      */
+    private def argumentsOf(o: VmObject): Iterator[VmListing] =
+      Option(o.getEnclosingFrame).iterator
+        .flatMap(_.getArguments.iterator)
+        .collect { case l: VmListing => l }
+
     /** Its own, else that of the card it amends: the library amends the
       * author's to place it.
       */
-    private def writtenAs(card: VmObject): Option[ObjectMember] =
+    private def writtenAs(card: VmObject): Option[(VmObject, ObjectMember)] =
       Option(written.get(card))
+        .map(card -> _)
         .orElse(Option(card.getParent).flatMap(writtenAs))
 
     private def shown(v: Any): Iterator[(String, Any)] = v match {
@@ -190,15 +249,30 @@ object CardPlaces {
     private def longer(a: ObjectMember, b: ObjectMember): Boolean =
       a.getSourceSection.getCharLength > b.getSourceSection.getCharLength
 
+    private def fileIn(uri: URI): Option[String] =
+      Option
+        .when(uri.getScheme == "file")(PklBuild.fileOf(uri))
+        .filter(_.startsWith(dashboardsDir))
+        .map(_.relativeTo(dashboardsDir).toString)
+
     private def placeOf(m: ObjectMember): Place = {
       val line = m.getHeaderSection.getStartLine
       Place(
-        os.Path(Paths.get(URI.create(uriOf(m))))
-          .relativeTo(dashboardsDir)
-          .toString,
+        fileOf(m),
         line,
         m.getSourceSection.getSource.getCharacters(line).toString.trim
       )
     }
+
+    private def itemOf(m: ObjectMember): Item = {
+      val at = m.getSourceSection
+      Item(fileOf(m), at.getStartLine, at.getStartColumn)
+    }
+
+    private def fileOf(m: ObjectMember): String =
+      PklBuild
+        .fileOf(m.getSourceSection.getSource.getURI)
+        .relativeTo(dashboardsDir)
+        .toString
   }
 }

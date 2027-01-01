@@ -9,7 +9,6 @@ import api.homeassistant.ws.domain.{
 }
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.fetch.FetchIdentity
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
 
@@ -77,16 +76,15 @@ class HistorySuite extends DumpOnTimeout {
     private def ask(
         w: Window,
         asOf: Instant = now,
-        e: String = entity,
-        identity: FetchIdentity = FetchIdentity.Instance
-    ) = h.series(identity, e, w, asOf)
+        e: String = entity
+    ) = h.series(e, w, asOf)
 
   test("a window reads what it says, and only that") {
     def made(w: Window) =
       for {
         src <- source(statRows = hourlyStats(ago(30.days)))
         h <- History.create(src)
-        _ <- h.answerAt(FetchIdentity.Instance, entity, w, now)
+        _ <- h.answerAt(entity, w, now)
         calls <- src.calls.get
       } yield calls
     for {
@@ -247,7 +245,7 @@ class HistorySuite extends DumpOnTimeout {
       h <- History.create(src)
       answers <- List
         .fill(10)(
-          h.answerAt(FetchIdentity.Instance, entity, rawDay, now)
+          h.answerAt(entity, rawDay, now)
         )
         .parSequence
       count <- src.fetches
@@ -262,7 +260,7 @@ class HistorySuite extends DumpOnTimeout {
   ) {
     val later = now.plusSeconds(rawDay.bucket.toSeconds)
     def version(h: History, at: Instant) =
-      h.answerAt(FetchIdentity.Instance, entity, rawDay, at)
+      h.answerAt(entity, rawDay, at)
         .map(_.version)
     for {
       src <- source()
@@ -304,18 +302,6 @@ class HistorySuite extends DumpOnTimeout {
       assertEquals(keys.map(_.window), windows.toSet)
       assertEquals(count, windows.size)
     }
-  }
-
-  test("two identities never share a fetch") {
-    // A key omitting identity would be a permission leak, not a performance
-    // bug.
-    for {
-      src <- source()
-      h <- History.create(src)
-      _ <- h.ask(rawDay)
-      _ <- h.ask(rawDay, identity = FetchIdentity.user("alice"))
-      count <- src.fetches
-    } yield assertEquals(count, 2)
   }
 
   test("a failure is retried once its window passes") {

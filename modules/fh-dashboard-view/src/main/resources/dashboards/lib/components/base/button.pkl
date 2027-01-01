@@ -16,9 +16,14 @@ import "../../core/icon.pkl" as icons
 /// What goes in a card's named place (`start`, `end`, `bottom`): a tap, shown
 /// as a pill in its look; any card; or a `c.its` button, about the entity of the
 /// card holding it. A null is left out. A place is a `Listing`, so an author's
-/// `end { x }` adds to what the card put there and `end = new Listing { x }`
-/// replaces it (ADR 0015).
+/// `.end(x)` and `end { x }` add to what the card put there and
+/// `end = new Listing { x }` replaces it (ADR 0015).
 typealias Placed = tapMod.TapAction|nodeMod.LayoutNode|nodeMod.SubjectButton
+
+/// What a place's method takes: one, `.end(x)`, or several, `.end(new { a; b })`.
+typealias Placing = *Listing<Placed?>|Placed?
+
+const function several(xs: Placing): Listing<Placed?> = if (xs is Listing) xs else new Listing { xs }
 
 /// The nodes a place's content is shown as.
 const function placed(xs: Collection<Placed?>): Listing<nodeMod.LayoutNode> =

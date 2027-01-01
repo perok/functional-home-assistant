@@ -250,7 +250,7 @@ final case class ValueExpr(
       case Value.Entity(_, Part.State, _, _) => plain(ValueType.Text)
       case Value.Entity(_, _: Part.Attr, _, _) => plain(ValueType.Dyn)
       case Value.Entity(_, Part.Whole, _, _)   => plain(ValueType.Entity)
-      case Value.Fetch(_)                      => plain(ValueType.Series)
+      case Value.Fetch(f)                      => plain(f.output)
       case Value.Var(_)                        => plain(ValueType.Text)
       case Value.Posted(_, t)                  => plain(t)
       case Value.Present(_, when, of)          =>
@@ -322,7 +322,7 @@ final case class ValueExpr(
       // An area or a floor is no entity: only what its guards name moves it.
       case Value.Present(cs, _, of) => if (of == IdKind.Entity) cs else Nil
       // A window chosen by state follows it.
-      case Value.Fetch(f) => f.window.entities
+      case Value.Fetch(f) => f.entities
       case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
           Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil
@@ -430,7 +430,7 @@ final case class ValueExpr(
           }
           cs.flatMap(presenceReads(_, when, order))
         } else Nil
-      case Value.Fetch(f) => f.window.fields
+      case Value.Fetch(f) => f.fields
       case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
           Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil
@@ -449,9 +449,26 @@ final case class ValueExpr(
       (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields)
     )
 
-  /** Every node variable it reads, at any depth: what makes it per viewer. */
+  /** Every node variable it reads, at any depth, those a fetch asks by
+    * included.
+    */
   def variables: List[String] =
-    all.map(_.source).collect { case Value.Var(n) => n }.distinct
+    all
+      .map(_.source)
+      .flatMap {
+        case Value.Var(n)   => List(n)
+        case Value.Fetch(f) => f.variables
+        case _              => Nil
+      }
+      .distinct
+
+  /** Whether each viewer has a value of their own, rather than one for all at a
+    * state version: it reads a variable, or a fetch of the session's.
+    */
+  def perViewer: Boolean = all.exists(_.source match
+    case _: Value.Var   => true
+    case Value.Fetch(f) => f.perViewer
+    case _              => false)
 
   /** Whether it reads what a press posts, at any depth. */
   def readsPosted: Boolean = all.exists(_.source match
@@ -635,11 +652,12 @@ object ValueType:
         takes(in == List(Bool), "a list of bools", Bool)
       case Step.IndexOfTrue =>
         takes(in == List(Bool), "a list of bools", Int)
-      case _: Step.Compare   => takes(numberLike(in), "a number or text", Bool)
-      case _: Step.Inside    => takes(in == Text, "text", Bool)
-      case Step.Not          => takes(in == Bool, "a bool", Bool)
-      case _: Step.First     => takes(in == List(Text), "a list of ids", Text)
-      case Step.Json         => takes(in == Series, "a fetch's series", Json)
+      case _: Step.Compare => takes(numberLike(in), "a number or text", Bool)
+      case _: Step.Inside | _: Step.Admits => takes(in == Text, "text", Bool)
+      case Step.Not                        => takes(in == Bool, "a bool", Bool)
+      case _: Step.First => takes(in == List(Text), "a list of ids", Text)
+      case Step.Json     =>
+        takes(in == Series || in == Json, "a fetch's answer", Json)
       case Step.JsonText     => takes(in == Json, "json", Text)
       case _: Step.Chart     => takes(in == Series, "a fetch's series", TextRaw)
       case Step.ThemeClasses => takes(in == Text, "text", Text)
@@ -962,6 +980,11 @@ object Step:
   /** Whether the value, a path, is `path` or one inside it. */
   final case class Inside(path: String) extends Simple
 
+  /** Whether the value, who is looking ([[Access.Viewer]]), is someone `by`
+    * admits.
+    */
+  final case class Admits(by: Access) extends Simple
+
   case object Not extends Simple
 
   /** The first of a list of ids under `orderBy`, each id's entity read as its
@@ -1032,7 +1055,7 @@ object Step:
   case object ThemeClasses extends Stage
 
   /** What a fetch's answer becomes, a fetch slot's first step. A closed set, so
-    * a new one is a case here and in `FetchResolver.run`.
+    * a new one is a case here and in `Providers.run`.
     */
   sealed trait FetchStage extends Stage
 
@@ -1064,9 +1087,9 @@ object Step:
       case Match(cs, o)   => Match(cs, v(o))
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
-      case s @ (_: Cel | _: First | _: Duration | _: Inside | _: Element |
-          Count | AllOf | AnyOf | IndexOfTrue | Not | Number | Round |
-          ThemeClasses | Json | JsonText | _: Chart) =>
+      case s @ (_: Cel | _: First | _: Duration | _: Inside | _: Admits |
+          _: Element | Count | AllOf | AnyOf | IndexOfTrue | Not | Number |
+          Round | ThemeClasses | Json | JsonText | _: Chart) =>
         s
 
   /** Its outcomes are all Booleans. */
@@ -1094,6 +1117,7 @@ object Step:
     case _: Element   => "element"
     case _: Compare   => "compare"
     case _: Inside    => "inside"
+    case _: Admits    => "access"
     case Not          => "not"
     case _: First     => "first"
     case ThemeClasses => "theme classes"
@@ -1115,9 +1139,9 @@ object Step:
       case Cel(_, inputs) => inputs.values.toList.map(Input(_))
       case First(orderBy) => orderBy.map(o => PerMember(o.by))
       case Check(ss)      => ss.flatMap(parts)
-      case _: Duration | _: Inside | _: Element | Count | AllOf | AnyOf |
-          IndexOfTrue | Not | Number | Round | ThemeClasses | Json | JsonText |
-          _: Chart =>
+      case _: Duration | _: Inside | _: Admits | _: Element | Count | AllOf |
+          AnyOf | IndexOfTrue | Not | Number | Round | ThemeClasses | Json |
+          JsonText | _: Chart =>
         Nil
 
   def operands(s: Step): List[Value.Operand] =
@@ -1149,6 +1173,10 @@ object Step:
       case Element(at)    => s"element:$at"
       case Compare(op, t) => s"compare:$op(${Value.key(t)})"
       case Inside(path)   => s"inside:${sized(path)}"
+      case Admits(by)     =>
+        by match
+          case Access.Users(ids) => ids.map(sized).mkString("admits(", "", ")")
+          case rule              => s"admits:$rule"
       case Not            => "not"
       case First(orderBy) => orderBy.map(_.key).mkString("first(", ";", ")")
       case ThemeClasses   => "themeClasses"

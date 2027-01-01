@@ -1,5 +1,6 @@
 package fh.view.runtime.session
 
+import api.homeassistant.ws.domain.HaUser
 import cats.Traverse
 import cats.data.{NonEmptyList, StateT}
 import cats.effect.{Deferred, IO, Outcome}
@@ -7,7 +8,7 @@ import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
-import fh.view.model.{Dashboard, PagePath}
+import fh.view.model.{Access, Dashboard, PagePath}
 import io.circe.Json
 import fh.view.runtime.decide.{
   SessionDecisions,
@@ -19,6 +20,7 @@ import fh.view.runtime.decide.{
 import fh.view.runtime.http.Server
 import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.FHError
+import fh.view.fetch.Providers
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
 import org.typelevel.log4cats.Logger
@@ -72,12 +74,17 @@ enum Tenure derives CanEqual {
   *     ([[Painter]]).
   *   - `path`: the page's, the same on each of its parts: what their cards read
   *     as `page_path` ([[Dashboard.PathKey]]).
+  *   - `viewer`: who looks, on each part as well ([[Dashboard.ViewerKey]],
+  *     [[SessionSteps.seenBy]]).
+  *   - `fetches`: what answers it, on each part as well, where that is more
+  *     than what is shared ([[Snapshots.answerFor]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
 final case class PagePart(
     slug: String,
     path: PagePath,
+    viewer: Option[HaUser],
     place: Int,
     vars: Map[VarKey, String],
     position: Long,
@@ -88,7 +95,8 @@ final case class PagePart(
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
     decisions: SessionDecisions = SessionDecisions.none,
-    around: Map[VarKey, String] = Map.empty
+    around: Map[VarKey, String] = Map.empty,
+    private[runtime] val fetches: Option[Providers] = None
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -142,7 +150,9 @@ final case class PagePart(
     * hold and what no viewer chooses.
     */
   def values: Map[VarKey, String] =
-    (initialValues ++ vars ++ around).updated(Dashboard.PathKey, path.text)
+    (initialValues ++ vars ++ around)
+      .updated(Dashboard.PathKey, path.text)
+      .updated(Dashboard.ViewerKey, Access.viewer(viewer))
 
   /** As it is with `outer` around it, none for the outermost or where that has
     * not changed: a value is held by the part declaring it alone, so no two can
@@ -168,11 +178,17 @@ object PagePart {
       )
       .runA(None)
 
-  /** `slug` alone on a page of its own name. */
-  def on(slug: String): PagePart = at(slug, PagePath(List(slug)), 0)
+  /** `slug` alone on a page of its own name, for anyone. */
+  def on(slug: String): PagePart =
+    at(slug, PagePath(List(slug)), None, 0)
 
-  def at(slug: String, path: PagePath, place: Int): PagePart =
-    PagePart(slug, path, place, Map.empty, 0L, Reached(0L, 0L))
+  def at(
+      slug: String,
+      path: PagePath,
+      viewer: Option[HaUser],
+      place: Int
+  ): PagePart =
+    PagePart(slug, path, viewer, place, Map.empty, 0L, Reached(0L, 0L))
 }
 
 /** What one client's session knows of its page.
@@ -196,6 +212,17 @@ final case class SessionState(
 
   /** Written out to the last island ([[LivePage.path]]). */
   def path: PagePath = parts.head.path
+
+  def viewer: Option[HaUser] = parts.head.viewer
+
+  /** Logged as any variable is, or what was decided by it would be kept. */
+  private[runtime] def withViewer(viewer: Option[HaUser]): SessionState =
+    copy(parts =
+      parts.map(
+        _.copy(viewer = viewer)
+          .ownEvent(List(SourceKey.Var(Dashboard.ViewerKey)))
+      )
+    )
 
   /** The last island on the page's path. */
   def innermost: PagePart = parts.last
@@ -232,7 +259,7 @@ final case class SessionState(
     */
   private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
-    val on = SessionState.on(page)
+    val on = SessionState.on(page, viewer, parts.head.fetches)
     on.copy(
       head = head,
       nav = nav,
@@ -275,8 +302,16 @@ object SessionState {
   def on(slug: String): SessionState =
     SessionState(NonEmptyList.one(PagePart.on(slug)))
 
-  def on(page: LivePage): SessionState =
-    SessionState(page.slugs.zipWithIndex.map(PagePart.at(_, page.path, _)))
+  def on(
+      page: LivePage,
+      viewer: Option[HaUser],
+      fetches: Option[Providers]
+  ): SessionState =
+    SessionState(
+      page.slugs.zipWithIndex.map(
+        PagePart.at(_, page.path, viewer, _).copy(fetches = fetches)
+      )
+    )
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the

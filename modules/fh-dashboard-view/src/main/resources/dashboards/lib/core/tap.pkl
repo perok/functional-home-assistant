@@ -10,6 +10,10 @@ import "simple.pkl" as simpleMod
 import "../hass.pkl"
 import "../hass/actions.pkl" as hassActions
 
+/// The path of a page of the site: `"kitchen"`, or `"upstairs/bedroom"`. An
+/// argument of this type is given by a list of the pages in the editor's form.
+typealias PagePath = String
+
 /// HA expands an area or a floor when the call runs, so a light added to the
 /// room later is included. A tally (`q.from(…).where(…).count()`) the server
 /// expands at the press, to the candidates present then.
@@ -165,10 +169,15 @@ open class SetVar extends Press {
 /// minutes by default, holding the control busy, and a retry that lands posts a
 /// value the control has since let go of. One that cannot be sent fails at
 /// once ([[followed]]).
-const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead>): String =
+const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead|slotMod.PostedJson>): String =
   "\(s.pending)@post('sse/call/{{dashboardSlug}}/\(s.callId)?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {"
     + posts.map((p) -> "'\(p.key)': \(p.js)").join(", ")
     + "}, seen: \(s.seen) } })"
+
+/// The signal with what the card's last command gave back, as JSON text; `''`
+/// until it has. A template sets it to `''` as it presses, or an answer that is
+/// refused would leave the one before.
+const outputSig: String = "_{{id}}__output"
 
 // What a card writes for a guarded tap:
 //
@@ -490,7 +499,7 @@ const function byDomain(e: hass.Entity): Call? =
 /// repaints what differs over the stream it has, when the target loads the same
 /// theme scripts; else, and for a new tab, a modifier click or no JS, it loads
 /// `d/<path>` (ADR 0002).
-function navigate(path: String): Navigate = new {
+function navigate(path: PagePath): Navigate = new {
   href = "d/\(path)"
   page = path
 }

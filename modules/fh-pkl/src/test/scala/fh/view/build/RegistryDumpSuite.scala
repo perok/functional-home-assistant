@@ -362,6 +362,29 @@ class RegistryDumpSuite extends munit.FunSuite {
     assert(src.contains("  min = 5"), clue = src)
   }
 
+  test("what a media player can do now is no fact about the home") {
+    def rendered(entity: String, features: Int) =
+      PklDump.render(
+        RegistryDump.transform(
+          RegistryDump.build(
+            states = Map(
+              entity -> full("supported_features" -> Json.fromInt(features))
+            ),
+            registry = Nil,
+            devices = Nil,
+            areas = Nil,
+            floors = Nil
+          )
+        )
+      )
+    assertEquals(
+      rendered("media_player.cast", 152461),
+      rendered("media_player.cast", 152463)
+    )
+    // A lock's says whether it has a latch.
+    assertNotEquals(rendered("lock.front", 0), rendered("lock.front", 1))
+  }
+
   test("entity_picture is NOT carried — it re-hashes the dump package") {
     // Picture URLs carry a rotating access_token, which would move the dump's
     // content version every frame and re-evaluate every dashboard. On a live

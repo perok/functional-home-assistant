@@ -175,15 +175,84 @@ brings the new one without touching your files.
   island for itself and what is inside it: `access = c.access.admin`,
   `c.access.users(…)`, `c.access.public`. Every island on the address that sets
   one must let the person in. The site's counts where none of them does.
+- **`c.iff(c.access.admin)` shows a card to Home Assistant admins only**, and
+  `c.iff(c.access.users(…))` to the people you name. A menu in a bar can have a
+  link the rest do not see:
+
+  ```pkl
+  nav = c.row(new {
+    c.button("Menu", c.view.popup("menu", c.column(new {
+      c.button("Home", c.view.navigate("home"))
+      c.iff(c.access.admin).then(c.button("Edit", c.view.navigate("admin/edit")))
+    }))).icon("mdi:menu")
+  })
+  ```
+
+  It hides and does not protect. What only an admin may open or press goes on an
+  island with `access = c.access.admin`: a switch hidden on a
+  page others may open can still be worked by someone who knows how.
+- **`admin/edit` is the editor**, a page of the add-on's own, for admins. It is there
+  while your site does not compile too, at `/d/admin/edit`. No island among
+  your site's own can have the key `admin`.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
-- **`/edit` finds a card's line**: point at a card in its preview and press *go
+- **The editor can stand on a page of yours too**, with your bars around it:
+
+  ```pkl
+  amends "@fh-dashboard/entry.pkl"
+  import "components.pkl" as c
+
+  access = c.access.admin
+  card = c.admin.editor
+  ```
+
+  It fills what the page has left. What you have written and not saved is still there when you go to
+  another page and back, but not after a reload.
+- **The editor previews what you have not saved**, once you click outside the text
+  or, on a phone, go to another pane. Only you see it until you save. Its buttons
+  do work your home. Text that does not compile leaves the preview as it was,
+  with the error under its line. A page written inside `site.pkl` takes longer
+  to show than one in a file of its own.
+- **The editor takes over what another program saves** to the file you have open,
+  when you come back to its window or pick a card. Unsaved text in the editor
+  stays, and the first save then only says that the file was changed elsewhere.
+  Save again to replace what the other program wrote.
+- **The editor finds a card's line**: point at a card in its preview and press *go
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
+- **The editor moves and removes a card**: press *Pick a card* and tap one in the preview.
+  The text goes to its line, and what can be done to it is above the text; on a phone,
+  press *Edit* under the preview to get there. ↑ and ↓ move it past the card before or after it in the text, with the comments
+  right above it. *Around it* picks the row or column it is in. Nothing is saved
+  until you save, and *Undo* takes a change back. A loop, a `when` and
+  a `...` are passed as one. A card can be moved where it is written as an item
+  of a list; where a loop or a function of yours makes it, the editor says so.
+  *Remove* takes it out of the text, with the comments about it. *Move to…*
+  takes it further: tap another card, and under the preview put it *After it*, or *Inside it* where
+  that is a row, a column or another that holds cards. It stays in its file.
+- **Change what a card shows without writing it**: press *Form* above the text, and
+  pick a card. The form takes the text's place, and has a field for each thing the card is given, such as its entity or its name, and
+  a change goes into the text at once. Below are the options you have set, whether as
+  `.icon(…)` or in braces, each with a ✕ that takes it out, and *Add an option…* with those
+  the card has. What you wrote in another way, as `title` or
+  `"a" + b`, is shown and left to the text, and so are the options that take a condition, as
+  `.disabled(…)`. An entity can be swapped for another however you wrote it: its field shows
+  `stue` or `l.colourTemp` until you pick one. *Text* goes back, to the line.
+  Where a card has no form, such as one in a loop, it says so there.
+  A card that stands alone in a place, `.end(card)`, is picked as the card it is
+  in; in a `new { … }` it is picked itself.
+- **Add a card without writing it**: pick one in the preview, press *Add…*, choose
+  a card and what it shows, and press *Add after it* or *Add inside it*. A row or a
+  column is added empty; it is then the one picked, so add into it with *Add
+  inside it*. Your own functions are listed too, if they say that they return a card
+  or a list of cards: `function sections(f: hass.Floor): List<c.LayoutNode>`.
+  Last come those you can only write in the text, such as `c.iff` and `c.tabs`. The list
+  is there at once; after a change of your home, the library or those functions
+  the status bar says *Refreshing cards…* until the new one is.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
-  the others too. If you are an admin, your open pages say so, `/edit` shows why
+  the others too. If you are an admin, your open pages say so, the editor shows why
   under the line at fault, and the add-on's log has the whole error.
 - After a restart there is no earlier version to show, so an island that does
   not compile serves an error page naming the problem, and recovers when you fix it.
@@ -245,7 +314,7 @@ area or floor is added, renamed or removed, or an integration is set up), the
 dump is rebuilt, every dashboard that builds today is checked against it, and
 only then is it swapped in. If the new dump *would* break a dashboard, the swap
 is skipped and a warning is logged; fix the dashboard and refresh again from
-the `/edit` editor.
+the editor.
 
 After a restart your pages start from the last dump, and what changed in the
 meantime comes in the same way once Home Assistant itself has started.
@@ -289,19 +358,21 @@ Cards have named places for more:
 | `bottom` | under the text, the card's full width | an entity card, a slider |
 
 ```pkl
-(c.entityCard(dump.entities.printer)) {
-  end { c.tap.toggle(dump.switches.printer) }
-  bottom { c.bar.percent(dump.entities.sensor_printer_progress) }
-}
+c.entityCard(dump.entities.printer)
+  .end(c.tap.toggle(dump.switches.printer))
+  .bottom(c.bar.percent(dump.entities.sensor_printer_progress))
 ```
 
+- Several go in a `new { … }`: `.end(new { c.its.toggle; c.stepper(heater) })`.
+- In a card's braces a place is written `end { … }`, which does the same:
+  `(c.title("Stue")) { align = "center"; end { c.tap.toggle(lamp) } }`.
 - A place takes any card, and a tap, which shows as a round button.
 - `c.its.toggle`, `c.its.colourWheel` and `c.its.mainControl` mean the card's own
   entity, so one line serves a whole list of lights. What the entity cannot do
   shows nothing.
-- **`end { x }` adds** to what the card has there already, and
-  **`end = new Listing { x }` replaces it**. A light's slider has the switch
-  between brightness and colour in its `end`: the first keeps it, the second
+- **`.end(x)` and `end { x }` add** to what the card has there already, and
+  **`end = new Listing { x }`**, in braces, **replaces it**. A light's slider has the switch
+  between brightness and colour in its `end`: the first two keep it, the last
   leaves it out, and `bottom { c.its.mainControl.style("buttons") }` then puts it
   under the slider instead. `c.lock.controls(l)` has its buttons in its `bottom`.
 - What is in a place is pressed by itself, and does not change what a tap on the
@@ -315,10 +386,9 @@ Cards have named places for more:
 
 ```pkl
 c.card(new {
-  (c.title("Heating")) {
-    start { c.icon("mdi:radiator").active(c.isOn(heater)) }
-    end { c.tap.toggle(heater) }
-  }
+  c.title("Heating")
+    .start(c.icon("mdi:radiator").active(c.isOn(heater)))
+    .end(c.tap.toggle(heater))
   c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'"))
   c.entitySlider(lamp)
   c.entityCard(dump.sensors.stue_temp)
@@ -662,13 +732,11 @@ A room's lights off, lit while any is on, else on, in the section title's `end`:
 
 ```pkl
 local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.stateProp.eq("on"))
-(c.title("Stue")) {
-  end {
-    c.iff(lit.any())
-      .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
-      .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
-  }
-}
+c.title("Stue").end(
+  c.iff(lit.any())
+    .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
+    .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
+)
 ```
 
 The text sits at the left. `align = "center"` or `"right"` in the same braces
@@ -749,13 +817,11 @@ it is an error when the dashboard builds.
 Two smaller controls set the same numbers, inside another card:
 
 ```pkl
-(c.entityCard(heater)) { end { c.stepper(heater) } }              // − 21.5° +
-(c.entityCard(dump.entities.media_player_stue)) {
-  bottom {
-    c.thinSlider(dump.entities.media_player_stue)
-    c.select(dump.entities.media_player_stue.sources).style("dropdown")
-  }
-}
+c.entityCard(heater).end(c.stepper(heater))                       // − 21.5° +
+c.entityCard(dump.entities.media_player_stue).bottom(new {
+  c.thinSlider(dump.entities.media_player_stue)
+  c.select(dump.entities.media_player_stue.sources).style("dropdown")
+})
 ```
 
 `c.stepper` is as wide as it needs to be in an `end`, and the card's width in a
@@ -985,7 +1051,7 @@ c.button("Help", c.view.popup("help", c.column(new {
 - **Its header holds the close button**, after a title if you give it one:
   `(c.view.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
-  `title = (c.title("Etasjer")) { end { … } }`. A screen reader announces
+  `title = c.title("Etasjer").end(…)`. A screen reader announces
   the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
