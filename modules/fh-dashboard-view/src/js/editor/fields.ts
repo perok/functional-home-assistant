@@ -3,7 +3,7 @@ import { el } from "./dom"
 
 /** What an argument is asked for as (`catalogue.pkl`). */
 type Input = {
-  kind: "entity" | "area" | "floor" | "text" | "icon" | "number" | "choice" | "tap" | "cards"
+  kind: "entity" | "area" | "floor" | "text" | "icon" | "number" | "switch" | "choice" | "tap" | "cards"
   of?: string[]
   choices?: string[]
 }
@@ -35,7 +35,7 @@ export type Catalogue = {
   floors: Member[]
 }
 
-export type Arg = { kind: "entity" | "area" | "floor" | "text" | "toggle" | "open"; value: string } | { kind: "number"; value: number } | { kind: "cards" }
+export type Arg = { kind: "entity" | "area" | "floor" | "text" | "toggle" | "open"; value: string } | { kind: "number"; value: number } | { kind: "switch"; value: boolean } | { kind: "cards" }
 /** `null` for as long as nothing usable is given. */
 export type Field = {
   element: HTMLElement | null
@@ -45,7 +45,7 @@ export type Field = {
 }
 
 const Labels: Record<Input["kind"], string> = {
-  entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", choice: "Kind", tap: "When tapped", cards: "",
+  entity: "Entity", area: "Area", floor: "Floor", text: "Text", icon: "Icon", number: "Number", switch: "On", choice: "Kind", tap: "When tapped", cards: "",
 }
 
 /** One of `all`: a list to choose from, or a field to find it in where they are many. */
@@ -85,6 +85,11 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[]): Field {
     case "number": {
       const element = el("input", { type: "number", step: "any" })
       return { element, arg: () => (element.value === "" ? null : { kind: "number", value: element.valueAsNumber }), set: (to) => to.kind === "number" && ((element.valueAsNumber = to.value), true) }
+    }
+    case "switch": {
+      // On at first: an option is added for what it does.
+      const element = el("input", { type: "checkbox", role: "switch", checked: true })
+      return { element, arg: () => ({ kind: "switch", value: element.checked }), set: (to) => to.kind === "switch" && ((element.checked = to.value), true) }
     }
     case "text":
     case "icon": {

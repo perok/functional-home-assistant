@@ -11,7 +11,7 @@ import "@fh-home/dump.pkl" as dump
 
 class Input {
   /// `"cards"` is a container's own: made empty, and filled in the preview.
-  kind: "entity"|"area"|"floor"|"text"|"icon"|"number"|"choice"|"tap"|"cards"
+  kind: "entity"|"area"|"floor"|"text"|"icon"|"number"|"switch"|"choice"|"tap"|"cards"
   /// The classes an entity has to be of one of.
   of: List<String>?
   choices: List<String>?
@@ -60,14 +60,15 @@ local function isCards(t: reflect.Type): Boolean =
     && !t.typeArguments.isEmpty
     && isCard(t.typeArguments.first)
 
-/// Of a union, what the first of its types that can be asked for takes.
+/// Of a union, what the first of its types that can be asked for takes. Not a
+/// yes or no: one that takes another thing as well is for a condition.
 local function inputOf(t: reflect.Type): Input? =
   if (t is reflect.NullableType) inputOf(t.member)
   else if (t is reflect.UnionType)
     if (t.members.every((m) -> m is reflect.StringLiteralType))
       new { kind = "choice"; choices = t.members.map((m) -> (m as reflect.StringLiteralType).value) }
     else
-      let (all = t.members.map((m) -> inputOf(m)).filterNonNull())
+      let (all = t.members.map((m) -> inputOf(m)).filterNonNull().filter((i) -> i.kind != "switch"))
         if (all.firstOrNull?.kind == "entity")
           new { kind = "entity"; of = all.flatMap((i) -> i.of ?? List()).distinct }
         else all.firstOrNull
@@ -86,6 +87,7 @@ local function ofClass(cls: reflect.Class): Input? =
   else if (cls.name == "Floor") new { kind = "floor" }
   else if (cls.name == "String") new { kind = "text" }
   else if (List("Number", "Int", "Float").contains(cls.name)) new { kind = "number" }
+  else if (cls.name == "Boolean") new { kind = "switch" }
   else if (cls.name == "TapAction") new { kind = "tap" }
   else null
 

@@ -555,6 +555,8 @@ class CardEditsSuite extends munit.FunSuite {
       Arg.Floor("1st"),
       Arg.Text("Say \"hi\" \\(x)\n\tå"),
       Arg.Number(BigDecimal("-1.5")),
+      Arg.Switch(true),
+      Arg.Switch(false),
       Arg.Toggle("b"),
       Arg.Open("pkl-demo/x"),
       Arg.Cards

@@ -34,6 +34,7 @@ object NewCard {
     case Floor(key: String)
     case Text(value: String)
     case Number(value: BigDecimal)
+    case Switch(on: Boolean)
     case Toggle(key: String)
     case Open(path: String)
 
@@ -50,6 +51,7 @@ object NewCard {
         case "floor"  => value[String].map(Floor(_))
         case "text"   => value[String].map(Text(_))
         case "number" => value[BigDecimal].map(Number(_))
+        case "switch" => value[Boolean].map(Switch(_))
         case "toggle" => value[String].map(Toggle(_))
         case "open"   => value[String].map(Open(_))
         case "cards"  => Right(Cards)
@@ -67,6 +69,7 @@ object NewCard {
         case Floor(key)    => of("floor", key)
         case Text(value)   => of("text", value)
         case Number(value) => of("number", value)
+        case Switch(on)    => of("switch", on)
         case Toggle(key)   => of("toggle", key)
         case Open(path)    => of("open", path)
         case Cards         => Json.obj("kind" -> "cards".asJson)
@@ -151,6 +154,7 @@ object NewCard {
       case Arg.Floor(key)    => home("floors", key)
       case Arg.Text(value)   => PklDump.pklString(value)
       case Arg.Number(value) => value.bigDecimal.toPlainString.nn
+      case Arg.Switch(on)    => on.toString
       case Arg.Toggle(key)   =>
         s"${library.name}.tap.toggle(${home("entities", key)})"
       case Arg.Open(path) =>
@@ -162,7 +166,7 @@ object NewCard {
       case _: (Arg.Entity | Arg.Area | Arg.Floor) => List(dump)
       case _: Arg.Toggle                          => List(library, dump)
       case _: Arg.Open                            => List(library)
-      case _: (Arg.Text | Arg.Number) | Arg.Cards => Nil
+      case _: (Arg.Text | Arg.Number | Arg.Switch) | Arg.Cards => Nil
     }
 
     def importing(needed: List[Named]): Option[CardEdits.Change] = {

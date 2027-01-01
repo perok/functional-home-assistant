@@ -221,6 +221,8 @@ object CardCall {
       case NodeType.INT_LITERAL_EXPR | NodeType.FLOAT_LITERAL_EXPR |
           NodeType.UNARY_MINUS_EXPR =>
         Try(BigDecimal(textOf(node, text))).toOption.map(Arg.Number(_))
+      case NodeType.BOOL_LITERAL_EXPR =>
+        textOf(node, text).toBooleanOption.map(Arg.Switch(_))
       case NodeType.SINGLE_LINE_STRING_LITERAL_EXPR =>
         string(node, text).map(Arg.Text(_))
       case NodeType.NEW_EXPR                              => Some(Arg.Cards)

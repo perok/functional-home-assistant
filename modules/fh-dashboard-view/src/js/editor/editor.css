@@ -86,6 +86,10 @@
 :is(#fh-add, #fh-set) label span { display: flex; flex-wrap: wrap; gap: 6px }
 :is(#fh-add, #fh-set) label span > * { flex: 1 1 8em; min-width: 0 }
 :is(#fh-add, #fh-set) label [hidden] { display: none }
+:is(#fh-add, #fh-set) [role=switch] { appearance: none; justify-self: start; width: 36px; height: 20px; margin: 0; padding: 2px; border-radius: 10px; cursor: pointer }
+[role=switch]::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: #ddd; transition: translate .15s }
+:is(#fh-add, #fh-set) [role=switch]:checked { background: var(--accent); border-color: var(--accent) }
+[role=switch]:checked::before { translate: 16px }
 .combo { position: relative }
 :is(#fh-add, #fh-set) .combo input { width: 100%; box-sizing: border-box }
 .combo > div { position: absolute; z-index: 1; inset-inline: 0; max-height: 16em; overflow: auto; padding: 4px; background: #252526; border: 1px solid #555; border-radius: 3px; box-shadow: 0 4px 12px #0008 }
