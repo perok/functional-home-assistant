@@ -76,7 +76,7 @@ class EditorSmokeSuite extends SmokeSuite {
       IO.blocking {
         val origin = signedIn(page, ts)
         route.foreach(r =>
-          page.routeWebSocket("**/d/admin/edit/lsp/**", ws => r(ws))
+          page.routeWebSocket("**/provider/*/lsp", ws => r(ws))
         )
         val said = scala.collection.mutable.Queue.empty[String]
         def note(way: String)(frame: WebSocketFrame): Unit = {

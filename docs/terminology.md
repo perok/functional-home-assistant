@@ -670,8 +670,9 @@ forecast or a camera.
 needs to: a kind of declared call (`CallDecl.Command`), with an input the page posts and an **output**
 in the answer to that press, which the card that pressed reads as a signal. ADR 0031.
 
-**Mount** — what a session's own provider serves that is no value, pages or a socket, at an address that
-lives as long as its instance (`Mounts`): the editor's preview and its language server. ADR 0031.
+**Mount** — what a session's own provider serves that is no value, pages or a socket, at an address
+that lives as long as its instance, `/provider/<id>/` (`Mounts`): the editor's preview and its language
+server. ADR 0031.
 
 **Answer** — what a provider answers with: DATA plus a **version**, travelling together so a version
 with no content cannot be written. The version says AS OF WHEN this content became current, must be

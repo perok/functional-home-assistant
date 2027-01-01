@@ -156,8 +156,8 @@ so a change of a text would be given for the text it had changed, and be done tw
 ### And it can serve what is no value
 
 A preview is pages and a language server is a socket, which neither a fetch nor a command can carry. An
-instance **mounts** such a thing (`Mounts`): http4s routes, at an address of its own under the editor's
-page, `/d/admin/edit/<name>/<id>/`.
+instance **mounts** such a thing (`Mounts`): http4s routes, all it serves at one address of its own,
+`/provider/<id>/`. What is under it is for those routes to say, so `/d/…` is pages of a site and nothing else.
 
 - **It ends with the instance**, being mounted as part of its `Resource`, and is **an admin's alone**, which
   one place holds for all of them.

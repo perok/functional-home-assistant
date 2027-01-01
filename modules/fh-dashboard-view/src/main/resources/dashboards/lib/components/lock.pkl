@@ -4,6 +4,7 @@
 /// What is not modelled is listed on [[hass.LockEntity]].
 module components.lock
 
+import "../core/editor.pkl" as editorMod
 import "../core/node.pkl" as nodeMod
 import "../core/layout.pkl" as layout
 import "../core/tap.pkl" as tapMod
@@ -19,7 +20,7 @@ import "tap.pkl" as verbs
 /// confirmation, as HA guards this one control: a latch opens a door, where
 /// every other tap moves something that can be moved back. Here the second
 /// press is in a popup, a different place rather than the same spot twice.
-@nodeMod.InEditor { title = "Open the latch" }
+@editorMod.InEditor { title = "Open the latch" }
 function openLatch(l: hass.LockEntity): control.EntityButton =
   control
     .entityButton(l)
@@ -36,7 +37,7 @@ function openLatch(l: hass.LockEntity): control.EntityButton =
 /// Lock and Unlock side by side, HA's `lock-commands` card feature: two fixed
 /// presses rather than one that reads the state, so a second press while a
 /// slow lock catches up repeats the first instead of undoing it.
-@nodeMod.InEditor { title = "Lock buttons" }
+@editorMod.InEditor { title = "Lock buttons" }
 function lockButtons(l: hass.LockEntity): layout.Row = new layout.Row {
   children {
     control.entityButton(l).label("Lock").tapAction(verbs.locks.lock(l)).icon("mdi:lock")
@@ -49,12 +50,12 @@ function lockButtons(l: hass.LockEntity): layout.Row = new layout.Row {
 /// buttons sit outside the tile's tappable row; the tile opens more-info,
 /// which shows [[moreInfoCard]]. Read off the entity: a one-bit capability has
 /// no group to pass (ADR 0013).
-@nodeMod.InEditor { title = "Lock" }
+@editorMod.InEditor { title = "Lock" }
 function controls(l: hass.LockEntity): nodeMod.LayoutNode = withControls(entityMod.entityCard(l), l)
 
 /// [[controls]] for the more-info popup: the same buttons, and a tile that
 /// opens nothing, since it would only open the popup it is in.
-@nodeMod.InEditor { title = "Lock, for a popup" }
+@editorMod.InEditor { title = "Lock, for a popup" }
 function moreInfoCard(l: hass.LockEntity): nodeMod.LayoutNode =
   withControls((entityMod.entityCard(l)) { tapAction = null }, l)
 

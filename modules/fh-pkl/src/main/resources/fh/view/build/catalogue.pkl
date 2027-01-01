@@ -6,6 +6,7 @@ module fhCatalogue
 import "pkl:reflect"
 import "@fh-dashboard/components.pkl" as c
 import "@fh-dashboard/hass.pkl" as hass
+import "@fh-dashboard/core/editor.pkl" as editorMod
 import "@fh-dashboard/core/icon.pkl" as icons
 import "@fh-dashboard/core/node.pkl" as nodeMod
 import "@fh-dashboard/core/tap.pkl" as tapMod
@@ -29,7 +30,7 @@ class Card {
   from: String
   /// `climate.thermostat` where `from` has it in a module of its own.
   name: String
-  /// Of its `@c.InEditor`, where it has one.
+  /// Of its `InEditor`, where it has one.
   title: String?
   doc: String
   /// It returns a list of cards.
@@ -157,7 +158,7 @@ local function cardsIn(file: String, prefix: String, cls: reflect.Class): List<C
         })
 
 local function titleOf(m: reflect.Property|reflect.Method): String? =
-  (m.annotations.findOrNull((a) -> a is nodeMod.InEditor) as nodeMod.InEditor?)?.title
+  (m.annotations.findOrNull((a) -> a is editorMod.InEditor) as editorMod.InEditor?)?.title
 
 local function classesOf(cls: reflect.Class): List<String> =
   if (cls.superclass == null) List() else List(cls.name) + classesOf(cls.superclass)

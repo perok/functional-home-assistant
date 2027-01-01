@@ -15,9 +15,10 @@ class CardCatalogueSuite extends CatsEffectSuite {
   private val own =
     """import "@fh-dashboard/components.pkl" as c
       |import "@fh-dashboard/hass.pkl" as hass
+      |import "@fh-dashboard/core/editor.pkl" as editor
       |/// Two lines
       |/// of it.
-      |@c.InEditor { title = "A light and its name" }
+      |@editor.InEditor { title = "A light and its name" }
       |function both(l: hass.LightEntity, size: "s"|"m"): List<c.LayoutNode> = List(c.title(size), c.toggle(l))
       |function either(e: hass.LightEntity|hass.SwitchEntity|String): c.LayoutNode = c.title("x")
       |function untyped(l: hass.LightEntity) = c.toggle(l)

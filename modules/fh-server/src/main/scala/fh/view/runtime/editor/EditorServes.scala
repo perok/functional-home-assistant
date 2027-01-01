@@ -1,7 +1,6 @@
 package fh.view.runtime.editor
 
 import cats.effect.{IO, Resource}
-import cats.syntax.all.*
 import fh.view.model.PagePath
 import fh.view.runtime.Mounts
 import fh.view.runtime.http.Server
@@ -15,14 +14,14 @@ import org.http4s.dsl.io.*
   */
 private[runtime] object EditorServes {
 
-  private val Preview = "preview"
   private val Lsp = "lsp"
 
-  def previewOf(draft: Draft): String = Mounts.address(Preview, draft.id)
+  def previewOf(draft: Draft): String = Mounts.address(draft.id)
 
-  def languageServerOf(draft: Draft): String = Mounts.address(Lsp, draft.id)
+  def languageServerOf(draft: Draft): String =
+    s"${previewOf(draft)}/$Lsp"
 
-  /** A draft, with both mounted under its id while it is held. */
+  /** A draft, with both at its address while it is held. */
   def opened(
       open: Resource[IO, Draft],
       serverOf: (String, LiveSite) => Resource[IO, EditorServes.Pages],
@@ -33,12 +32,11 @@ private[runtime] object EditorServes {
     for {
       draft <- open
       pages <- serverOf(draft.id, draft.shown)
-      _ <- mounts.mount(Preview, draft.id)(_ => preview(draft, pages))
-      _ <- languageServer.traverse_(server =>
-        mounts.mount(Lsp, draft.id)(wsb =>
-          HttpRoutes.of { case GET -> Root =>
-            LspBridge.wsResponse(wsb, server, workspace)
-          }
+      _ <- mounts.mount(draft.id)(wsb =>
+        routes(
+          draft,
+          pages,
+          languageServer.map(LspBridge.wsResponse(wsb, _, workspace))
         )
       )
     } yield draft
@@ -50,7 +48,11 @@ private[runtime] object EditorServes {
     def of(server: Server): Pages = Pages(server.routes, server.openPages)
   }
 
-  private def preview(draft: Draft, pages: Pages): HttpRoutes[IO] = {
+  private def routes(
+      draft: Draft,
+      pages: Pages,
+      languageServer: Option[IO[Response[IO]]]
+  ): HttpRoutes[IO] = {
     // Always with the overlay: a link in the page does not ask for it.
     def page(path: PagePath, req: Request[IO]): IO[Response[IO]] =
       pages.open.flatMap(draft.show(path, _)) *>
@@ -59,6 +61,7 @@ private[runtime] object EditorServes {
         )
     HttpRoutes.of { req =>
       (req.method, req.uri.path.segments.map(_.decoded()).toList) match {
+        case (GET, List(Lsp)) => languageServer.getOrElse(NotFound())
         case (GET, List("edit", EditorRoutes.OverlayCss)) =>
           EditorRoutes.overlayCss(req)
         case (GET, Nil)         => page(PagePath.default, req)
