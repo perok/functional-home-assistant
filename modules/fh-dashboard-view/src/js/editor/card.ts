@@ -1,7 +1,14 @@
 import { part } from "./dom"
-import { withPklTree } from "./highlight"
 import type { ToPreview } from "./messages"
-import { type Move, type Moves, movesOf } from "./moves"
+
+/** Which item of a list a card is written as. */
+export type Item = { file: string; line: number; column: number }
+
+/** What to put in place of `from` to `to`, and which item the card is then. */
+export type Edit = { from: number; to: number; insert: string; item: Item }
+
+/** `why` is said where a card can go neither way (`CardMoves`). */
+export type Moves = { up: Edit | null; down: Edit | null; why: string | null }
 
 /** Where a card of the preview is written (`CardPlaces.Place`): `card` is the one that is, itself or around it. */
 export type Written = {
@@ -9,7 +16,7 @@ export type Written = {
   file: string
   line: number
   text: string
-  item: { file: string; line: number; column: number } | null
+  item: Item | null
 }
 
 type Editor = {
@@ -17,19 +24,10 @@ type Editor = {
   drafted: () => Promise<boolean>
   fromDraft: (path: string) => Promise<Response>
   textOf: (file: string) => Promise<string | null>
-  edit: (file: string, move: Move) => Promise<boolean>
+  movesOf: (text: string, item: Item) => Promise<Moves | null>
+  /** Whether it was made: not in another text than the one it is for. */
+  edit: (text: string, edit: Edit) => Promise<boolean>
   toLine: (page: string, card: string) => void
-}
-
-const offsetOf = (text: string, line: number, column: number) => {
-  let from = 0
-  for (let n = 1; n < line; n++) from = text.indexOf("\n", from) + 1
-  return from + column - 1
-}
-
-const lineAndColumn = (text: string, at: number) => {
-  const before = text.slice(0, at).split("\n")
-  return { line: before.length, column: before[before.length - 1].length + 1 }
 }
 
 /** The card picked in the preview, and what can be done to it. */
@@ -38,7 +36,8 @@ export function cardPanel(editor: Editor) {
   const [up, down] = [part<HTMLButtonElement>("fh-card-up"), part<HTMLButtonElement>("fh-card-down")]
   let shown: string | null = null
   let page = ""
-  let item: { file: string; at: number; moves: Moves } | null = null
+  let item: Item | null = null
+  let can: { text: string; moves: Moves } | null = null
   // What is asked last is what counts.
   let turn = 0
 
@@ -56,13 +55,13 @@ export function cardPanel(editor: Editor) {
 
   function forget() {
     turn++
-    shown = item = null
+    shown = item = can = null
     panel.hidden = true
   }
 
   async function pick(slug: string, id: string) {
     const mine = ++turn
-    item = null
+    item = can = null
     page = slug
     shown = id
     part("fh-card-text").textContent = ""
@@ -77,31 +76,35 @@ export function cardPanel(editor: Editor) {
     const made = place.card === id ? "" : "What you tapped is made by this card. "
     if (!builds) return say(made + "The unsaved text does not compile, so nothing can be moved.")
     if (!place.item) return say(made + "It is not written in a list, so it has no order to change.")
-    const { file, line, column } = place.item
-    const text = await editor.textOf(file)
-    if (text === null) return say("could not load " + file)
-    const at = offsetOf(text, line, column)
-    const moves = await withPklTree(text, (root) => movesOf(root, text, at))
+    await lookUp(place.item, made)
+  }
+
+  /** What can be done to the card at `at`, in the text as it is now. */
+  async function lookUp(at: Item, made = "") {
+    const mine = turn
+    // Before asking, so that an edit meanwhile is noticed (`changed`).
+    item = at
+    const text = await editor.textOf(at.file)
     if (mine !== turn) return
-    item = { file, at, moves }
+    if (text === null) return say("could not load " + at.file)
+    const moves = await editor.movesOf(text, at)
+    if (mine !== turn) return
+    if (!moves) return say("The server did not say where it can go.")
+    can = { text, moves }
     say(made + (moves.why ?? ""), moves)
   }
 
   async function move(way: "up" | "down") {
-    const move = item?.moves[way]
-    if (!item || !move) return
+    const edit = can?.moves[way]
+    if (!can || !edit) return
     const mine = ++turn
-    const { file } = item
-    const { at } = move
+    const { text } = can
+    can = null
     say("")
-    if (!(await editor.edit(file, move))) return say("could not load " + file)
-    const text = (await editor.textOf(file))!
-    const moves = await withPklTree(text, (root) => movesOf(root, text, at))
-    if (mine !== turn) return
-    item = { file, at, moves }
-    say(moves.why ?? "", moves)
-    if (!(await editor.drafted())) return
-    const { line, column } = lineAndColumn(text, at)
+    if (!(await editor.edit(text, edit))) return say("The text is not what it was. Pick the card again.")
+    await lookUp(edit.item)
+    if (mine !== turn || !(await editor.drafted())) return
+    const { file, line, column } = edit.item
     const res = await editor.fromDraft("edit/card?" + new URLSearchParams({ file, line: String(line), column: String(column) }))
     const now: { card: string } | null = res.ok ? await res.json() : null
     if (mine === turn) show(now?.card ?? null)

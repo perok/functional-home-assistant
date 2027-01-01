@@ -793,8 +793,8 @@ what knows no dashboard: `runtime/homeassistant/`, `fetch/`, `history/`, `teleme
 holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dump
 (`RegistryDump`, `PklDump`, `DumpPackage`, `DumpDiff`, `HassVocabulary`), the packages and pins
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
-`SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `PklLspProject`). `modules/fh-server` is the add-on around the
-dashboard: `runtime/ServerApp`, `runtime/http/{EditorRoutes,DraftRoutes,Draft,LspBridge}`,
+`SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `CardMoves`, `PklDraft`, `PklLspProject`).
+`modules/fh-server` is the add-on around the dashboard: `runtime/ServerApp`, `runtime/http/{EditorRoutes,DraftRoutes,Draft,LspBridge}`,
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and every suite that drives a
 running server.
 

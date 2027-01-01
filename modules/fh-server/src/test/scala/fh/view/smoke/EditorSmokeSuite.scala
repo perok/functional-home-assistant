@@ -1,7 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.{Locator, Page, WebSocketRoute}
+import com.microsoft.playwright.{Locator, Page, Route, WebSocketRoute}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.Cookie
 import fh.view.auth.AuthSessions
@@ -404,6 +404,15 @@ class EditorSmokeSuite extends SmokeSuite {
       tap("two")
       assertThat(down).isEnabled()
       write(page, "// mine")
+      assertThat(page.locator("#fh-card")).isHidden()
+
+      // Nor is what the server says of a text that is written on meanwhile.
+      var asked = Option.empty[Route]
+      page.route("**/edit/moves", r => asked = Some(r))
+      tap("two")
+      page.waitForCondition(() => asked.isDefined)
+      write(page, "// more")
+      val _ = page.waitForResponse("**/edit/moves", () => asked.get.resume())
       assertThat(page.locator("#fh-card")).isHidden()
     }
   }

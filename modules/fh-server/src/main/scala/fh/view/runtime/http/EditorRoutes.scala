@@ -2,12 +2,13 @@ package fh.view.runtime.http
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{BuildError, PklBuild, Site}
+import fh.view.build.{BuildError, CardMoves, CardPlaces, PklBuild, Site}
 import fh.view.model.{Access, PagePath}
 import fs2.Stream
-import io.circe.Json
+import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import org.http4s.*
+import org.http4s.circe.*
 import org.http4s.dsl.io.*
 import org.http4s.headers.`Content-Type`
 import org.http4s.server.websocket.WebSocketBuilder2
@@ -88,6 +89,12 @@ final class EditorRoutes(
               }.flatMap(saved(p, _))
             }
         })
+
+      // Of the text as sent: what is typed is on no disk.
+      case req @ POST -> Root / "edit" / "moves" =>
+        req
+          .asJsonDecode[EditorRoutes.Written]
+          .flatMap(w => Ok(CardMoves.of(w.text, w.item).asJson))
 
       case GET -> Root / "lsp" / "pkl" =>
         (languageServer match {
@@ -233,6 +240,10 @@ final class EditorRoutes(
 }
 
 object EditorRoutes {
+
+  /** A card, by where it stands in a text. */
+  private final case class Written(text: String, item: CardPlaces.Item)
+      derives Decoder
 
   /** Each of `events`, for as long as who asked is an admin. */
   def told(gate: AuthGate, req: Request[IO])(
