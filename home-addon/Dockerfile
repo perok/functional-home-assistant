@@ -57,7 +57,7 @@ RUN $JAVA_HOME/bin/jlink \
 # re-import). The DEBIAN variant, to match the builder's glibc; it is the same
 # single multi-arch manifest as the alpine one, so buildx still builds both
 # platforms from this one Dockerfile.
-FROM ghcr.io/hassio-addons/debian-base:9.6.0
+FROM ghcr.io/hassio-addons/debian-base:9.7.0
 
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
