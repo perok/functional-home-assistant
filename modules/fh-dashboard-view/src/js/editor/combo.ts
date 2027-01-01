@@ -1,6 +1,7 @@
 import { el } from "./dom"
 
-export type Option = { value: string; text: string }
+/** `also` is searched as well, and `glyph` is drawn before the text. */
+export type Option = { value: string; text: string; also?: string; glyph?: string }
 
 export const has = (text: string, find: string) => find.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
 
@@ -8,20 +9,27 @@ export const has = (text: string, find: string) => find.toLowerCase().split(/\s+
 const Shown = 50
 let made = 0
 
+/** What is before every name says nothing of which. */
+const sought = (typed: string) => typed.replace(/^mdi[:-]/, "")
+
 /**
  * One of `all` by a text field: what is typed lists what has it right below, to
  * be tapped, or chosen with the arrows and Enter. Typing is no choice: what was
  * chosen stays so, and is there again once the field is left.
+ *
+ * With `later` it is a field for any text, and what is typed is what is given:
+ * the list, which comes once the field is used, only proposes.
  */
-export function combo(all: Option[]) {
+export function combo(all: Option[], later?: () => Promise<Option[]>) {
   const id = `fh-combo-${++made}`
-  const field = el("input", { type: "text", role: "combobox", placeholder: "Type a part of its name…", autocomplete: "off", spellcheck: false, ariaExpanded: "false", ariaAutoComplete: "list" })
+  const field = el("input", { type: "text", role: "combobox", placeholder: later ? "mdi:fan" : "Type a part of its name…", autocomplete: "off", spellcheck: false, ariaExpanded: "false", ariaAutoComplete: "list" })
   field.setAttribute("aria-controls", id)
   const list = el("div", { id, role: "listbox", hidden: true })
   const element = el("div", { className: "combo" }, field, list)
   let chosen: Option | null = null
   let found: Option[] = []
   let at = 0
+  let typed = false
 
   function mark(now: number) {
     at = now
@@ -33,13 +41,14 @@ export function combo(all: Option[]) {
   }
 
   function open(find: string) {
-    const starts = (o: Option) => o.text.toLowerCase().startsWith(find.toLowerCase())
-    const having = all.filter((o) => has(o.text, find))
-    const every = [...having.filter(starts), ...having.filter((o) => !starts(o))]
+    if (later && !all.length) return
+    find = sought(find)
+    const named = (o: Option) => (o.text.toLowerCase().startsWith(find.toLowerCase()) ? 0 : has(o.text, find) ? 1 : 2)
+    const every = all.filter((o) => has(`${o.text} ${o.also ?? ""}`, find)).sort((a, b) => named(a) - named(b))
     found = every.slice(0, Shown)
     list.replaceChildren(
       ...found.map((o, i) => {
-        const one = el("div", { id: `${id}-${i}`, role: "option" }, o.text)
+        const one = el("div", { id: `${id}-${i}`, role: "option" }, ...(o.glyph ? [el("i", { ariaHidden: "true" }, o.glyph)] : []), o.text)
         one.addEventListener("click", () => pick(o))
         return one
       }),
@@ -48,36 +57,55 @@ export function combo(all: Option[]) {
     )
     list.hidden = false
     field.ariaExpanded = "true"
-    mark(Math.max(0, find ? 0 : found.findIndex((o) => o === chosen)))
+    // Enter takes what is typed, until one of them is gone to.
+    mark(later ? -1 : Math.max(0, find ? 0 : found.findIndex((o) => o === chosen)))
   }
 
   function close() {
     list.hidden = true
     field.ariaExpanded = "false"
     field.removeAttribute("aria-activedescendant")
-    field.value = chosen?.text ?? ""
+    if (!later) field.value = chosen?.text ?? ""
   }
 
   function pick(o: Option) {
     chosen = o
+    if (later) field.value = o.value
     close()
     for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true }))
   }
 
-  field.addEventListener("focus", () => { field.select(); open("") })
+  function propose() {
+    // All of it typed out, and the list would only be in the way.
+    if (typed && all.some((o) => o.value === field.value)) close()
+    else open(field.value)
+  }
+
+  field.addEventListener("focus", () => {
+    field.select()
+    typed = false
+    if (!later) return open("")
+    propose()
+    if (all.length) return
+    later().then((found) => {
+      all = found
+      if (field.matches(":focus")) propose()
+    }, console.warn)
+  })
   // It has the focus still after one was picked.
-  field.addEventListener("click", () => { if (list.hidden) open("") })
-  field.addEventListener("input", () => open(field.value))
+  field.addEventListener("click", () => { if (list.hidden) open(later ? field.value : "") })
+  field.addEventListener("input", () => { typed = true; later ? propose() : open(field.value) })
   field.addEventListener("blur", close)
   // The field's own, of its text.
-  field.addEventListener("change", (e) => e.stopPropagation())
+  if (!later) field.addEventListener("change", (e) => e.stopPropagation())
   field.addEventListener("keydown", (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) {
-      if (list.hidden) open("")
-      else if (found.length) mark((at + step + found.length) % found.length)
+      if (list.hidden) open(later ? field.value : "")
+      else if (found.length) mark((Math.max(at, step < 0 ? 0 : -1) + step + found.length) % found.length)
     } else if (list.hidden) return
     else if (e.key === "Escape") close()
+    else if (e.key === "Enter" && later && at < 0) return close()
     else if (e.key === "Enter") { if (found[at]) pick(found[at]) }
     else return
     e.preventDefault()
@@ -90,8 +118,12 @@ export function combo(all: Option[]) {
 
   return {
     element,
-    value: () => chosen?.value ?? null,
+    value: () => (later ? field.value || null : (chosen?.value ?? null)),
     set(to: string) {
+      if (later) {
+        field.value = to
+        return true
+      }
       const one = all.find((o) => o.value === to)
       if (!one) return false
       chosen = one

@@ -96,6 +96,7 @@
 .combo [role=option] { padding: 7px 8px; border-radius: 3px; cursor: pointer }
 .combo [role=option]:hover { background: #37373d }
 .combo [role=option][aria-selected=true] { color: #fff; background: var(--accent) }
+.combo [role=option] i { display: inline-block; width: 1.6em; font: normal 1.4em/1 fh-mdi; vertical-align: middle }
 .combo small { display: block; padding: 6px 8px; color: #aaa }
 :is(#fh-add, #fh-set) label [type=number] { width: 8em }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
