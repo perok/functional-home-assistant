@@ -290,7 +290,7 @@ private[runtime] final class Draft private (
       sources: PklDraft.Sources,
       changed: Set[String]
   ): IO[Drafted] =
-    (live.taken, live.serving, blocking(from.imports)).flatMapN {
+    (live.taken, live.serving, from.imports).flatMapN {
       (served, serving, imports) =>
         val files = served.islands.keySet
           .flatMap(slug =>
@@ -471,24 +471,22 @@ private[runtime] object Draft {
     */
   private final class Base(
       val served: LiveSite.Taken,
-      workspace: os.Path
+      val imports: IO[Option[Map[String, Set[String]]]]
   ) {
-
     def sources: PklDraft.Sources = served.sources
+  }
 
-    /** Asked of the disk, so of a file saved since as it is now: that one is
-      * among the changed, whatever it reads.
-      */
-    lazy val imports: Option[Map[String, Set[String]]] =
+  private def baseOf(workspace: os.Path, live: LiveSite): IO[Base] = {
+    def nameOf(p: os.Path): String = p.relativeTo(workspace).toString
+    // Asked of the disk, so of a file saved since as it is now: that one is
+    // among the changed, whatever it reads. Once, by the first who needs it.
+    val imports = blocking(
       PklBuild
         .importsByFile(workspace, Site.EntryFile)
         .map(_.map((file, read) => nameOf(file) -> read.map(nameOf)))
-
-    private def nameOf(p: os.Path): String = p.relativeTo(workspace).toString
+    )
+    (live.taken, imports.memoize).mapN(Base(_, _))
   }
-
-  private def baseOf(workspace: os.Path, live: LiveSite): IO[Base] =
-    live.taken.map(Base(_, workspace))
 
   /** `from` and what it imports, not going on past `stops`. */
   private def reached(

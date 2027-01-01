@@ -270,7 +270,7 @@ class UseCaseSuite extends DumpOnTimeout {
           // A malformed artifact name must never index into the filesystem.
           badArtifact <- SystemPkl
             .fromDisk(instance)
-            .packageArtifact("..")
+            .flatMap(_.packageArtifact(".."))
             .attempt
         } yield {
           assert(badArtifact.isLeft, clue = badArtifact)
