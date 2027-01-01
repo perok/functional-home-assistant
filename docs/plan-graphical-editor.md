@@ -4,7 +4,7 @@ From a card in the preview, an author adds one after or inside it, moves it or r
 what it is and what it shows from lists. The Pkl text stays the only source: each step is an edit of
 the text in the editor, so undo, the unsaved mark and the errors under a line work as for typing.
 
-**State:** stage 1 is built, and of stage 2 moving a card in its list. Each stage is useful on its own.
+**State:** stage 1 is built, and of stage 2 moving a card in its list and removing it. Each stage is useful on its own.
 
 ## What it offers
 
@@ -69,7 +69,7 @@ has: its own alias for `components.pkl` and the dump, with the import added wher
 ## Editing the text
 
 The server makes each edit, by Pkl's own parser, from the text as sent and the item the card is in it
-(`CardMoves`). `pkl:syntax` is the same parser from inside Pkl, and writes text only through the
+(`CardEdits`). `pkl:syntax` is the same parser from inside Pkl, and writes text only through the
 formatter, which would rewrite 362 of the 710 lines of the maintainer's site.
 
 Tried on a copy of the maintainer's site: a card added after each of 104 cards parses, builds and
@@ -85,8 +85,8 @@ Each is a pull request on the one before, and works without the next.
 
 1. **The draft** (built). The preview shows unsaved text once the author leaves it, and a tap can pick
    a card instead of pressing it.
-2. **Move and Remove.** Text edits only. Moving up and down in its list is built (ADR 0037, *Moving a
-   card is an edit of the text*); to another container, and removing, are not.
+2. **Move and Remove.** Text edits only. Moving up and down in its list is built (ADR 0037, *Moving and
+   removing a card is an edit of the text*), and so is removing; moving to another container is not.
 3. **Add**, from the library's cards, with the inputs above.
 4. **Add, from the author's own files.**
 

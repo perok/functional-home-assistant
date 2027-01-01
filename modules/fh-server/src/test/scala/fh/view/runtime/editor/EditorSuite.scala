@@ -100,11 +100,11 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
-  test("where a card can go is said of the text that was sent") {
+  test("what can be done to a card is said of the text that was sent") {
     workspace { ws =>
       val resp = routes(ws).orNotFound
         .run(
-          Request[IO](Method.POST, uri"/edit/moves").withEntity(
+          Request[IO](Method.POST, uri"/edit/card").withEntity(
             """{ "text": "a = new { b(); d() }",
               |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
           )
@@ -115,8 +115,10 @@ class EditorSuite extends munit.FunSuite {
         parse(resp.as[String].unsafeRunSync()),
         parse(
           """{ "up": null, "why": null, "down": {
-            |  "from": 10, "to": 18, "insert": "d(); b()",
-            |  "item": { "file": "a.pkl", "line": 1, "column": 16 } } }""".stripMargin
+            |  "changes": [{ "from": 10, "to": 18, "insert": "d(); b()" }],
+            |  "item": { "file": "a.pkl", "line": 1, "column": 16 } }, "remove": {
+            |  "changes": [{ "from": 10, "to": 15, "insert": "" }],
+            |  "item": null } }""".stripMargin
         )
       )
     }

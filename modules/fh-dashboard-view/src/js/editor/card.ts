@@ -4,11 +4,11 @@ import type { ToPreview } from "./messages"
 /** Which item of a list a card is written as. */
 export type Item = { file: string; line: number; column: number }
 
-/** What to put in place of `from` to `to`, and which item the card is then. */
-export type Edit = { from: number; to: number; insert: string; item: Item }
+/** Changes of one text, and which item the card is then, if it still is (`CardEdits`). */
+export type Edit = { changes: { from: number; to: number; insert: string }[]; item: Item | null }
 
-/** `why` is said where a card can go neither way (`CardMoves`). */
-export type Moves = { up: Edit | null; down: Edit | null; why: string | null }
+/** `why` is said where a card can go neither way. */
+export type Can = { up: Edit | null; down: Edit | null; remove: Edit | null; why: string | null }
 
 /** Where a card of the preview is written (`CardPlaces.Place`): `card` is the one that is, itself or around it. */
 export type Written = {
@@ -24,20 +24,26 @@ type Editor = {
   drafted: () => Promise<boolean>
   fromDraft: (path: string) => Promise<Response>
   textOf: (file: string) => Promise<string | null>
-  movesOf: (text: string, item: Item) => Promise<Moves | null>
+  can: (text: string, item: Item) => Promise<Can | null>
   /** Whether it was made: not in another text than the one it is for. */
-  edit: (text: string, edit: Edit) => Promise<boolean>
+  edit: (file: string, text: string, edit: Edit) => Promise<boolean>
   toLine: (page: string, card: string) => void
 }
 
 /** The card picked in the preview, and what can be done to it. */
 export function cardPanel(editor: Editor) {
   const panel = part("fh-card")
-  const [up, down] = [part<HTMLButtonElement>("fh-card-up"), part<HTMLButtonElement>("fh-card-down")]
+  const buttons = {
+    up: part<HTMLButtonElement>("fh-card-up"),
+    down: part<HTMLButtonElement>("fh-card-down"),
+    remove: part<HTMLButtonElement>("fh-card-remove"),
+  }
+  type Way = keyof typeof buttons
+  const ways = Object.keys(buttons) as Way[]
   let shown: string | null = null
   let page = ""
   let item: Item | null = null
-  let can: { text: string; moves: Moves } | null = null
+  let can: { text: string; edits: Can } | null = null
   // What is asked last is what counts.
   let turn = 0
 
@@ -46,10 +52,9 @@ export function cardPanel(editor: Editor) {
     editor.toPreview({ type: "fh-show", nodeId: card })
   }
 
-  function say(why: string, moves?: Moves) {
+  function say(why: string, edits?: Can) {
     panel.hidden = false
-    up.disabled = !moves?.up
-    down.disabled = !moves?.down
+    for (const way of ways) buttons[way].disabled = !edits?.[way]
     part("fh-card-why").textContent = why
   }
 
@@ -74,7 +79,7 @@ export function cardPanel(editor: Editor) {
     if (!place) return say("No line of these files makes it.")
     show(place.card)
     const made = place.card === id ? "" : "What you tapped is made by this card. "
-    if (!builds) return say(made + "The unsaved text does not compile, so nothing can be moved.")
+    if (!builds) return say(made + "The unsaved text does not compile, so nothing can be done to it.")
     if (!place.item) return say(made + "It is not written in a list, so it has no order to change.")
     await lookUp(place.item, made)
   }
@@ -87,21 +92,27 @@ export function cardPanel(editor: Editor) {
     const text = await editor.textOf(at.file)
     if (mine !== turn) return
     if (text === null) return say("could not load " + at.file)
-    const moves = await editor.movesOf(text, at)
+    const edits = await editor.can(text, at)
     if (mine !== turn) return
-    if (!moves) return say("The server did not say where it can go.")
-    can = { text, moves }
-    say(made + (moves.why ?? ""), moves)
+    if (!edits) return say("The server did not say what can be done to it.")
+    can = { text, edits }
+    say(made + (edits.why ?? ""), edits)
   }
 
-  async function move(way: "up" | "down") {
-    const edit = can?.moves[way]
-    if (!can || !edit) return
+  async function change(way: Way) {
+    const edit = can?.edits[way]
+    if (!can || !edit || !item) return
     const mine = ++turn
     const { text } = can
     can = null
     say("")
-    if (!(await editor.edit(text, edit))) return say("The text is not what it was. Pick the card again.")
+    if (!(await editor.edit(item.file, text, edit))) return say("The text is not what it was. Pick the card again.")
+    if (!edit.item) {
+      forget()
+      show(null)
+      await editor.drafted()
+      return
+    }
     await lookUp(edit.item)
     if (mine !== turn || !(await editor.drafted())) return
     const { file, line, column } = edit.item
@@ -110,8 +121,7 @@ export function cardPanel(editor: Editor) {
     if (mine === turn) show(now?.card ?? null)
   }
 
-  up.addEventListener("click", () => move("up"))
-  down.addEventListener("click", () => move("down"))
+  for (const way of ways) buttons[way].addEventListener("click", () => change(way))
   part("fh-card-line").addEventListener("click", () => {
     if (shown) editor.toLine(page, shown)
   })

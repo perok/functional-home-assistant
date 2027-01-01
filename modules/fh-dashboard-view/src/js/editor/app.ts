@@ -3,12 +3,12 @@
 // with a single @codemirror/state instance because the bundler dedupes it.
 import { Compartment, EditorState, type Extension, type Line, type Text } from "@codemirror/state"
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view"
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo, undoDepth } from "@codemirror/commands"
 import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
-import { cardPanel, type Moves, type Written } from "./card"
+import { cardPanel, type Can, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
@@ -56,7 +56,7 @@ const baseExt = [
   EditorView.updateListener.of((u) => {
     if (!u.docChanged || !current) return
     mark(current)
-    if (!u.transactions.some((tr) => tr.isUserEvent("move.card"))) card.changed(current.name)
+    if (!u.transactions.some((tr) => tr.isUserEvent("input.card"))) card.changed(current.name)
   }),
   EditorView.domEventHandlers({ blur: () => void draftText() }),
   buildMessages,
@@ -95,6 +95,7 @@ const saveButton = part<HTMLButtonElement>("fh-save")
 const listed = () => document.querySelectorAll<HTMLElement>("#fh-file-list li")
 
 function mark(file: Opened) {
+  undoButton.disabled = !view || undoDepth(view.state) === 0
   const now = file === current && view ? view.state : file.left
   if (now.doc.eq(file.saved)) unsaved.delete(file.name)
   else unsaved.set(file.name, file)
@@ -318,25 +319,30 @@ const card = cardPanel({
     if (file) return file.left.doc.toString()
     return (await onDisk(name))?.toString() ?? null
   },
-  async movesOf(text, item): Promise<Moves | null> {
+  async can(text, item): Promise<Can | null> {
     const body = JSON.stringify({ text, item })
-    const res = await fetch(cfg.basePath + "edit/moves", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    const res = await fetch(cfg.basePath + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : null
   },
-  async edit(text, { from, to, insert, item }) {
-    const file = files.find((f) => f.name === item.file)
-    if (file && current?.name !== item.file) await openFile(file)
-    if (!view || current?.name !== item.file || view.state.doc.toString() !== text) return false
-    const changes = view.state.changes({ from, to, insert })
-    const at = changes.apply(view.state.doc).line(item.line).from + item.column - 1
+  async edit(name, text, { changes: made, item }) {
+    const file = files.find((f) => f.name === name)
+    if (file && current?.name !== name) await openFile(file)
+    if (!view || current?.name !== name || view.state.doc.toString() !== text) return false
+    const changes = view.state.changes(made)
+    const at = item ? changes.apply(view.state.doc).line(item.line).from + item.column - 1 : made[0].from
     view.dispatch({
       changes,
       selection: { anchor: at },
       effects: EditorView.scrollIntoView(at, { y: "center" }),
-      userEvent: "move.card",
+      userEvent: "input.card",
     })
     return true
   },
+})
+
+const undoButton = part<HTMLButtonElement>("fh-undo")
+undoButton.addEventListener("click", () => {
+  if (view && undo(view)) void draftText()
 })
 
 const pickButton = part("fh-pick")

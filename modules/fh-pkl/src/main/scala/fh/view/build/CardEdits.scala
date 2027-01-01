@@ -9,38 +9,45 @@ import scala.jdk.CollectionConverters.*
 
 import CardPlaces.Item
 
-/** Where a card can go in the list it is written in, as edits of the text
-  * around it (ADR 0037, *Who knows what*).
+/** What can be done to a card where it is written, as edits of the text around
+  * it (ADR 0037).
   */
-object CardMoves {
+object CardEdits {
 
-  /** What to put in place of `from` to `to`, and which item the card is then.
-    * Offsets are UTF-16's, as a browser counts too.
+  /** What to put in place of `from` to `to`. Offsets are UTF-16's, as a browser
+    * counts too.
     */
-  final case class Edit(from: Int, to: Int, insert: String, item: Item)
+  final case class Change(from: Int, to: Int, insert: String)
       derives Codec.AsObject
 
-  /** `why` is said where a card can go neither way. */
-  final case class Moves(
+  /** `changes` are all of the text there was, in its order, and apart. `item`:
+    * which the card is then, if it still is.
+    */
+  final case class Edit(changes: List[Change], item: Option[Item])
+      derives Codec.AsObject
+
+  /** `why`: what is to be said where a card can go neither way. */
+  final case class Can(
       up: Option[Edit],
       down: Option[Edit],
+      remove: Option[Edit],
       why: Option[String]
   ) derives Codec.AsObject
 
-  def of(text: String, item: Item): Moves =
+  def of(text: String, item: Item): Can =
     parsed(text) match {
       case None         => refused("The file has text that is not finished.")
       case Some(module) =>
         pathTo(module, item) match {
           case card :: list :: around =>
             madeOften(list :: around, text).fold(
-              InList(text, item.file, list, card).moves
+              InList(text, item.file, list, card).can
             )(refused)
           case _ => refused("It is no item of a list.")
         }
     }
 
-  private def refused(why: String): Moves = Moves(None, None, Some(why))
+  private def refused(why: String): Can = Can(None, None, None, Some(why))
 
   private def parsed(text: String): Option[Node] =
     try Some(new GenericParser().parseModule(text))
@@ -68,7 +75,7 @@ object CardMoves {
         node.`type` match {
           case NodeType.FOR_GENERATOR =>
             Some(
-              "It is written in a loop, so moving it would move it in every round."
+              "It is written in a loop, so a change of it is one in every round."
             )
           case NodeType.FUNCTION_LITERAL_EXPR => Some(inFunction("a function"))
           case NodeType.CLASS_METHOD | NodeType.OBJECT_METHOD =>
@@ -83,7 +90,7 @@ object CardMoves {
       .nextOption()
 
   private def inFunction(which: String): String =
-    s"It is written in $which, so moving it would move it wherever that is used."
+    s"It is written in $which, so a change of it is one wherever that is used."
 
   private def nameOf(method: Node, text: String): Option[String] =
     Option(method.findChildByType(NodeType.METHOD_HEADER))
@@ -130,16 +137,64 @@ object CardMoves {
       list.children.asScala.toList.flatMap(n => n :: commentsEnding(n))
     private val items = parts.filter(isItem)
 
-    def moves: Moves = {
+    def can: Can = {
       val here = items.indexWhere(_ eq card)
-      if (items.sizeIs == 1) refused("It is the only one in its list.")
-      else
-        Moves(
-          up = items.lift(here - 1).map(swapped(_, card)),
-          down = items.lift(here + 1).map(swapped(card, _)),
-          why = None
-        )
+      Can(
+        up = items.lift(here - 1).map(swapped(_, card)),
+        down = items.lift(here + 1).map(swapped(card, _)),
+        remove = Some(removed),
+        why = Option.when(items.sizeIs == 1)("It is the only one in its list.")
+      )
     }
+
+    /** With what is about it, and the space or the `;` that set it apart. */
+    private def removed: Edit = {
+      val (from, to) =
+        (withComments(card), endOf(card) + lineEnd(card).fold(0)(_.length))
+      val lineStart = text.lastIndexOf('\n', from - 1) + 1
+      val after = text.substring(to, lineEndAfter(to))
+      val before = text.substring(lineStart, from)
+      val cut =
+        if (before.isBlank && (after.isBlank || after.trim == ";"))
+          wholeLines(lineStart, lineEndAfter(to) + 1)
+        else {
+          // Its neighbour's too, so any comment on the line stays.
+          val end = endOf(card)
+          val rest = text.substring(end, lineEndAfter(end))
+          val next = rest.indexWhere(c => !" \t;".contains(c))
+          if (next >= 0 && rest.charAt(next) != '}')
+            Change(start(card), end + next, "")
+          else {
+            val kept = text
+              .take(start(card))
+              .reverse
+              .dropWhile(" \t;".contains(_))
+              .length
+            Change(kept, end, "")
+          }
+        }
+      Edit(List(cut), None)
+    }
+
+    /** One blank line is enough where there would be two. */
+    private def wholeLines(from: Int, to: Int): Change = {
+      val above = text.take(from).stripTrailing
+      val blankAbove = text.substring(above.length, from).count(_ == '\n') > 1
+      val next = lineEndAfter(to)
+      val end =
+        if (
+          (blankAbove || above.endsWith("{")) && next < text.length &&
+          text.substring(to, next).isBlank
+        ) next + 1
+        else to
+      Change(from, end, "")
+    }
+
+    private def lineEndAfter(at: Int): Int =
+      text.indexOf('\n', at) match {
+        case -1  => text.length
+        case eol => eol
+      }
 
     /** Each in the other's place, what stands between them left where it is. */
     private def swapped(first: Node, second: Node): Edit = {
@@ -159,7 +214,10 @@ object CardMoves {
       val at =
         if (card eq first) start(card) + two.length + apart.length
         else a.from + (start(card) - b.from)
-      Edit(a.from, b.to, insert, itemAt(text.take(a.from) + insert, at))
+      Edit(
+        List(Change(a.from, b.to, insert)),
+        Some(itemAt(text.take(a.from) + insert, at))
+      )
     }
 
     /** Without the comments its node may end in. */
