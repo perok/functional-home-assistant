@@ -112,7 +112,8 @@ class CardPlacesSuite extends munit.FunSuite {
           |    })
           |    q.from(dump.lights.all).render((l) -> c.title("member")).build()
           |  }) }
-          |  ["away"] = import("away.pkl")""".stripMargin
+          |  ["away"] = import("away.pkl")
+          |  ["away-too"] = import("away.pkl")""".stripMargin
       )
     )
     assertEquals(
@@ -140,6 +141,10 @@ class CardPlacesSuite extends munit.FunSuite {
     assertEquals(
       linesOf(ws, "away", pushed = Some("away")),
       Map("away" -> "nowhere")
+    )
+    assertEquals(
+      linesOf(ws, "away-too", pushed = Some("away")),
+      Map("away" -> "away.pkl: card = c.title(\"away\")")
     )
   }
 

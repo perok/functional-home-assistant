@@ -4,7 +4,6 @@ import io.circe.syntax.*
 import io.circe.{Codec, Json, parser}
 
 import java.net.URI
-import java.nio.file.Paths
 import java.security.MessageDigest
 
 import scala.util.Try
@@ -33,7 +32,7 @@ object SiteEvalCache {
       s"$name ${if (os.isFile(p)) sha256(os.read.bytes(p)) else "-"}"
     val moduleLines = modules.toList.map { u =>
       if (u.getScheme == "file") {
-        val p = os.Path(Paths.get(u))
+        val p = PklBuild.fileOf(u)
         fileLine(
           if (p.startsWith(dashboardsDir)) p.relativeTo(dashboardsDir).toString
           else p.toString,

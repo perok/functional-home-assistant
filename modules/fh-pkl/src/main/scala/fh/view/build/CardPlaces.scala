@@ -5,8 +5,6 @@ import org.pkl.core.ast.member.ObjectMember
 import org.pkl.core.{Evaluator, EvaluatorImpl, ModuleSource}
 import org.pkl.core.runtime.{Identifier, VmCollection, VmMap, VmObject, VmTyped}
 
-import java.net.URI
-import java.nio.file.Paths
 import java.util.{ArrayDeque, IdentityHashMap}
 import java.util.function.Function as JFunction
 
@@ -193,7 +191,8 @@ object CardPlaces {
     private def placeOf(m: ObjectMember): Place = {
       val line = m.getHeaderSection.getStartLine
       Place(
-        os.Path(Paths.get(URI.create(uriOf(m))))
+        PklBuild
+          .fileOf(m.getSourceSection.getSource.getURI)
           .relativeTo(dashboardsDir)
           .toString,
         line,

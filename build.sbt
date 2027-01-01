@@ -276,13 +276,10 @@ lazy val `fh-pkl` = project
       "io.circe" %% "circe-parser" % "0.14.17",
       // filesystem paths/IO for the build phase
       "com.lihaoyi" %% "os-lib" % "0.11.10",
-      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
-      "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // already a runtime dep of pkl-core; explicit so PklDump can compile
-      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.2",
-      // the same, for where a card was written (`CardPlaces`)
-      "org.graalvm.truffle" % "truffle-api" % "25.2.4",
+      // pkl evaluation for the build phase (pure Java, needs JDK 17+). With
+      // what it says it needs only at run time: `PklDump` calls its parser's
+      // `Lexer`, and `CardPlaces` reads Truffle's source positions.
+      "org.pkl-lang" % "pkl-core" % "0.33.2" % "compile->runtime",
       "org.scalameta" %% "munit" % "1.3.7" % Test,
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
     )
