@@ -2,6 +2,7 @@
 // (`StateStore.changeSubscribers`, `Server.connectedSessions`, `Sessions`).
 package fh.view.runtime
 
+import fh.view.history.{Histories, HistoryProvider, SeriesSource}
 import api.homeassistant.HomeAssistantApi
 import api.homeassistant.ws.protocol.client.CommandPhase.subscribe_entities
 import cats.effect.std.Supervisor
@@ -531,7 +532,7 @@ object TestDashboard {
         .evalSite(
           dir,
           Logging.console.getLoggerFromName("test"),
-          providers = providers.map(_.declared)
+          providers = HistoryProvider.declared :: providers.map(_.declared)
         )
         .toResource
       site <- siteOf(
@@ -596,7 +597,8 @@ object TestDashboard {
           NoCdn
         )
         .toResource
-      fetches <- Server.historyFetches(api, Logging.console, historyClock)
+      all = Histories.over(SeriesSource.fromApi(api), historyClock) :: providers
+      fetches <- Server.fetchesOf(all, Logging.console, historyClock)
       server <- Server.withSite(
         ServiceCalls.asInstance(api),
         store,
@@ -616,7 +618,7 @@ object TestDashboard {
         Logging.console,
         Meters.noop,
         Some(fetches),
-        providers = providers
+        providers = all
       )
       auth <- TestAuth.admitted(logins).toResource
       // Acquired after the server, so the connect fibers are gone before it

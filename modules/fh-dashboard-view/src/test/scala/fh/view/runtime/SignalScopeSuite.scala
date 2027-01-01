@@ -1,7 +1,8 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import cats.effect.IO
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.{Window, Windows}
 import fh.view.model.*
 import fh.view.runtime.decide.{Shared, VarKey}
@@ -24,7 +25,7 @@ class SignalScopeSuite extends ServerHarness {
     ValueExpr(
       Value.Cel(
         "string(size(past))",
-        Map("past" -> ValueExpr(Value.Fetch(FetchTemplate.History(lamp, over))))
+        Map("past" -> ValueExpr(Value.Fetch(HistoryFetch(lamp, over))))
       )
     )
   private val isWeek = ValueExpr(
@@ -71,7 +72,7 @@ class SignalScopeSuite extends ServerHarness {
   private def key(panel: String) = VarKey(NodeId.derived(panel), "window")
 
   private val answers = Map("24h" -> 1, "7d" -> 2).map((w, points) =>
-    SlotRead(FetchRequest.History(lamp, Windows.presets(w)), Step.Json) ->
+    SlotRead(HistoryRequest(lamp, Windows.presets(w)), Step.Json) ->
       Staged(
         1L,
         s"""{"points":[${List.fill(points)("[0,1.0]").mkString(",")}]}"""

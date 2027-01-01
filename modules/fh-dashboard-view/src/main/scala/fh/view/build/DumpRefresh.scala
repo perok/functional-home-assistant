@@ -32,7 +32,7 @@ object DumpRefresh {
       newDump: String,
       dashboardsDir: os.Path,
       minifier: Minifier = Minifier.none,
-      providers: List[Provider.Declared] = Nil
+      providers: List[Provider.Declared]
   ): IO[Result] =
     IO.blocking(
       (

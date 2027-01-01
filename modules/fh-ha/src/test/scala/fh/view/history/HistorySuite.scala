@@ -9,7 +9,6 @@ import api.homeassistant.ws.domain.{
 }
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.fetch.FetchIdentity
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
 

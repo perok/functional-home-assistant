@@ -1,11 +1,12 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch, HistoryRequest}
 import cats.effect.IO
 import fh.view.runtime.decide.{Shared, VarKey, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.render.{Renderer, SseFrame}
 import fh.view.runtime.session.Session
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.{choices, declared}
@@ -20,9 +21,9 @@ import scala.concurrent.duration.*
 class ViewerGateSuite extends ServerHarness {
 
   private val history =
-    FetchTemplate.History("sensor.left", Choice.Fixed(Windows.day))
+    HistoryFetch("sensor.left", Choice.Fixed(Windows.day))
   private val read = SlotRead(
-    FetchRequest.History("sensor.left", Windows.day),
+    HistoryRequest("sensor.left", Windows.day),
     Step.Json
   )
   private val answers =

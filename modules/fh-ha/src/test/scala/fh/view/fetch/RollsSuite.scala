@@ -6,7 +6,13 @@ import api.homeassistant.ws.domain.StatisticsPeriod
 import cats.effect.testkit.TestControl
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.history.{History, SeriesSource, Window}
+import fh.view.history.{
+  FetchIdentity,
+  History,
+  HistoryRequest,
+  SeriesSource,
+  Window
+}
 import fh.view.model.NodeId
 import fs2.concurrent.SignallingRef
 import io.circe.Json
@@ -45,7 +51,7 @@ class RollsSuite extends DumpOnTimeout {
   private final class Asking(val rolls: Rolls, history: History) {
     def ask(k: FetchKey, w: Window): IO[Unit] =
       rolls
-        .watched(FetchRequest.History("sensor.t", w), List(k))(
+        .watched(HistoryRequest("sensor.t", w), List(k))(
           history.answer(FetchIdentity.Instance, "sensor.t", w)
         )
         .void
@@ -134,7 +140,7 @@ class RollsSuite extends DumpOnTimeout {
     }
   }
 
-  private val request = FetchRequest.Asked("p", "a")
+  private val request = FetchRequest("p", "a", Json.Null)
 
   test("an answer that holds while something is awaited rolls as that ends") {
     for {

@@ -1,7 +1,9 @@
 package fh.view.runtime
 
 import fh.view.build.SourceEval
+import fh.view.fetch.Lives
 import fh.view.testkit.PklWorkspace
+import io.circe.Decoder
 
 /** A provider is declared twice, in Scala for what answers and in Pkl for who
   * writes a card: each name on one side is on the other. The Pkl module is
@@ -13,12 +15,23 @@ class ShippedProvidersSuite extends munit.FunSuite {
     test(s"${p.name}: a card can ask for what is answered, and nothing else") {
       assertEquals(
         written(p.name),
-        Map("Fetch" -> p.fetches.toSet, "Command" -> p.commands.toSet)
+        Written(
+          p.fetches
+            .map(f => (f.name, f.gives.wire, p.lives == Lives.WithSession))
+            .toSet,
+          p.commands.toSet
+        )
       )
     }
   }
 
-  private def written(provider: String): Map[String, Set[String]] = {
+  /** A fetch's name, what it gives and whether it is one session's. */
+  private case class Written(
+      fetches: Set[(String, String, Boolean)],
+      commands: Set[String]
+  ) derives Decoder
+
+  private def written(provider: String): Written = {
     val ws = os.temp.dir()
     val _ = PklWorkspace.bootstrap(ws)
     os.write(
@@ -27,21 +40,27 @@ class ShippedProvidersSuite extends munit.FunSuite {
          |import "@fh-dashboard/core/slot.pkl" as slotMod
          |import "@fh-dashboard/providers/$provider.pkl" as its
          |
-         |local all: List<Any> =
-         |  reflect.Module(its).moduleClass.properties.keys.toList()
-         |    .map((n) -> its.getPropertyOrNull(n))
+         |local found = reflect.Module(its)
          |
-         |local function named(asks: List<Any>): List<String> =
-         |  asks.map((a) -> if (a.provider == "$provider") a.name else throw("of \\(a.provider)"))
+         |// A fetch is a class, since some take an input; a command is a value.
+         |fetches = found.classes.values.toList()
+         |  .filter((k) -> k.superclass == reflect.Class(slotMod.Fetch))
+         |  .map((k) ->
+         |    let (of = (n) -> (k.properties.getOrNull(n) ?? k.superclass!!.properties[n]).defaultValue)
+         |      if (of.apply("provider") == "$provider")
+         |        List(of.apply("name"), of.apply("gives"), of.apply("ofSession"))
+         |      else throw("of \\(of.apply("provider"))"))
          |
-         |Fetch = named(all.filter((a) -> a is slotMod.Fetch))
-         |Command = named(all.filter((a) -> a is slotMod.Command))
+         |commands = found.moduleClass.properties.keys.toList()
+         |  .map((n) -> its.getPropertyOrNull(n))
+         |  .filter((a) -> a is slotMod.Command)
+         |  .map((a) -> if (a.provider == "$provider") a.name else throw("of \\(a.provider)"))
          |""".stripMargin
     )
     SourceEval
       .eval(ws, "probe.pkl")
       .fold(e => fail(s"the probe failed: $e"), _.value)
-      .as[Map[String, Set[String]]]
+      .as[Written]
       .fold(e => fail(s"decode: $e"), identity)
   }
 }

@@ -15,7 +15,7 @@ import scala.concurrent.duration.*
 class InstanceSuite extends DumpOnTimeout {
 
   private val limit = 2.minutes
-  private val asked = new FetchRequest.Asked("p", "a")
+  private val asked = FetchRequest("p", "a", Json.Null)
   private val key = FetchKey.Open("a", Nil)
 
   /** `opened` and `closed` count instances, `shown` is what the page shows. */
@@ -55,7 +55,7 @@ class InstanceSuite extends DumpOnTimeout {
             )
             .map(n =>
               new Instance {
-                def answer(fetch: String) =
+                def answer(request: FetchRequest) =
                   IO.pure(Answer(n.toLong, Json.Null, Holds.Always))
                 def run(command: String, input: Json) = IO.pure(Json.fromInt(n))
               }
@@ -158,7 +158,7 @@ class InstanceSuite extends DumpOnTimeout {
           .whileShown(
             Resource.make(
               IO.pure(new Instance {
-                def answer(fetch: String) =
+                def answer(request: FetchRequest) =
                   IO.pure(Answer(0L, Json.Null, Holds.Always))
                 def run(command: String, input: Json) = IO.pure(Json.Null)
               })

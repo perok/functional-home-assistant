@@ -35,7 +35,6 @@ import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchSnapshot}
-import fh.view.history.Series
 import fh.view.model.{
   Access,
   ClientModule,
@@ -565,9 +564,8 @@ class Renderer(val validated: Dashboard.Validated) {
   private def refusedAt(
       f: FetchTemplate,
       vars: Map[String, String]
-  ): Option[String] = f match
-    case FetchTemplate.History(_, c @ Choice.Chosen(by, cases, _))
-        if c.refusesUntaken =>
+  ): Option[String] = f.input match
+    case c @ Choice.Chosen(by, cases, _) if c.refusesUntaken =>
       val read = dashboard.answer(Map.empty, Evaluator.Lookup.of(vars))(by)
       Option.unless(c.takes(read))(
         s"'${Steps.text(read)}' is not one of " +
@@ -1789,7 +1787,7 @@ class Renderer(val validated: Dashboard.Validated) {
   ): Evaluator.Lookup = new Evaluator.Lookup:
     def fetched(f: FetchTemplate): Object =
       readOf(SlotAsk(f, Step.Json), shared.states, fragments.varsAt(node), node)
-        .fold(null)(r => Series.celPoints(fragments.staged(r).value))
+        .fold(null)(r => f.gives.read(fragments.staged(r).value))
     def variable(name: String): String | Null =
       Evaluator.held(fragments.varsAt(node), name)
     override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =

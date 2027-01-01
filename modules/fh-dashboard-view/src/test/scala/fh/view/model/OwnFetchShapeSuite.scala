@@ -1,8 +1,10 @@
 package fh.view.model
 
-import fh.view.fetch.{Provider, ProviderCommand}
+import cats.effect.IO
+import fh.view.fetch.{Lives, Provider, ProviderCommand}
 import fh.view.history.ChartStyle
 import fh.view.testkit.{Sets, Slots, TestCard}
+import io.circe.Json
 import io.github.iltotore.iron.autoRefine
 
 /** Where a card may show what its page is told by a provider of its session's
@@ -11,7 +13,15 @@ import io.github.iltotore.iron.autoRefine
   */
 class OwnFetchShapeSuite extends munit.FunSuite {
 
-  private val asked = Value.Fetch(FetchTemplate.Asked("notes", "read"))
+  private val asked = Value.Fetch(
+    FetchTemplate(
+      "notes",
+      "read",
+      Choice.Fixed(Json.Null),
+      Gives.Json,
+      ofSession = true
+    )
+  )
 
   private val json = ValueExpr(asked, List(Step.Json, Step.JsonText))
 
@@ -82,15 +92,18 @@ class OwnFetchShapeSuite extends munit.FunSuite {
     val notes = Provider.Declared(
       "notes",
       Access.Admin,
-      fetches = List("read"),
+      Lives.WithSession,
+      fetches = List(
+        Provider
+          .Fetch("read", Gives.Json)((_: Unit, _: Unit) => IO.never)
+          .declared
+      ),
       commands = List("move")
     )
     assertEquals(asks.undeclared(List(notes)), Nil)
     assertEquals(
       asks.undeclared(Nil),
-      List(
-        "unknown provider 'notes', asked for its fetch 'read' — one of history"
-      )
+      List("unknown provider 'notes', asked for its fetch 'read' — one of ")
     )
     assertEquals(
       presses.undeclared(List(notes)),

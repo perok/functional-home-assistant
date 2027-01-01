@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.{HistoryFetch}
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.render.{Renderer, Sink, VarEnv}
@@ -15,7 +16,6 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   NodeId,
-  FetchTemplate,
   Choice,
   SlotRead,
   Step,
@@ -81,7 +81,7 @@ class FetchDriftSuite extends munit.FunSuite {
         Map(
           "chart" -> TemplateSlot(
             ValueExpr(
-              Value.Fetch(FetchTemplate.History(e, Choice.Fixed(Windows.day))),
+              Value.Fetch(HistoryFetch(e, Choice.Fixed(Windows.day))),
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw

@@ -566,7 +566,7 @@ facts {
       == List("tile", "chooser", "entityInfo", "button")
     body.children[1].children[0].card == "historyChart"
     defaults.apply(body.children[1] as nodeMod.Node) == Map("window", "24h")
-    (body.children[1].children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name
+    (body.children[1].children[0].slotsByName["readings"].value.source.fetch.input.by.source as slotMod.VarRead).name
       == "window"
   }
 
@@ -578,23 +578,23 @@ facts {
     // name between them — which is the property, not the string: an author
     // cannot misspell one side of this pair because neither side is typed.
     defaults.apply(picked) == Map("window", "24h")
-    (picked.children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name == "window"
+    (picked.children[0].slotsByName["readings"].value.source.fetch.input.by.source as slotMod.VarRead).name == "window"
     // Each key the bar offers is a window the chart has: the bar and the
     // table are one mapping, so neither can offer what the other lacks.
-    picked.children[0].slotsByName["readings"].value.source.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
+    picked.children[0].slotsByName["readings"].value.source.fetch.input.cases.toList().map((k) -> k.`is`).toSet()
       == p.history.presets.keys
     // The entity is still written down beside it. Only a declared variable is
     // writable, so this chart's subject has nowhere for a write to land.
-    picked.children[0].slotsByName["readings"].value.source.fetch.entity == "sensor.power"
+    picked.children[0].slotsByName["readings"].value.source.fetch.input.cases.every((k) -> k.value.entity == "sensor.power")
   }
 
   ["a chart's window is picked with the providers imported or handed in, alike"] {
     local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
     local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
     imported.slotsByName["readings"].value.source.fetch == handed.slotsByName["readings"].value.source.fetch
-    imported.slotsByName["readings"].value.source.fetch.window == p.history.statistics(7.d, "hour")
+    imported.slotsByName["readings"].value.source.fetch.input.window == p.history.statistics(7.d, "hour")
     // A function answering anything but a window is a type error, not a chart.
-    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.window)
+    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.input.window)
       .contains("Window")
   }
 

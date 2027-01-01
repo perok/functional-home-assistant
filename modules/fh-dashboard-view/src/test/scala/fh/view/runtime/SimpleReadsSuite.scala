@@ -335,7 +335,7 @@ class SimpleReadsSuite extends munit.FunSuite {
           """{"kind": "List", "itemType": "bool", "items": []}""",
           """{"kind": "Present", "candidates": []}""",
           """{"kind": "Cel", "src": "1"}""",
-          """{"kind": "Fetch", "fetch": {"provider": "history", "entity": "a.b", "window": {"kind": "Raw", "span": 3600}}}"""
+          """{"kind": "Fetch", "fetch": {"provider": "history", "name": "series", "gives": "series", "ofSession": false, "input": {"entity": "a.b", "window": {"kind": "Raw", "span": 3600}}}}"""
         )
       do
         assert(

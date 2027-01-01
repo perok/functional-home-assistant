@@ -1,6 +1,6 @@
 package fh.view.model
 
-import fh.view.fetch.Provider
+import fh.view.fetch.{Lives, Provider}
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Cel, Evaluator, VarKey}
 import fh.view.runtime.render.{CompiledTheme, Templates}
@@ -1090,36 +1090,83 @@ case class Dashboard(
       .flatMap(_.fetch.by)
       .distinctBy(_.inputKey)
 
-  /** What it asks of a provider that is none of `declared`, or does not have
-    * it.
+  /** What it asks that none of `declared` answers, or answers otherwise than is
+    * written.
     */
   def undeclared(declared: List[Provider.Declared]): List[String] = {
-    def error(
+    def offered[A](
         provider: String,
         name: String,
         what: String,
-        has: Provider.Declared => List[String]
-    ) =
-      declared.find(_.name == provider) match
-        case None =>
-          Some(
+        has: Provider.Declared => List[A],
+        nameOf: A => String
+    ): Either[String, (Provider.Declared, A)] =
+      for {
+        p <- declared
+          .find(_.name == provider)
+          .toRight(
             s"unknown provider '$provider', asked for its $what '$name' — one of " +
-              ("history" :: declared.map(_.name)).mkString(", ")
+              declared.map(_.name).mkString(", ")
           )
-        case Some(p) =>
-          Option.unless(has(p).contains(name))(
+        one <- has(p)
+          .find(nameOf(_) == name)
+          .toRight(
             s"the provider '$provider' has no $what '$name' — one of " +
-              has(p).mkString(", ")
+              has(p).map(nameOf).mkString(", ")
           )
-    (scopedSlots(card, Map.empty)
-      .flatMap(_._1.fetches)
-      .map(_.fetch)
-      .collect { case FetchTemplate.Asked(p, n) =>
-        error(p, n, "fetch", _.fetches)
-      } ++ calls.values.toList.flatMap(_.each).collect {
-      case CallDecl.Command(c, _) =>
-        error(c.provider, c.name, "command", _.commands)
-    }).flatten.distinct
+      } yield (p, one)
+
+    def fetchErrors(
+        where: String,
+        f: FetchTemplate,
+        decides: Boolean
+    ): List[String] =
+      offered(f.provider, f.name, "fetch", _.fetches, _.name).fold(
+        List(_),
+        (p, its) => {
+          val asked = s"'${f.provider}.${f.name}'"
+          Option
+            .when(f.gives != its.gives)(
+              s"$where takes $asked for ${f.gives.wire}, which it gives as " +
+                its.gives.wire
+            )
+            .toList ++
+            Option.when(f.ofSession != (p.lives == Lives.WithSession))(
+              s"$where takes $asked for " +
+                (if (f.ofSession) "one page's own, which it is not"
+                 else "the same on every page, which it is not")
+            ) ++
+            Option.when(decides && p.access != Access.Public)(
+              s"$where reads $asked, which does not answer everyone: a " +
+                "decision is made once for every viewer"
+            ) ++
+            f.input.all.flatMap(its.problem(_)).map(e => s"$where $e")
+        }
+      )
+
+    val shown = for {
+      ix <- index.all.toList
+      (k, slot) <- index
+        .node(ix)
+        .bound
+        .toList
+        .sortBy((k, _) => SlotKey.label(k))
+      ask <- slot.fetches
+      e <- fetchErrors(
+        s"${index.id(ix)}: slot '${SlotKey.label(k)}'",
+        ask.fetch,
+        decides = false
+      )
+    } yield e
+    val decided = decisionFetches.flatMap(fetchErrors(_, _, decides = true))
+    val pressed = calls.values.toList
+      .flatMap(_.each)
+      .collect { case CallDecl.Command(c, _) =>
+        offered(c.provider, c.name, "command", _.commands, identity[String])
+          .fold(List(_), _ => Nil)
+      }
+      .flatten
+    (shown ++ decided ++ pressed).distinct
   }
 
   /** `scope` is where a tree starts. */

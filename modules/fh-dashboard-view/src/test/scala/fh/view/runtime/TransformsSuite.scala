@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.history.HistoryProvider
 import fh.view.runtime.decide.{Cel, Evaluator, Steps}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.DumpOnTimeout
@@ -156,24 +157,26 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    DashboardBuild.decode(simpleWire, site).map { validated =>
-      validated.dashboard.card match {
-        case c: LayoutNode.Component =>
-          assertEquals(
-            c.valueSlots("v").expr.steps,
-            List(Step.Suffix(Value.Literal(Lit.Text(" W"))))
-          )
+    DashboardBuild
+      .decode(simpleWire, site, providers = List(HistoryProvider.declared))
+      .map { validated =>
+        validated.dashboard.card match {
+          case c: LayoutNode.Component =>
+            assertEquals(
+              c.valueSlots("v").expr.steps,
+              List(Step.Suffix(Value.Literal(Lit.Text(" W"))))
+            )
+        }
+        assertEquals(
+          Conds.run(
+            ValueExpr(
+              Value.Entity(),
+              List(Step.Suffix(Value.Literal(Lit.Text(" W"))))
+            )
+          )(state, Map(state.entityId -> state), Evaluator.unanswered),
+          "on W"
+        )
       }
-      assertEquals(
-        Conds.run(
-          ValueExpr(
-            Value.Entity(),
-            List(Step.Suffix(Value.Literal(Lit.Text(" W"))))
-          )
-        )(state, Map(state.entityId -> state), Evaluator.unanswered),
-        "on W"
-      )
-    }
   }
 
   test("a degenerate percent range is rejected at validate") {
@@ -358,13 +361,22 @@ class TransformsSuite extends DumpOnTimeout {
     */
   test("a pushed dashboard is validated under the slug it will be served as") {
     DashboardBuild
-      .decode(wire("as-authored"), site, slug = Some("renamed"))
+      .decode(
+        wire("as-authored"),
+        site,
+        slug = Some("renamed"),
+        providers = List(HistoryProvider.declared)
+      )
       .map(v => assertEquals(v.dashboard.slug, "renamed"))
   }
 
   test("decoding without a slug leaves the authored one alone") {
     DashboardBuild
-      .decode(wire("as-authored"), site)
+      .decode(
+        wire("as-authored"),
+        site,
+        providers = List(HistoryProvider.declared)
+      )
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }
 
