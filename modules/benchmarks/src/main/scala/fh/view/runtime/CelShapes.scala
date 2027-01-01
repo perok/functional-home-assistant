@@ -1,9 +1,9 @@
 package fh.view.runtime
 
-/** The six shipped transform shapes + the hostile ceiling, as the SHIPPED CEL
-  * bytes — what the Pkl library bakes today, not a parallel translation. The
-  * shipped runtime ([[fh.view.runtime.decide.Cel]]) compiles exactly these via
-  * `str`/`num` (its two registered helpers) plus cel-java's bundled
+/** The six shipped transform shapes, as the SHIPPED CEL bytes — what the Pkl
+  * library bakes today, not a parallel translation. The shipped runtime
+  * ([[fh.view.runtime.decide.Cel]]) compiles exactly these via `str`/`num` (its
+  * two registered helpers) plus cel-java's bundled
   * string/list/math/bindings/comprehensions extensions.
   *
   * The load-bearing CEL facts the forms encode (each one a measured Phase-0
@@ -53,15 +53,6 @@ object CelShapes {
   final val TransformAttrLines =
     """value.attr.transformList(k, v, k + ': ' + str(v)).sort().join('\n')"""
 
-  // The CEILING: the retired dynamic `$lookup($domain)` tier, hand-written in
-  // CEL. Shipped nothing uses it; the fallback's worst case stays priced.
-  final val TransformComplex =
-    """cel.bind(v, value.attr[{'light':'brightness','cover':'current_position'}[value.domain]],
-      |  v != null
-      |    ? math.round(100.0 - ((double(v) - double({'light':1,'cover':0}[value.domain])) * 100.0 /
-      |        (double({'light':255,'cover':100}[value.domain]) - double({'light':1,'cover':0}[value.domain]))))
-      |    : 100.0)""".stripMargin
-
   final val LiveTransforms = List(
     TransformName,
     TransformUnit,
@@ -70,6 +61,4 @@ object CelShapes {
     TransformFillColor,
     TransformAttrLines
   )
-
-  final val all = LiveTransforms :+ TransformComplex
 }

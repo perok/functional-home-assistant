@@ -518,14 +518,7 @@ lazy val benchmarks = project
   .enablePlugins(JmhPlugin)
   .settings(
     commonSettings,
-    publish / skip := true,
-    libraryDependencies ++= Seq(
-      // CEL for the `engine-cel` comparison (RenderBench.cel / .celComplex).
-      // Dev-tooling only: the shipped runtime is `fh-dashboard-view`.
-      // Bundles the extension libraries (strings/lists/math/
-      // bindings/comprehensions) in the same jar.
-      "dev.cel" % "cel" % "0.16.0"
-    )
+    publish / skip := true
   )
 
 lazy val root = project

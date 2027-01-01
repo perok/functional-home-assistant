@@ -34,7 +34,7 @@ case class EntityState(
     *
     * A CEL value, because cel-java (0.16 too) converts a plain `java.util.Map`
     * by walking every attribute whenever `value.attr` is read: as a plain map,
-    * lazy or eager, `RenderBench.cel` measured 632 -> 1,000+ µs and
+    * lazy or eager, `ValueBench.cel` measured 632 -> 1,000+ µs and
     * `resumeSignalsLight` 57 -> 94+ µs. `CelValue` is `@Internal`; should an
     * upgrade break it, a plain map is the fallback, at that cost.
     * `TransformsSuite` pins that it reads as a plain map does.
@@ -100,9 +100,9 @@ object EntityState {
       with SelectableValue[Object]
       with java.util.Map[Object, Object] {
     // Every value is kept, strings too: converting one allocates (circe's
-    // `fold`), and a page reads a state many times (`RenderBench.page`). Not a
+    // `fold`), and a page reads a state many times (`PageBench.page`). Not a
     // `ConcurrentHashMap`, which doubled a fresh state's first read
-    // (`RenderBench.conditionAttr`); a racing write may drop an entry, which
+    // (`ValueBench.conditionAttr`); a racing write may drop an entry, which
     // costs a conversion.
     @volatile private var read: Map[String, Object] = Map.empty
     // Only a walk of the whole map builds it.

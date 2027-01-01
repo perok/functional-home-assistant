@@ -181,7 +181,7 @@ private[runtime] final case class NodeContext(
     if (form.isPatch && resolved.plan.signalSlots.contains(name)) ""
     else {
       // Flat, not nested `getOrElse`s: those defaults were capturing
-      // lambdas, 5.7% of a page open (`RenderBench.page`); a constant
+      // lambdas, 5.7% of a page open (`PageBench.page`); a constant
       // `null` default is not. No `Option` either, for the same reason.
       //
       // `AnyRef` because `paint` can hold a boxed `Boolean`, which must

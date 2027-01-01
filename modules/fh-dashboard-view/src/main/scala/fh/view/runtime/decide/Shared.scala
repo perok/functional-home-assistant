@@ -543,7 +543,7 @@ private[runtime] final class Kept[K, V](
   /** Those `gone` names, dropped as they held at `at`. */
   def dropping(at: Kept.Since)(gone: K => Boolean): Kept[K, V] = {
     // Updated per one dropped, since few are: a filter rebuilds both maps on
-    // every pull (RenderBench.viewerPull).
+    // every pull (ViewerBench.viewerPull).
     var kept = now
     var dropped = was
     now.foreachEntry((k, v) =>

@@ -767,7 +767,7 @@ Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
 
 **Two memory targets, and a change should say which it is for**: the peak held per open page, which
 streaming settled, and the garbage per page, which is the walk itself (transforms, contexts, slot
-resolution) and drives GC on a Pi. Measure the walk (`RenderBench.pageWalkStream`), not a page open
+resolution) and drives GC on a Pi. Measure the walk (`PageBench.pageWalkStream`), not a page open
 through fs2, whose error is wider than the differences; and compare two arms run back to back, since
 allocation drifts about 2.6 % between runs.
 

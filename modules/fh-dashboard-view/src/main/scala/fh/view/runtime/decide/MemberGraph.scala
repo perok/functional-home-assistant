@@ -166,7 +166,7 @@ private[runtime] final class Presence(val members: Vector[Member]) {
 
   /** candidate -> its member, built once per presence: what a one-candidate
     * entry of the index looks up. Scanning the members per change instead cost
-    * a set's frame 134 µs against 17 (`RenderBench.publishSet`).
+    * a set's frame 134 µs against 17 (`PublishBench.publishSet`).
     */
   lazy val byCandidate: java.util.HashMap[String, Member] = {
     val m = java.util.HashMap[String, Member]()
@@ -1031,7 +1031,7 @@ private[runtime] object MemberGraph {
 
   // Up to this many touched, a scan beats a table: a tick touches one or two,
   // and hash tables made a session's fold cost more than folding every
-  // candidate (RenderBench.viewerPull).
+  // candidate (ViewerBench.viewerPull).
   private val Few = 8
 
   /** Each of `touched` once, and where it is among `all` by entity, -1 for

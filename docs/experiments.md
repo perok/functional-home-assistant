@@ -16,6 +16,10 @@ or ADR, not here. The section below is the exception: how to measure, learned th
   `sbt 'benchmarks/Jmh/run -prof "async:libPath=…;event=alloc;output=collapsed;dir=…" …'`.
   Its alloc profile also counts a `Level.Invocation` setup (`ValidateBench`'s decode, ~24%).
 
+- The entries name `RenderBench`, which was split by topic into `PageBench`, `PullBench`,
+  `PublishBench`, `ValueBench`, `ViewerBench`, `WireBench` and `StoreBench`. A bench whose question an
+  entry answers is gone from them, and `git log -S<name>` finds it.
+
 Recorded elsewhere:
 
 - [`datastar-vs-htmx.md`](datastar-vs-htmx.md): stay on Datastar (#149).

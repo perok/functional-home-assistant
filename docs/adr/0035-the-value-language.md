@@ -78,7 +78,7 @@ arms, the tap's refusal). Steps get the read as it is. They are one named set,
 reading is, in effect, an `Option`, and the compiler is its `map` — kept implicit: an entity can
 leave HA at any time, so every read would be an `Option` and the type would tell `validate`
 nothing; and at runtime it is one `null` check per step with no allocation (an `Option` per
-operand showed in `RenderBench` on the slider path).
+operand showed in a bench of the slider path).
 
 **Three constructs see `null`, SQL's three:**
 

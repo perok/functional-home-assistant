@@ -711,7 +711,7 @@ object LayoutNode:
 
   /** An HTML id and signal-name fragment. Hand-rolled, not `replaceAll`, which
     * compiles its pattern per call: 13.4% of a candidate-set page open
-    * (`RenderBench.pageSet`). Returns `s` itself when nothing changes.
+    * (`PageBench.pageSet`). Returns `s` itself when nothing changes.
     */
   def sanitize(s: String): String = {
     var i = 0

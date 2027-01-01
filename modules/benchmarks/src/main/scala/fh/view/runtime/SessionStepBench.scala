@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
   * a step 14.4 µs / 5.9 kB against 9.8 µs / 3.8 kB (the hop to the owner
   * fiber); a ten-client tick 46.6 µs / 80 kB against 40.9 µs / 59 kB, so 0.6 µs
   * and 2 kB a client, beside the ~70 µs and 117 kB each further client costs to
-  * render (`RenderBench.resumeSignalsFanout`); a create and reap 25 µs / 25 kB
+  * render (`PullBench.resumeSignalsFanout`); a create and reap 25 µs / 25 kB
   * against 8 µs / 3 kB, once a page load.
   *
   * {{{
