@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{EditorFetch, FetchKey, FetchRequest, Provider, TextPlace}
+import fh.view.fetch.{EditorFetch, FetchKey, FetchRequest, Provider}
 import fh.view.history.Window
 import fh.view.runtime.decide.Evaluator
 import io.circe.{Decoder, DecodingFailure}
@@ -141,30 +141,22 @@ enum FetchTemplate derives CanEqual:
   /** `entity`'s past over a window, written down or chosen. */
   case History(entity: String, window: Choice[Window])
 
-  /** [[EditorFetch.Card]] of the card that stands where the node variable `at`
-    * says ([[TextPlace.posted]]).
-    */
-  case Card(at: String)
-
-  /** One of [[EditorFetch]] that is whole as written. */
   case Editor(fetch: EditorFetch)
 
   /** What decides the request, where it is not written down. */
   lazy val by: Option[ValueExpr] = this match
     case History(_, Choice.Chosen(by, _, _)) => Some(by)
     case History(_, Choice.Fixed(_))         => None
-    case Card(at)                            => Some(ValueExpr(Value.Var(at)))
     case _: Editor                           => None
 
   def provider: Provider = this match
     case _: History => Provider.History
-    case _: Card    => Provider.Editor
     case _: Editor  => Provider.Editor
 
   /** What its answer is, to whoever reads it. */
   def output: ValueType = this match
-    case _: History          => ValueType.Series
-    case _: Card | _: Editor => ValueType.Json
+    case _: History => ValueType.Series
+    case _: Editor  => ValueType.Json
 
   def variables: List[String] = by.toList.flatMap(_.variables)
 
@@ -189,17 +181,11 @@ enum FetchTemplate derives CanEqual:
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] = this match
     case History(entity, window) =>
       window.decide(answer).map(FetchRequest.History(entity, _))
-    case Card(_) =>
-      by.map(answer)
-        .collect { case at: String => at }
-        .flatMap(TextPlace.posted(_).toOption)
-        .map(at => FetchRequest.Editor(EditorFetch.Card(at)))
     case _: Editor => closed
 
   lazy val key: String = this match
     case History(entity, window) => s"history($entity,${window.key(_.key)})"
-    case Card(at)                => s"editor.card($at)"
-    case Editor(fetch)           => s"editor.$fetch"
+    case Editor(fetch)           => s"${provider.name}.${fetch.name}"
 
 object FetchTemplate:
 
@@ -228,13 +214,18 @@ object FetchTemplate:
         (c.get[String]("entity"), c.get[Choice[Window]]("window"))
           .mapN(History(_, _))
       case Provider.Editor.name =>
-        c.get[String]("name").flatMap {
-          case "card"  => c.get[String]("at").map(Card(_))
-          case "build" => Right(Editor(EditorFetch.Build))
-          case "files" => Right(Editor(EditorFetch.Files))
-          case other   =>
-            unknown("fetch of the editor", other, "card, build, files")
-        }
+        c.get[String]("name")
+          .flatMap(name =>
+            EditorFetch.values
+              .find(_.name == name)
+              .fold(
+                unknown(
+                  "fetch of the editor",
+                  name,
+                  EditorFetch.values.map(_.name).mkString(", ")
+                )
+              )(f => Right(Editor(f)))
+          )
       case other =>
         unknown(
           "provider",

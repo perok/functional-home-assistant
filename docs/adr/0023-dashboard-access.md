@@ -136,8 +136,7 @@ choice of a node variable (ADR 0033), or a sequence of those (ADR 0019).
 **The server runs its own evaluation of the call** at the press. The page sends only:
 
 - `posted`, the values the card supplies (a drag's position), each decoded as its declared type —
-  the one client input that reaches HA. A choice may set one too, a text its readers check
-  (ADR 0033);
+  the one client input that reaches HA;
 - `seen`, what the page last knew of each call field that reads live state, which must equal what
   the server computes now, or the press is refused naming the field. A service the state picks (a
   lock's) is such a field: a press that races a change the page has not shown is refused rather

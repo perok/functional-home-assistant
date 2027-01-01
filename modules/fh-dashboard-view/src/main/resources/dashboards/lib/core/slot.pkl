@@ -231,7 +231,7 @@ class ServiceCall extends CallDecl {
 class SetVarCall extends CallDecl {
   kind: "SetVar" = "SetVar"
   variable: String
-  value: (String|PostedRead)?
+  value: String?
 }
 
 /// What a named provider does, once, at a press. Each provider's module declares

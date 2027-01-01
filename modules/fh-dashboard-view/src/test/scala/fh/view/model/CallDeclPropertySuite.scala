@@ -111,29 +111,6 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
       ListMap.from(data)
     )
 
-  test("a choice sets a token, or the text the press posts") {
-    def to(value: String) = io.circe.parser
-      .decode[CallDecl](
-        s"""{"kind":"SetVar","variable":"tab","value":$value}"""
-      )
-    val written =
-      CallDecl.SetVar("tab", VarValue.of("at").map(Choosing.Written(_)))
-    val posted = CallDecl.SetVar("tab", Some(Choosing.Posted("at")))
-    assertEquals(to("\"at\""), Right(written))
-    assertEquals(
-      to("""{"kind":"Posted","key":"at","type":"text"}"""),
-      Right(posted)
-    )
-    assertEquals(
-      List(written, posted, CallDecl.SetVar("tab", None)).map(_.id).toSet.size,
-      3
-    )
-    List(
-      """{"kind":"Posted","key":"at","type":"int"}""",
-      """{"kind":"Var","name":"other"}"""
-    ).foreach(bad => assert(to(bad).isLeft, clue = bad))
-  }
-
   test("a call decodes in its wire order, and refuses what it does not name") {
     def call(json: String) = io.circe.parser.decode[CallDecl](json)
     val service =

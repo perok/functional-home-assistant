@@ -226,8 +226,8 @@ another. ADR 0016, 0023, 0024.
 
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
-every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, written
-down or posted, or none to clear it), a **command**, or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or none
+to clear it), a **command**, or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -239,8 +239,7 @@ which decides who is in the set; an exclusion is a second set the call subtracts
 one, and an edited call gets a new one. The route admits only an id its dashboard declares.
 
 **Posted** — a value the press supplies (a drag's position), read by a `Posted(key, type)` source
-in the call and decoded as its type: the one client input that reaches HA. A choice of a posted text
-sets a variable to it instead (`choosePosted`).
+in the call and decoded as its type: the one client input that reaches HA.
 
 **Seen** — what the page last knew of the call a node places: each `service` or `data` field that
 reads live state, and reads no fetch and no posted value. The build adds a `Handler` slot for
@@ -644,7 +643,7 @@ moving rather than by a timer; its roll is when history ticks the fetch's key. A
 table.
 
 **Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
-what the `editor` says of one card, or of why it is not built.
+what the `editor` says of why the text is not built.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.

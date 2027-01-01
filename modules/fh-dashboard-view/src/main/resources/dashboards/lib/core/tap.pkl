@@ -145,9 +145,8 @@ const function felt(js: String): String = "(fhPressed(), \(js))"
 /// re-rendered.
 open class SetVar extends Press {
   variable: String
-  /// Null clears the choice, back to the declared value; a posted text is what
-  /// the card's script says at the press ([[varMod.Variable.choosePosted]]).
-  value: (String|slotMod.PostedRead)?
+  /// Null clears the choice, back to the declared value.
+  value: String?
   decl = let (t = this) new slotMod.SetVarCall { variable = t.variable; value = t.value }
 }
 

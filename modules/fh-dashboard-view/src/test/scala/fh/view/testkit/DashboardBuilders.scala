@@ -7,7 +7,6 @@ import fh.view.model.{
   Case,
   Cell,
   Choice,
-  Choosing,
   Dashboard,
   Fill,
   LayoutNode,
@@ -84,7 +83,7 @@ object DashboardBuilders {
       calls = Map(
         "tap" -> CallDecl.SetVar(
           name,
-          value.map(v => Choosing.Written(v.refineUnsafe[VarValue.Token]))
+          value.map(_.refineUnsafe[VarValue.Token])
         )
       )
     )

@@ -259,11 +259,6 @@ class WireShapeSuite extends munit.FunSuite {
       pklOnly = Set("provider")
     )
     check(
-      "CardFetch",
-      FetchTemplate.Card("x"),
-      pklOnly = Set("provider", "name")
-    )
-    check(
       "BuildFetch",
       FetchTemplate.Editor(EditorFetch.Build),
       scalaOnly = Set("fetch"),

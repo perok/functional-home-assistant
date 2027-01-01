@@ -39,7 +39,6 @@ private[runtime] object EditorProvider {
         of <- draft
         build <- of.build
         listed <- listing(files, site, languageServer)
-        ofText <- telling(of.numbered, rolled)
         ofBuild <- telling(build, rolled)
         ofFiles <- telling(listed, rolled)
       } yield new SessionProvider[EditorFetch, EditorCommand] {
@@ -48,9 +47,8 @@ private[runtime] object EditorProvider {
             fetch: EditorFetch,
             keys: Iterable[FetchKey]
         ): IO[Answer] = fetch match {
-          case EditorFetch.Card(at) => ofText(keys) *> of.card(at)
-          case EditorFetch.Build    => ofBuild(keys) *> build.get
-          case EditorFetch.Files    => ofFiles(keys) *> listed.get
+          case EditorFetch.Build => ofBuild(keys) *> build.get
+          case EditorFetch.Files => ofFiles(keys) *> listed.get
         }
 
         def run(command: EditorCommand, input: Json): IO[Json] =

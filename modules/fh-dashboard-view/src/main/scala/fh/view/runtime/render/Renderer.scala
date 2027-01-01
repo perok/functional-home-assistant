@@ -34,10 +34,9 @@ import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchKey, FetchSnapshot, TextPlace}
+import fh.view.fetch.{FetchKey, FetchSnapshot}
 import fh.view.history.Series
 import fh.view.model.{
-  Choosing,
   Access,
   ClientModule,
   Choice,
@@ -567,8 +566,6 @@ class Renderer(val validated: Dashboard.Validated) {
       f: FetchTemplate,
       vars: Map[String, String]
   ): Option[String] = f match
-    case FetchTemplate.Card(at) =>
-      vars.get(at).flatMap(TextPlace.posted(_).left.toOption)
     case FetchTemplate.History(_, c @ Choice.Chosen(by, cases, _))
         if c.refusesUntaken =>
       val read = dashboard.answer(Map.empty, Evaluator.Lookup.of(vars))(by)
@@ -1570,12 +1567,11 @@ class Renderer(val validated: Dashboard.Validated) {
   /** The ask a choice writes as its press starts, on the pending signal of the
     * declaration the node reads: the assignment `tap.pending` fills. A clear
     * asks nothing, since `pending || committed` cannot hold "nothing", and
-    * neither does one among other steps, which shows once it is made, nor a
-    * posted one, whose text is the page's.
+    * neither does one among other steps, which shows once it is made.
     */
   private def pendingOf(p: Ready.Placed, id: NodeId): String =
     dashboard.calls.get(p.id).map(_.decl) match
-      case Some(CallDecl.SetVar(name, Some(Choosing.Written(value)))) =>
+      case Some(CallDecl.SetVar(name, Some(value))) =>
         vars.keyAt(id, name).fold("")(k => s"$$${k.pendingSignal} = '$value'; ")
       case _ => ""
 

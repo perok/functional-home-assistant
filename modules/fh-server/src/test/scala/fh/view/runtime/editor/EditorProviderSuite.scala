@@ -3,14 +3,8 @@ package fh.view.runtime.editor
 import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.build.{CardEdits, Minifier}
-import fh.view.fetch.{
-  EditorCommand,
-  EditorFetch,
-  FetchKey,
-  SessionProvider,
-  TextPlace
-}
+import fh.view.build.Minifier
+import fh.view.fetch.{EditorCommand, EditorFetch, FetchKey, SessionProvider}
 import fh.view.model.PagePath
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
@@ -29,7 +23,7 @@ class EditorProviderSuite extends CatsEffectSuite {
 
   import DraftFixture.*
 
-  private val key = FetchKey.Open("draft.card(picked)", Nil)
+  private val key = FetchKey.Open("editor", Nil)
 
   private final class Asking(
       val ws: Workspace,
@@ -40,9 +34,9 @@ class EditorProviderSuite extends CatsEffectSuite {
     def answer(question: EditorFetch): IO[Json] =
       provider.answer(question, List(key)).map(_.data)
 
-    def card(file: String, line: Int, column: Int): IO[CardEdits.Can] =
-      answer(EditorFetch.Card(TextPlace(file, line, column)))
-        .flatMap(can => IO.fromEither(can.as[CardEdits.Can]))
+    /** As [[answer]], asked by nobody who would be told of it. */
+    def unheard(question: EditorFetch): IO[Json] =
+      provider.answer(question, Nil).map(_.data)
 
     def run(command: EditorCommand, input: (String, Json)*): IO[Json] =
       provider.run(command, Json.obj(input*))
@@ -76,46 +70,25 @@ class EditorProviderSuite extends CatsEffectSuite {
       )(told.offer)
     } yield Asking(ws, draft, provider, told)
 
-  // `c.title("at home")`, the first of two in home.pkl.
-  private val (line, column) = (6, 3)
-
-  test("a card is answered for as the unsaved text has it") {
-    asking(a =>
+  test("an answer that has moved is told of once, until it is asked again") {
+    asking { a =>
+      def built(n: Long) = a
+        .unheard(EditorFetch.Build)
+        .flatTap(_ => IO.sleep(20.millis))
+        .iterateUntil(_.hcursor.get[Long]("built") == Right(n))
+      def write(text: String) =
+        a.draft.write(Map("home.pkl" -> island(text))).flatMap(built)
       for {
-        saved <- a.card("home.pkl", line, column)
-        _ <- a.draft.write(
-          Map(
-            "home.pkl" -> island("at home")
-              .replace("  c.title(helper.word)\n", "")
-          )
-        )
-        alone <- a.card("home.pkl", line, column)
-      } yield {
-        assertEquals((saved.why, saved.down.isDefined), (None, true))
-        assertEquals(alone.why, Some("It is the only one in its list."))
-      }
-    )
-  }
-
-  test(
-    "each answer is told of once its text has moved, by whom it is written"
-  ) {
-    asking(a =>
-      for {
-        _ <- a.card("home.pkl", line, column)
-        _ <- a.draft.write(Map("home.pkl" -> island("rewritten")))
+        _ <- a.answer(EditorFetch.Build)
+        _ <- write("rewritten")
         _ <- a.isTold
-        // Not asked again, so not told again.
-        _ <- a.draft.write(Map("home.pkl" -> island("once more")))
+        _ <- write("once more")
         _ <- a.nothingTold
-        _ <- a.card("home.pkl", line, column)
-        _ <- IO.blocking(
-          os.write.over(a.ws.dir / "home.pkl", island("saved elsewhere"))
-        )
-        _ <- a.ws.reload
+        _ <- a.answer(EditorFetch.Build)
+        _ <- write("and again")
         _ <- a.isTold
       } yield ()
-    )
+    }
   }
 
   test("a page is told which draft it has, and why nothing is built") {
@@ -340,28 +313,26 @@ class EditorProviderSuite extends CatsEffectSuite {
     "an answer that has not moved is told of to nobody, however soon asked"
   ) {
     asking(a =>
-      a.card("home.pkl", line, column) *> (1 to 200).toList.traverse_(_ =>
+      (1 to 200).toList.traverse_(_ =>
         EditorProvider
           .open(Resource.pure(a.draft), a.ws.dir, a.ws.site, false)(
             a.told.offer
           )
           .use(p =>
             p.answer(EditorFetch.Build, List(key)) *>
-              p.answer(
-                EditorFetch.Card(TextPlace("home.pkl", line, column)),
-                List(key)
-              )
-              *> IO.sleep(2.millis)
+              p.answer(EditorFetch.Files, List(key)) *>
+              IO.sleep(2.millis)
           )
       ) *> a.nothingTold
     )
   }
 
   test("a file is one the workspace names, and never a path to one") {
-    asking { a =>
-      val around = s"../${a.ws.dir.last}/home.pkl"
-      a.card(around, line, column)
-        .map(can => assertEquals(can.why, Some(s"There is no $around.")))
-    }
+    asking(a =>
+      a.run(
+        EditorCommand.Open,
+        "file" -> s"../${a.ws.dir.last}/home.pkl".asJson
+      ).assertEquals(Json.Null)
+    )
   }
 }
