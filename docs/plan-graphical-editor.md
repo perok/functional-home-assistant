@@ -4,12 +4,12 @@ From a card in the preview, an author adds one after or inside it, moves it or r
 what it is and what it shows from lists. The Pkl text stays the only source: each step is an edit of
 the text in the editor, so undo, the unsaved mark and the errors under a line work as for typing.
 
-**State:** stage 1 is built. Each stage is useful on its own.
+**State:** stage 1 is built, and of stage 2 moving a card in its list. Each stage is useful on its own.
 
 ## What it offers
 
-- One card at a time. The panel for a clicked card names the containers around it, outermost first,
-  and any of them can be picked: that is how stacking works.
+- One card at a time. From the one picked, *Around it* picks the container it is in: that is how
+  stacking works.
 - **Add after, Add inside, Move, Remove**, only where the text is a card written as an element of a
   list. In a loop or a function one edit changes every copy, so there it says so and offers *go to
   line*. Of the 127 places that make a card in the maintainer's site, 105 are plain elements, 14 are
@@ -68,13 +68,13 @@ the import added where it is missing.
 
 ## Editing the text
 
-Tree-sitter is in the page for the colours and finds the element at a card's line (`CardPlaces`).
+Tree-sitter is in the page for the colours and finds the element where a card stands (`CardPlaces.Item`).
 Tried on a copy of the maintainer's site: a card added after each of 104 cards parses, builds and
 shows all 104. Removing by cutting the element alone broke 20 of 104, so the space or `;` around it
-goes too. A comment just above an element goes with it (23 have one); that is untried.
+goes too. A comment just above an element goes with it. Each of the 120 moves up or down those files
+allow was tried too: all build, and the move back gives the text there was.
 
-An element is found by its line's text after an unsaved edit, as *go to line* does; once a draft is
-shown, the draft's own places are used.
+An element is found by the draft's own places, once it has what is typed.
 
 ## Stages
 
@@ -82,7 +82,8 @@ Each is a pull request on the one before, and works without the next.
 
 1. **The draft** (built). The preview shows unsaved text once the author leaves it, and a tap can pick
    a card instead of pressing it.
-2. **Move and Remove**, with the containers to pick from. Text edits only.
+2. **Move and Remove.** Text edits only. Moving up and down in its list is built (ADR 0010, *Moving a
+   card is an edit of the text*); to another container, and removing, are not.
 3. **Add**, from the library's cards, with the inputs above.
 4. **Add, from the author's own files.**
 

@@ -28,6 +28,7 @@ import fh.view.build.{
   LibPackage,
   Minifier,
   PklCache,
+  PklDraft,
   PklDump,
   RegistryDump,
   Site,
@@ -404,7 +405,8 @@ object ServerApp extends IOApp {
           prepared.content,
           prepared.paths,
           prepared.defaults,
-          prepared.places
+          prepared.places,
+          prepared.sources
         )
         .toResource
       // Not part of the feed: the registry does not exist when it is
@@ -594,7 +596,8 @@ object ServerApp extends IOApp {
       defaults: Option[Site.Defaults],
       // Built from the last dump, not the home as it is now.
       fromLastDump: Boolean = false,
-      places: CardPlaces.Places = Map.empty
+      places: CardPlaces.Places = Map.empty,
+      sources: PklDraft.Sources = Map.empty
   ) {
 
     lazy val states: Map[String, RendererState] =
@@ -654,7 +657,8 @@ object ServerApp extends IOApp {
                     site.paths,
                     evaluated.imports,
                     Some(site.defaults),
-                    places = evaluated.places
+                    places = evaluated.places,
+                    sources = evaluated.sources
                   )
                 )
               case Left(err) =>
@@ -911,7 +915,8 @@ object ServerApp extends IOApp {
             applied <- site.applySite(
               decoded.islands,
               decoded.paths,
-              evaluated.places
+              evaluated.places,
+              evaluated.sources
             )
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)

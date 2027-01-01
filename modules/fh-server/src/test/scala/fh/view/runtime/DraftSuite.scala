@@ -239,6 +239,22 @@ class DraftSuite extends CatsEffectSuite {
     }
   }
 
+  // The served site changes for other reasons meanwhile, an earlier save among
+  // them.
+  test("a saved file is drafted as it is until its reload is done") {
+    editing { (ws, ts, mine) =>
+      for {
+        _ <- mine.shows("home", "at home")
+        // No watcher is told.
+        _ <- IO.blocking(os.write.over(ws / "home.pkl", island("now on disk")))
+        _ <- ts.site.forgetPlaces("away")
+        // Longer than a reload settles.
+        _ <- IO.sleep(1.second)
+        _ <- mine.shows("home", "now on disk")
+      } yield ()
+    }
+  }
+
   test(
     "saving what is shown, or writing what changes nothing, repaints nothing"
   ) {
@@ -271,7 +287,7 @@ class DraftSuite extends CatsEffectSuite {
             val index = r.validated.dashboard.index
             index.all.toList
               .traverse(ix => draft.shown.placeOf("home", index.id(ix)))
-              .map(_.flatten.map(_.line).minOption)
+              .map(_.flatten.map(_._2.line).minOption)
           }
           for {
             _ <- draft.show(home)

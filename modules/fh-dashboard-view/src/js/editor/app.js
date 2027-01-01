@@ -9,6 +9,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { buildMessages, lineOf, listen, showPlaces } from "./build.ts"
+import { cardPanel } from "./card.ts"
 import { pklHighlighting } from "./highlight.ts"
 import { languageServer } from "./lsp.ts"
 
@@ -38,7 +39,11 @@ const baseExt = [
   lineNumbers(), history(), highlightActiveLine(),
   bracketMatching(), closeBrackets(), search(), highlightSelectionMatches(),
   keymap.of([indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
-  EditorView.updateListener.of((u) => { if (u.docChanged && current) mark(current) }),
+  EditorView.updateListener.of((u) => {
+    if (!u.docChanged || !current) return
+    mark(current)
+    if (!u.transactions.some((tr) => tr.isUserEvent("move.card"))) card.changed(current.name)
+  }),
   EditorView.domEventHandlers({ blur: () => draftText() }),
   buildMessages,
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
@@ -226,7 +231,7 @@ const draftUrl = () => cfg.basePath + "edit/draft/" + draft + "/"
 function loadPreview() {
   if (draft && previewSel.value) previewFrame.src = draftUrl() + "d/" + previewSel.value
 }
-previewSel.addEventListener("change", loadPreview)
+previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
 listen(cfg.basePath + "edit/draft", async (told) => {
   if (!told.id) {
@@ -252,22 +257,63 @@ async function draftText() {
   if (!res.ok) drafted = null
 }
 
+const toPreview = (message) => previewFrame.contentWindow?.postMessage(message, location.origin)
+const card = cardPanel({
+  toPreview,
+  /** Once the preview has what is unsaved: whether that builds. */
+  async drafted() {
+    await draftText()
+    const res = await fetch(draftUrl() + "settled")
+    return res.ok && (await res.json()).builds
+  },
+  fromDraft: (path) => fetch(draftUrl() + path),
+  toLine: goToCard,
+  async textOf(name) {
+    if (current?.name === name) return view.state.doc.toString()
+    const file = unsaved.get(name)
+    if (file) return file.left.doc.toString()
+    const res = await fetch(cfg.basePath + "edit/file/" + name)
+    return res.ok ? stateOf(await res.text(), []).doc.toString() : null
+  },
+  async edit(name, { from, to, insert, at }) {
+    const file = files.find((f) => f.name === name)
+    if (file && current?.name !== name) await openFile(file)
+    if (current?.name !== name) return false
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: "center" }),
+      userEvent: "move.card",
+    })
+    return true
+  },
+})
+
 const pickButton = document.getElementById("fh-pick")
-const tellPicking = () => previewFrame.contentWindow?.postMessage({ type: "fh-pick", on: pickButton.getAttribute("aria-pressed") === "true" }, location.origin)
+const tellPicking = () => {
+  toPreview({ type: "fh-pick", on: pickButton.getAttribute("aria-pressed") === "true" })
+  card.reshow()
+}
 pickButton.addEventListener("click", () => {
   pickButton.setAttribute("aria-pressed", String(pickButton.getAttribute("aria-pressed") !== "true"))
+  card.forget()
   tellPicking()
 })
 previewFrame.addEventListener("load", tellPicking)
 
-// A card asked for in the preview (`overlay.js`).
-addEventListener("message", async (e) => {
-  if (e.source !== previewFrame.contentWindow || e.data?.type !== "fh-source") return
-  const { slug, nodeId } = e.data
+// A card picked or asked for in the preview (`overlay.js`).
+addEventListener("message", (e) => {
+  if (e.source !== previewFrame.contentWindow) return
+  const { type, slug, nodeId } = e.data
+  if (type === "fh-picked") card.pick(slug, nodeId)
+  else if (type === "fh-source") goToCard(slug, nodeId)
+})
+
+async function goToCard(slug, nodeId) {
   const res = await fetch(draftUrl() + "edit/node/" + slug + "/" + encodeURIComponent(nodeId) + "/source")
   const place = res.ok ? await res.json() : null
   if (!place || !(await goToPlace(place.file, place.line, place.text))) setMsg("no line of these files makes this card")
-})
+}
 
 // --- file list -------------------------------------------------------------
 let files = []

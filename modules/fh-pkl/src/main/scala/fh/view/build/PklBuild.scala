@@ -105,6 +105,7 @@ object PklBuild {
   ): Either[String, SourceEval.Result] = serialized {
     val entry = dashboardsDir / os.SubPath(entryFile)
     try {
+      val sources = PklDraft.sourcesOf(dashboardsDir)
       val project = loadProject(dashboardsDir)
       // One builder, so pkl derives the manifest's settings once and the
       // resolve reuses them.
@@ -126,6 +127,7 @@ object PklBuild {
               json,
               workspaceFiles(dashboardsDir, entry, before),
               places,
+              sources,
               fromCache = true
             )
           )
@@ -153,7 +155,8 @@ object PklBuild {
             SourceEval.Result(
               json,
               workspaceFiles(dashboardsDir, entry, graph),
-              places
+              places,
+              sources
             )
           }
       }

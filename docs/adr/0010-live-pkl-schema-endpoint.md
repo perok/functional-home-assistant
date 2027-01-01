@@ -117,7 +117,8 @@ stream ends. The alternative was a third kind of entry in the served site, besid
 pushed; every list of pages, link, access rule and reload would then have had to know to leave it out.
 
 - **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
-  made from differs from what the served site was built from. So saving shows what is there already
+  made from differs from what the served site was built from, which a reload hands over with the site
+  (`SourceEval.Result.sources`): the disk is ahead of it while one runs. So saving shows what is there already
   and undoing is the served site again, with no case for either.
 - **What is built is the island's own file**, when neither `site.pkl` nor what it imports outside the
   islands' files has changed (`PklBuild.importsByFile`, `CardPlaces.fileOf`). Otherwise the whole
@@ -131,6 +132,21 @@ pushed; every list of pages, link, access rule and reload would then have had to
   cache. Text that does not build leaves the last that did, with the error under its line.
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
+
+### Moving a card is an edit of the text
+
+In the preview a card is picked, and ↑ and ↓ exchange it with the item next to it in the text
+(`moves.ts`). The text stays the only source: a move is one change in the editor, so undo, the unsaved
+mark and the draft work as for typing.
+
+- **The server says which item of which list a card is** (`CardPlaces.Item`), since only the
+  evaluation knows: a card given a name first is moved where it is placed, not where it is made. One
+  that stands in several lists is said to stand in none.
+- **The text says whether it can move**, by its syntax tree. In a loop or a function one edit is of
+  every card made there, so it is refused with that reason, however many are made today: a rule that
+  counted them would change its answer with the home.
+- **A move is of whole items**, a loop or a condition among them, with the comments right above and
+  after them; what stands between them stays. So moving back gives the text there was.
 
 ### `/edit` runs pkl-lsp server-side
 

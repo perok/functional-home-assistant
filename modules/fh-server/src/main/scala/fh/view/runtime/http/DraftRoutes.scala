@@ -40,6 +40,12 @@ private[runtime] final class DraftRoutes(
           .flatMap(draft.write) *> NoContent()
       )
 
+    // Once the preview has what was last sent: whether that builds.
+    case GET -> Root / "edit" / "draft" / id / "settled" =>
+      drafted(id)(
+        _.settled.flatMap(builds => Ok(Json.obj("builds" -> builds.asJson)))
+      )
+
     case req @ _ -> "edit" /: "draft" /: id /: rest =>
       drafted(id)(served(_, req, rest))
   }
