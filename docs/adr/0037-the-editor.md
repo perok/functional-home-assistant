@@ -106,7 +106,7 @@ after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
 
 ### What a card is given is changed in a form
 
-A picked card is seen as *Text* or as *Form*. The form has a field for each argument of the call that
+The editor's place shows the *Text* or the picked card's *Form*. The form has a field for each argument of the call that
 makes it, the same as *Add…* has, and each change is an edit of that argument alone
 (`CardCall`, `POST /edit/card/set`).
 
@@ -117,8 +117,12 @@ makes it, the same as *Add…* has, and each change is an edit of that argument 
   would replace what the author meant with what it is today.
 - **Options are the text's**, with completion: what is called on a card (`.icon(…)`) and what is set in
   its braces are shown as they are written.
-- **A card with no form says so when it is picked**, and *Form* is greyed: one in a loop or a function,
-  as for moving it, or one made by no function of the list.
+- **A card with no form says so in the form's place**: one in a loop or a function, as for moving it,
+  or one made by no function of the list.
+- **What is done to a card is over the text, and nothing over the preview**, which is for looking and
+  pointing: a panel there pushed the page down under the pointer. A pick leaves *Text* or *Form* as it
+  was chosen, and brings the text to the card's line. Under the preview is a bar for what is done there:
+  where a card is to go, and on a narrow page, where the text is another pane, what was picked.
 
 ### `/edit` runs a language server beside itself
 

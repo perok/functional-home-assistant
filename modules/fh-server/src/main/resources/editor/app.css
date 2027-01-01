@@ -13,7 +13,14 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-dump-refresh:hover { background: #37373d }
 #fh-dump-refresh:disabled { opacity: .5; cursor: default }
 #fh-main { grid-area: text; display: flex; flex-direction: column; min-width: 0 }
-#fh-editor-host { flex: 1; min-height: 0; overflow: hidden }
+#fh-views { flex: 1; min-height: 0; position: relative }
+#fh-editor-host { height: 100%; overflow: hidden }
+/* Over the text, which keeps where it is scrolled to. */
+#fh-form { display: none; position: absolute; inset: 0; padding: 10px; overflow: auto; font-size: 13px }
+#fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-form { display: block }
+#fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-editor-host { visibility: hidden }
+#fh-add:not([hidden]) ~ * { display: none }
+#fh-form-none { margin: 0; color: #aaa }
 #fh-editor-host .cm-editor { height: 100% }
 .cm-tooltip a { color: #4daafc }
 .hl-keyword { color: #c586c0 }
@@ -34,17 +41,18 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-preview-slug { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px }
 #fh-pick, #fh-undo { margin-left: 8px; padding: 2px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
 #fh-undo:disabled { opacity: .4; cursor: default }
-:is(#fh-pick, #fh-card button)[aria-pressed=true] { color: #fff; background: #3b82f6 }
-#fh-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #333 }
-#fh-card[hidden] { display: none }
-:is(#fh-card, #fh-add) button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
-:is(#fh-card, #fh-add) button:disabled { opacity: .4; cursor: default }
-#fh-card-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#fh-card:not(.moving) :is(#fh-card-after, #fh-card-inside, #fh-card-stay),
-#fh-card.moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-add, #fh-card-remove, #fh-card-debug, #fh-card-line, #fh-card-form) { display: none }
-#fh-card-why { flex-basis: 100%; color: #aaa }
-#fh-card-why:empty { display: none }
-#fh-add, #fh-set { max-height: 50%; padding: 6px 10px; overflow: auto; font-size: 12px; border-bottom: 1px solid #333 }
+:is(#fh-pick, #fh-mode button)[aria-pressed=true] { color: #fff; background: #3b82f6 }
+#fh-mode, #fh-card, #fh-peek { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #333 }
+#fh-mode { flex-wrap: nowrap }
+#fh-peek { border: 0; border-top: 1px solid #333 }
+:is(#fh-card, #fh-peek)[hidden], #fh-editor:not(.moving) #fh-peek { display: none }
+:is(#fh-mode, #fh-card, #fh-peek, #fh-add) button { min-width: 32px; padding: 4px 8px; font: inherit; color: #ddd; background: #333; border: 1px solid #555; border-radius: 3px; cursor: pointer }
+:is(#fh-mode, #fh-card, #fh-peek, #fh-add) button:disabled { opacity: .4; cursor: default }
+#fh-card-text, #fh-peek-text { flex: 1; min-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.moving :is(#fh-card-up, #fh-card-down, #fh-card-move, #fh-card-add, #fh-card-remove, #fh-card-debug, #fh-card-why, #fh-peek-edit),
+#fh-editor:not(.moving) :is(#fh-card-after, #fh-card-inside, #fh-card-stay) { display: none }
+#fh-card-why, #fh-peek-why { flex-basis: 100%; color: #aaa }
+:is(#fh-card-why, #fh-peek-why):empty { display: none }
 #fh-add ul { list-style: none; margin: 6px 0; padding: 0 }
 #fh-add li button { display: block; width: 100%; margin-bottom: 2px; text-align: left; background: none; border-color: #333 }
 #fh-add li button:is(:hover, :focus-visible) { background: #37373d }
@@ -70,8 +78,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
   #fh-bar { border: 0 }
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
   #fh-bar [aria-pressed=true] { color: #fff; border-color: #4daafc }
-  #fh-card-text { flex-basis: 100%; order: -1 }
-  :is(#fh-card, #fh-add) button, :is(#fh-add, #fh-set) :is(input, select) { min-width: 44px; min-height: 40px }
+  #fh-editor #fh-peek:not([hidden]) { display: flex }
+  :is(#fh-mode, #fh-card, #fh-peek, #fh-add) button, :is(#fh-add, #fh-set) :is(input, select) { min-width: 44px; min-height: 40px }
   :is(#fh-add, #fh-set) :is(input, select) { font-size: 16px }
   #fh-save { flex: 0 0 88px; margin: 6px; font-size: 14px }
 }

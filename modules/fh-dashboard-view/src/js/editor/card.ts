@@ -36,6 +36,8 @@ export type Written = {
   item: Item | null
 }
 
+export type Pane = "files" | "text" | "preview"
+
 type Editor = {
   toPreview: (message: ToPreview) => void
   drafted: () => Promise<boolean>
@@ -52,12 +54,20 @@ type Editor = {
   pages: () => { value: string; text: string }[]
   /** Whether it was made: not in another text than the one it is for. */
   edit: (file: string, text: string, edit: Edit) => Promise<boolean>
-  toLine: (page: string, card: string) => void
+  /** The line a card is written on, in the text whether or not that is shown. */
+  toLine: (at: { file: string; line: number; text?: string }) => void
+  /** Where the page has room for one pane alone. */
+  pane: (pane: Pane) => void
 }
 
-/** The card picked in the preview, and what can be done to it. */
+/** The card picked in the preview, and what can be done to it: over the text,
+ *  which its form takes the place of. The bar under the preview (`fh-peek`) is
+ *  for what is done there: saying where a card is to go, and on a narrow page,
+ *  where the text is another pane, what was picked. */
 export function cardPanel(editor: Editor) {
   const panel = part("fh-card")
+  const peek = part("fh-peek")
+  const main = part("fh-main")
   const buttons = {
     up: part<HTMLButtonElement>("fh-card-up"),
     down: part<HTMLButtonElement>("fh-card-down"),
@@ -84,7 +94,7 @@ export function cardPanel(editor: Editor) {
   // The card that is on its way to where the next one picked is.
   let moving: { item: Item; text: string } | null = null
   let shown: string | null = null
-  let page = ""
+  let place: Written | null = null
   let item: Item | null = null
   let can: { text: string; edits: Can } | null = null
   // What is asked last is what counts.
@@ -100,9 +110,30 @@ export function cardPanel(editor: Editor) {
     editor.toPreview({ type: "fh-show", nodeId: card })
   }
 
+  function name(text: string) {
+    for (const id of ["fh-card-text", "fh-peek-text"]) part(id).textContent = text
+  }
+
+  /** Text or form, for whichever card is picked. */
+  function lay() {
+    main.dataset.view = asForm ? "form" : "text"
+    views.text.setAttribute("aria-pressed", String(!asForm))
+    views.form.setAttribute("aria-pressed", String(asForm))
+    part("fh-form-none").hidden = !panel.hidden
+    peek.hidden = panel.hidden
+    part("fh-editor").classList.toggle("moving", moving !== null)
+  }
+
+  function view(form: boolean) {
+    asForm = form
+    adding.close()
+    if (panel.hidden) lay()
+    else again()
+  }
+
   function say(why: string, edits?: Can) {
     panel.hidden = false
-    panel.classList.toggle("moving", moving !== null)
+    lay()
     for (const way of ways) buttons[way].disabled = !edits?.[way]
     moveButton.disabled = !edits?.remove
     for (const where of places) puts[where].disabled = !edits?.[where]
@@ -112,21 +143,21 @@ export function cardPanel(editor: Editor) {
     // While one is being made of what was set, there are no edits, and the form has the newer.
     const formed = edits ? setting.has(edits.call) : !why
     const showing = asForm && formed && !moving
-    views.form.disabled = !formed
-    views.text.setAttribute("aria-pressed", String(!showing))
-    views.form.setAttribute("aria-pressed", String(showing))
     if (!showing) setting.hide()
     else if (edits && telling < 2) setting.show(edits.call)
     said = why
-    part("fh-card-why").textContent = why || (edits && !formed && !moving ? "It has no form: it is changed in the text." : "")
+    part("fh-card-why").textContent = why || (asForm && !formed && !moving ? "It has no form: it is changed in the text." : "")
+    part("fh-peek-why").textContent = why
   }
 
   const again = () => say(said, editsNow())
 
   function forget() {
     turn++
-    shown = item = can = moving = null
+    shown = place = item = can = moving = null
     panel.hidden = true
+    name("")
+    lay()
     adding.close()
     setting.hide()
   }
@@ -138,10 +169,9 @@ export function cardPanel(editor: Editor) {
 
   async function pick(slug: string, id: string) {
     const mine = ++turn
-    item = can = null
-    page = slug
+    place = item = can = null
     shown = id
-    part("fh-card-text").textContent = ""
+    name("")
     say("Looking it up…")
     // What the form was left with is written first.
     await told
@@ -149,15 +179,17 @@ export function cardPanel(editor: Editor) {
     // can be another card's once it has.
     const tapped = await written(slug, id)
     const builds = await editor.drafted()
-    const place = await written(slug, id)
+    const found = await written(slug, id)
     if (mine !== turn) return
+    place = found
     if (tapped && tapped.text !== place?.text) {
       show(null)
       return say("The preview was behind the text. Tap the card again.")
     }
-    part("fh-card-text").textContent = place?.text ?? ""
+    name(place?.text ?? "")
     if (!place) return say("No line of these files makes it.")
     show(place.card)
+    if (!asForm && !moving) editor.toLine(place)
     const made = place.card === id ? "" : "What you tapped is made by this card. "
     if (!builds) return say(made + "The unsaved text does not compile, so nothing can be done to it.")
     if (!place.item) return say(made + "It is not written in a list, so it has no place to change.")
@@ -189,7 +221,7 @@ export function cardPanel(editor: Editor) {
     const { edit, why } = await editor.move(text, moving.item, item, where)
     if (mine !== turn) return
     if (!edit) return say(why ?? "The server did not say how.", can.edits)
-    part("fh-card-text").textContent = moving.text
+    name(moving.text)
     moving = null
     await make(edit, text)
   }
@@ -202,7 +234,7 @@ export function cardPanel(editor: Editor) {
     if (mine !== turn) return
     if (!edit) return say(why ?? "The server did not say how.", edits)
     adding.close()
-    part("fh-card-text").textContent = card.name
+    name(card.name)
     await make(edit, text)
   }
 
@@ -220,7 +252,7 @@ export function cardPanel(editor: Editor) {
         can = { text, edits }
         if (!edit) return say(why ?? "The server did not say how.", edits)
         if (!(await write(edit, text)) || !item || !can) return
-        part("fh-card-text").textContent = can.text.split("\n")[item.line - 1].trim()
+        name(can.text.split("\n")[item.line - 1].trim())
         // Not waited for: the preview can take its time.
         void follow(edit)
       } else if (edit) await editor.edit(at.file, text, edit)
@@ -277,10 +309,9 @@ export function cardPanel(editor: Editor) {
     can = null
     adding.close()
     say("Tap the card it is to stand after, or in.")
+    editor.pane("preview")
   })
   addButton.addEventListener("click", () => {
-    asForm = false
-    again()
     adding.open()
   })
   part("fh-card-stay").addEventListener("click", () => {
@@ -288,21 +319,22 @@ export function cardPanel(editor: Editor) {
     show(null)
   })
   views.text.addEventListener("click", () => {
-    asForm = false
-    again()
-    if (shown) editor.toLine(page, shown)
+    view(false)
+    const at = item ?? place
+    if (at) editor.toLine(at)
   })
-  views.form.addEventListener("click", () => {
-    asForm = true
-    adding.close()
-    again()
+  views.form.addEventListener("click", () => view(true))
+  part("fh-peek-edit").addEventListener("click", () => editor.pane("text"))
+  part("fh-card-debug").addEventListener("click", () => {
+    editor.pane("preview")
+    editor.toPreview({ type: "fh-debug" })
   })
-  part("fh-card-debug").addEventListener("click", () => editor.toPreview({ type: "fh-debug" }))
-  part("fh-card-around").addEventListener("click", () => editor.toPreview({ type: "fh-around" }))
+  for (const id of ["fh-card-around", "fh-peek-around"]) part(id).addEventListener("click", () => editor.toPreview({ type: "fh-around" }))
 
   return {
     pick,
     forget,
+    asText: () => view(false),
     /** To a preview that was loaded again. */
     reshow: () => {
       if (shown) show(shown)
