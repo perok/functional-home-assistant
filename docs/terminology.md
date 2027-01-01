@@ -639,7 +639,7 @@ window, so viewers share.
 
 **Bucket** — two unrelated uses, so say which. A **cache bucket** is "now" floored to a window's
 step (its statistics period, or a 720th of a raw span), and is what makes a series expire by time
-moving rather than by a timer; its roll is when history ticks the fetch's key. A **statistics bucket** is one pre-aggregated interval in HA's own
+moving rather than by a timer; history's answer holds until it rolls. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
 **Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
@@ -675,7 +675,7 @@ that lives as long as its instance, `/provider/<id>/` (`Mounts`): the editor's p
 server. ADR 0031.
 
 **Answer** — what a provider answers with: DATA plus a **version**, travelling together so a version
-with no content cannot be written. The version says AS OF WHEN this content became current, must be
+with no content cannot be written, and how long it **holds** (`Holds`), after which its key rolls. The version says AS OF WHEN this content became current, must be
 non-decreasing, and doubles as the caching policy — a stable one is shared by every viewer, one that
 moves every call is uncached by construction.
 

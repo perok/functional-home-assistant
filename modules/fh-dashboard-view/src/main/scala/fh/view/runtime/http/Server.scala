@@ -904,9 +904,9 @@ object Server {
             log.warn(e)(
               s"${Step.key(k.stage)} of ${k.question._2} failed; " +
                 "it shows its error until a retry"
-            )
+            ),
+          now = clock
         )
-        .toResource
     } yield resolver
   }
 

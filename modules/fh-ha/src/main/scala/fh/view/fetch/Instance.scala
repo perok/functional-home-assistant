@@ -11,11 +11,24 @@ import scala.concurrent.duration.FiniteDuration
 /** A [[Provider]] that runs, asked by the names it declares. */
 trait Instance {
 
-  def answer(fetch: String, keys: Iterable[FetchKey]): IO[Answer]
+  def answer(fetch: String): IO[Answer]
 
   def run(command: String, input: Json): IO[Json]
 
   def serves: Option[Provider.Serving] = None
+}
+
+/** An [[Instance]] as a page asks it, which tells of `keys` as their answers
+  * hold no more.
+  */
+private[view] trait Running {
+
+  def answer(
+      request: FetchRequest.Asked,
+      keys: Iterable[FetchKey]
+  ): IO[Answer]
+
+  def run(command: String, input: Json): IO[Json]
 }
 
 object Instance {
@@ -27,8 +40,8 @@ object Instance {
     private val fetches = provider.fetches.map(f => f.name -> f).toMap
     private val commands = provider.commands.map(c => c.name -> c).toMap
 
-    def answer(fetch: String, keys: Iterable[FetchKey]): IO[Answer] =
-      found(fetches, fetch).flatMap(_.answer(a, keys))
+    def answer(fetch: String): IO[Answer] =
+      found(fetches, fetch).flatMap(_.answer(a))
 
     def run(command: String, input: Json): IO[Json] =
       found(commands, command).flatMap(_.run(a, input))
@@ -47,20 +60,21 @@ object Instance {
   /** One session's: `open` from its first question, until `limit` goes by with
     * nothing asked and `shown` finds no card reading what was. The next
     * question then has a new one. So neither a closed tab nor a page left has
-    * to say so. `rolled` is told of its keys as it closes: a page may be about
-    * to show an answer it gave, and then asks again.
+    * to say so. `rolled` is told of a key as its answer holds no more, and of
+    * all as it closes: a page may be about to show an answer it gave, and then
+    * asks again.
     */
-  def whileShown(
-      open: (List[FetchKey] => IO[Unit]) => Resource[IO, Instance],
+  private[view] def whileShown(
+      open: Resource[IO, Instance],
       rolled: List[FetchKey] => IO[Unit],
       shown: Set[FetchKey] => IO[Boolean],
       limit: FiniteDuration,
       supervisor: Supervisor[IO]
-  ): IO[Instance] =
+  ): IO[Running] =
     (Ref[IO].of(Option.empty[Held]), Mutex[IO])
       .mapN((current, lock) =>
         new WhileShown(
-          open(rolled),
+          open,
           rolled,
           shown,
           limit,
@@ -72,6 +86,7 @@ object Instance {
 
   private final case class Held(
       provider: Instance,
+      rolls: Rolls,
       keys: Ref[IO, Set[FetchKey]],
       asked: Ref[IO, Boolean]
   )
@@ -85,33 +100,38 @@ object Instance {
       current: Ref[IO, Option[Held]],
       // An instance is not let go of while a question is on its way to it.
       lock: Mutex[IO]
-  ) extends Instance {
+  ) extends Running {
 
-    def answer(fetch: String, keys: Iterable[FetchKey]): IO[Answer] =
-      used(_.keys.update(_ ++ keys)).flatMap(_.answer(fetch, keys))
+    def answer(
+        request: FetchRequest.Asked,
+        keys: Iterable[FetchKey]
+    ): IO[Answer] =
+      used(_.keys.update(_ ++ keys)).flatMap(i =>
+        i.rolls.watched(request, keys)(i.provider.answer(request.name))
+      )
 
     def run(command: String, input: Json): IO[Json] =
-      used(_ => IO.unit).flatMap(_.run(command, input))
+      used(_ => IO.unit).flatMap(_.provider.run(command, input))
 
     private def used(
         noting: Held => IO[Unit]
-    ): IO[Instance] =
+    ): IO[Held] =
       lock.lock
         .surround(
           current.get
             .flatMap(_.fold(opened)(IO.pure))
             .flatTap(i => noting(i) *> i.asked.set(true))
         )
-        .map(_.provider)
 
     // On a fiber of its own: the asker is a step, over long before.
     private def opened: IO[Held] =
       Deferred[IO, Either[Throwable, Held]].flatMap(ready =>
         supervisor.supervise(
-          open
-            .use(provider =>
+          (open, Rolls.create()).tupled
+            .flatTap((_, rolls) => rolls.ticks(rolled).background)
+            .use((provider, rolls) =>
               (Ref[IO].of(Set.empty[FetchKey]), Ref[IO].of(false))
-                .mapN(Held(provider, _, _))
+                .mapN(Held(provider, rolls, _, _))
                 .flatMap(i =>
                   current.set(Some(i)) *> ready.complete(Right(i)) *>
                     (IO.sleep(limit) *> stays(i)).iterateWhile(identity) *>

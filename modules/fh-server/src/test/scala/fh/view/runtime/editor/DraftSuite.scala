@@ -223,7 +223,7 @@ class DraftSuite extends CatsEffectSuite {
         telling = draft.build.use(
           _.discrete
             .evalMap(a =>
-              told.set(a.data.hcursor.get[Long]("built").toOption.get)
+              told.set(a._1.hcursor.get[Long]("built").toOption.get)
             )
             .compile
             .drain

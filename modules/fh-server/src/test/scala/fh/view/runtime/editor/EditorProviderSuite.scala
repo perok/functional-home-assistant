@@ -1,10 +1,10 @@
 package fh.view.runtime.editor
 
-import cats.effect.std.Queue
+import cats.effect.std.{Queue, Supervisor}
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.Minifier
-import fh.view.fetch.{FetchKey, Instance, Provider}
+import fh.view.fetch.{FetchKey, FetchRequest, Instance, Running}
 import fh.view.model.PagePath
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
@@ -34,15 +34,19 @@ class EditorProviderSuite extends CatsEffectSuite {
   private final class Asking(
       val ws: Workspace,
       val draft: Draft,
-      provider: Instance,
+      provider: Running,
       val told: Queue[IO, List[FetchKey]]
   ) {
     def answer(question: String): IO[Json] =
-      provider.answer(question, List(key)).map(_.data)
+      provider
+        .answer(new FetchRequest.Asked("editor", question), List(key))
+        .map(_.data)
 
     /** As [[answer]], asked by nobody who would be told of it. */
     def unheard(question: String): IO[Json] =
-      provider.answer(question, Nil).map(_.data)
+      provider
+        .answer(new FetchRequest.Asked("editor", question), Nil)
+        .map(_.data)
 
     def run(command: String, input: (String, Json)*): IO[Json] =
       provider.run(command, Json.obj(input*))
@@ -61,13 +65,21 @@ class EditorProviderSuite extends CatsEffectSuite {
       ws: Workspace,
       draft: Draft,
       rolled: List[FetchKey] => IO[Unit]
-  ): Resource[IO, Instance] =
-    EditorProvider
-      .on(
+  ): Resource[IO, Running] =
+    Supervisor[IO].evalMap(
+      Instance.whileShown(
         EditorProvider
-          .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None)
+          .on(
+            EditorProvider
+              .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None)
+          )
+          .open(at),
+        rolled,
+        _ => IO.pure(true),
+        2.minutes,
+        _
       )
-      .open(Provider.Host(at, rolled))
+    )
 
   private def asker(ws: Workspace): Resource[IO, Asking] =
     for {
@@ -329,8 +341,8 @@ class EditorProviderSuite extends CatsEffectSuite {
       (1 to 200).toList.traverse_(_ =>
         opened(a.ws, a.draft, a.told.offer(_))
           .use(p =>
-            p.answer("build", List(key)) *>
-              p.answer("files", List(key)) *>
+            p.answer(new FetchRequest.Asked("editor", "build"), List(key)) *>
+              p.answer(new FetchRequest.Asked("editor", "files"), List(key)) *>
               IO.sleep(2.millis)
           )
       ) *> a.nothingTold

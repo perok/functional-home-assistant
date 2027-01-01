@@ -30,7 +30,7 @@ trait Provider[Needs, A] {
   def name: String
   def access: Access
   def lives: Lives
-  def start(needs: Needs, host: Host): Resource[IO, A]
+  def start(needs: Needs, address: String): Resource[IO, A]
 
   def fetches: List[Fetch[A]] = Nil
   def commands: List[Command[A]] = Nil
@@ -44,7 +44,7 @@ enum Lives {
 ```
 
 A fetch and a command are a name and a function of the running `A`, with typed input; the engine does the JSON.
-`host.address` is where what it serves is found.
+`address` is where what it serves is found.
 
 **A decoder sees no list.** A fetch on the wire says its provider, its name, what it gives (`series` or `json`) and
 whether its answer is one session's, each written by its class in Pkl. So the model types and scopes an expression
@@ -69,15 +69,13 @@ is a build error, as it is for the editor's today.
    compares their fetches and commands with the declared ones. The suites of `fh-dashboard-view` that name the
    editor use a small provider of their own. `Mounts` moves from `fh-server` to `fh-dashboard-view`. The checks that
   go: `Providers.editors`, `Mounts.routes`, `PageActions.run`, `Snapshots.answerFor`.
-2. **A fetch is provider, name and input**, with the choice around the whole input. History's cases go from
+2. **Built.** **An answer says how long it holds**, before history is declared and not after, or history would
+   have needed a way to tick that the next step took away. `start` is given its address alone: a provider tells
+   nobody of anything.
+3. **A fetch is provider, name and input**, with the choice around the whole input. History's cases go from
    `FetchTemplate`, `FetchRequest`, `Validate` and `Renderer.refusedAt`; its rule on periods goes into
    `HistoryProvider`. An answer is read by the type its fetch declares, in place of `Series.celPoints` everywhere
    (issue #1047). `Choice[A]` is generic already, so those two sites ask it and no window. Authors write what they wrote. Benched before and after: a question is a key in every render.
-3. **An answer says how long it holds**: `Until(instant)`, history's bucket; `While(wait: IO[Unit])`, until that
-   ends, which is the editor's next build or any push; or `Always`. The keys and the ticks leave the providers for
-   the engine: one ticker for every time, moved from `History`, and a fiber for each wait, which ends with the
-   instance. A wait compares versions, or a move between the answer and the wait is told to nobody. A failed answer holds for `SharedCache.FailureTtl`: without a time of its
-   own its key would never be told of again. Every key due at one instant is still told of at once.
 
 ## Not now
 

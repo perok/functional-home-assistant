@@ -90,7 +90,7 @@ class FetchBench {
         // Fixed, so a bucket never rolls mid-run and the warm stays warm.
         now = IO.pure(asOf)
       )
-      r <- Providers.create(history, (_, _) => IO.pure(Svg))
+      r <- Providers.create(history, (_, _) => IO.pure(Svg)).allocated.map(_._1)
     } yield r).unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))

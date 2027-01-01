@@ -170,8 +170,8 @@ flowchart TB
   subgraph FETCHES["GLOBAL — the fetch side, one for every dashboard"]
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
-    RES["Providers · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Snapshots.rolled)"]
+    RES["Providers · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer<br/>Rolls: names a key once the answer<br/>it asked holds no more (Snapshots.rolled)"]
+    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>an answer holds until its bucket rolls"]
     CHART["ChartSvg.draw<br/>a pure function, series to SVG (ADR 0032)"]
   end
 
@@ -228,7 +228,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 
 | Scope | One per | What lives there |
 |---|---|---|
-| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `Providers`, `History` and its one ticking fiber |
+| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `Providers`, its `Rolls` and their one ticking fiber, and `History` |
 | Per slug | island, the site's own (the root) among them | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell |
 | Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the root, then each island on the path; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number). Beside it, not in it: a fetch provider of its own (`SessionProvider`, ADR 0031), which its parts only carry |
 
@@ -719,7 +719,7 @@ the walk        reads them, with the viewer's values beside them in the same sna
 - **The values ride inside it**, so a read resolved for one viewer cannot be looked up in answers
   fetched for another.
 - **A moved answer is its key's change** (`SourceKey.Fetch`), and takes the path every source takes.
-  A request starts the ticks: history remembers when the bucket it asked under rolls, and one fiber
+  An answer starts the ticks: it says how long it holds (`Holds`), `Rolls` remembers the first end for each key, and one fiber
   hands the keys due to `Snapshots.rolled`. A key no decision reads is logged at once; one a decision
   reads is fetched first, if an open page shows a reader of it, and logged with its answer. A
   session's own provider hands its keys to that page alone (`PageActions.rolled`): a step of it, logged

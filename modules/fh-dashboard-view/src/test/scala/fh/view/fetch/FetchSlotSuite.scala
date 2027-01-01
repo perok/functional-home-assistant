@@ -204,14 +204,17 @@ class FetchSlotSuite extends DumpOnTimeout {
         source((_, _) => fetches.update(_ + 1).as(Nil)),
         now = IO.pure(Instant.EPOCH)
       )
-      r <- Providers.create(
-        history,
-        (_, style) =>
-          draws.update(_ + 1) *>
-            (if (failWidth.contains(style.width))
-               IO.raiseError(RuntimeException("no drawing"))
-             else IO.pure(s"<svg>${style.width}</svg>"))
-      )
+      r <- Providers
+        .create(
+          history,
+          (_, style) =>
+            draws.update(_ + 1) *>
+              (if (failWidth.contains(style.width))
+                 IO.raiseError(RuntimeException("no drawing"))
+               else IO.pure(s"<svg>${style.width}</svg>"))
+        )
+        .allocated
+        .map(_._1)
     } yield r
 
   test("two sizes of one window are ONE fetch and TWO drawings") {
@@ -254,10 +257,13 @@ class FetchSlotSuite extends DumpOnTimeout {
         },
         now = IO.pure(Instant.EPOCH)
       )
-      r <- Providers.create(
-        history,
-        (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
-      )
+      r <- Providers
+        .create(
+          history,
+          (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
+        )
+        .allocated
+        .map(_._1)
       f <- FetchSnapshot.resolve(
         r,
         reads,

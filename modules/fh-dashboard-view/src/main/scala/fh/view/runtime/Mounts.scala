@@ -26,18 +26,17 @@ private[runtime] final class Mounts private (
   def place(provider: Provider.Ready): Provider.Placed =
     Provider.Placed(
       provider.declared,
-      rolled =>
-        for {
-          id <- IO.randomUUID.map(_.toString).toResource
-          instance <- provider.open(Provider.Host(Mounts.address(id), rolled))
-          _ <- instance.serves.traverse_(serving =>
-            Resource.make(
-              mounted.update(
-                _.updated(id, (provider.declared.access, serving))
-              )
-            )(_ => mounted.update(_ - id))
-          )
-        } yield instance
+      for {
+        id <- IO.randomUUID.map(_.toString).toResource
+        instance <- provider.open(Mounts.address(id))
+        _ <- instance.serves.traverse_(serving =>
+          Resource.make(
+            mounted.update(
+              _.updated(id, (provider.declared.access, serving))
+            )
+          )(_ => mounted.update(_ - id))
+        )
+      } yield instance
     )
 
   /** What is mounted has a base of its own, as behind ingress: a page's links

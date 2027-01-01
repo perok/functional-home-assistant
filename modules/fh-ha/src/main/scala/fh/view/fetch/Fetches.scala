@@ -1,6 +1,6 @@
 package fh.view.fetch
 
-import cats.effect.IO
+import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
@@ -8,8 +8,10 @@ import fh.view.model.{NodeId, Step}
 
 import api.homeassistant.ws.domain.HaUser
 import fh.view.model.Access
+import fs2.concurrent.Signal
 import io.circe.{Decoder, Json}
 
+import java.time.Instant
 import scala.concurrent.duration.FiniteDuration
 
 /** Who a fetch reads as — part of every provider cache key, because HA scopes
@@ -24,15 +26,28 @@ object FetchIdentity {
   def user(id: String): FetchIdentity = s"user:$id"
 }
 
-/** What a provider answers with: data (never markup — that is the stage's), and
-  * the version it became current at.
+/** What a provider answers with: data (never markup — that is the stage's), the
+  * version it became current at, and how long it is the newest.
   *
-  * The version is all the runtime knows of when an answer moves, and it is
-  * meant only per question: the same version is the same data. WHEN it moves is
-  * the provider's policy — history's is its bucket. It keys the resolver's
-  * staged values, so one that moves every call is never shared.
+  * The version is meant only per question: the same version is the same data.
+  * It keys the resolver's staged values, so one that moves every call is never
+  * shared.
   */
-final case class Answer(version: Long, data: Json) derives CanEqual
+final case class Answer(version: Long, data: Json, holds: Holds)
+
+object Answer {
+
+  /** What `signal` has now, until it has another. */
+  def of(signal: Signal[IO, (Json, Long)]): IO[Answer] =
+    signal.get.map((data, version) =>
+      Answer(
+        version,
+        data,
+        // By version, so a move before the wait begins ends it.
+        Holds.While(signal.waitUntil(_._2 != version))
+      )
+    )
+}
 
 /** What reaches the walk: bytes, and the provider's version they were drawn
   * from. Together, so a version without bytes cannot enter the cache. With
@@ -115,30 +130,31 @@ object FetchKey {
   * different levels: one call per fetch, one staged value per (fetch, stage).
   *
   * The two levels are cached by different owners. An answer is cached by its
-  * PROVIDER, since when one moves is the provider's policy (a bucket, a push,
-  * never). A staged value is cached HERE, for every stage and every provider
-  * alike: a stage is a function of an answer, and a version names an answer, so
-  * nothing about a provider has to be known to share one.
+  * PROVIDER, which also says how long it holds ([[Holds]]). A staged value is
+  * cached HERE, for every stage and every provider alike: a stage is a function
+  * of an answer, and a version names an answer, so nothing about a provider has
+  * to be known to share one.
   */
 final class Providers private (
     history: History,
     chart: ChartDraw,
     staged: SharedCache[Providers.StageKey, String],
-    own: Map[String, (Access, Instance)],
+    rolls: Rolls,
+    own: Map[String, (Access, Running)],
     viewer: Option[HaUser]
 ) {
   import Providers.StageKey
 
   /** As one session asks: what is shared, and its `own` instances. */
-  def withOwn(own: Map[String, (Access, Instance)]): Providers =
-    new Providers(history, chart, staged, own, viewer)
+  def withOwn(own: Map[String, (Access, Running)]): Providers =
+    new Providers(history, chart, staged, rolls, own, viewer)
 
   /** Asked by `viewer`; by nobody until this says. */
   def as(viewer: Option[HaUser]): Providers =
-    new Providers(history, chart, staged, own, viewer)
+    new Providers(history, chart, staged, rolls, own, viewer)
 
-  /** `keys` are the declarations closed into `request`, which its provider
-    * ticks.
+  /** `keys` are the declarations closed into `request`, told of once the answer
+    * holds no more.
     */
   def answer(
       identity: FetchIdentity,
@@ -147,9 +163,11 @@ final class Providers private (
   ): IO[Answer] =
     request match {
       case FetchRequest.History(entityId, window) =>
-        history.answer(identity, entityId, window, keys)
-      case FetchRequest.Asked(provider, name) =>
-        instance(provider).flatMap(_.answer(name, keys))
+        rolls.watched(request, keys)(
+          history.answer(identity, entityId, window)
+        )
+      case asked: FetchRequest.Asked =>
+        instance(asked.provider).flatMap(_.answer(asked, keys))
     }
 
   /** Runs `command` once, for the session these are; what it gives back. */
@@ -157,7 +175,7 @@ final class Providers private (
     instance(command.provider).flatMap(_.run(command.name, input))
 
   /** Who may ask is decided here alone, and before one is started. */
-  private def instance(provider: String): IO[Instance] =
+  private def instance(provider: String): IO[Running] =
     own
       .get(provider)
       .toRight(FHError.badCondition(s"this page has no provider '$provider'"))
@@ -174,12 +192,9 @@ final class Providers private (
       )
       .liftTo[IO]
 
-  /** Tells `rolled` of each key asked under as its answer is about to move, for
-    * the providers' lives. A key nobody asks for again is not told of again
-    * (ADR 0031).
-    */
+  /** [[Rolls.ticks]] of what is shared; a session's own tells that session. */
   def ticks(rolled: List[FetchKey] => IO[Unit]): IO[Unit] =
-    history.ticks(rolled)
+    rolls.ticks(rolled)
 
   def stage(
       identity: FetchIdentity,
@@ -227,14 +242,19 @@ object Providers {
       history: History,
       chart: ChartDraw = ChartStage.svg,
       failureTtl: FiniteDuration = SharedCache.FailureTtl,
-      onFailure: SharedCache.OnFailure[StageKey] = SharedCache.ignore
-  ): IO[Providers] =
-    SharedCache
-      .create[StageKey, String](
-        (added, other) =>
-          other.question != added.question || other.stage != added.stage,
-        failureTtl,
-        onFailure
-      )
-      .map(new Providers(history, chart, _, Map.empty, None))
+      onFailure: SharedCache.OnFailure[StageKey] = SharedCache.ignore,
+      now: IO[Instant] = IO.realTimeInstant
+  ): Resource[IO, Providers] =
+    (
+      SharedCache
+        .create[StageKey, String](
+          (added, other) =>
+            other.question != added.question || other.stage != added.stage,
+          failureTtl,
+          onFailure
+        )
+        .toResource,
+      Rolls.create(now, failureTtl)
+    )
+      .mapN(new Providers(history, chart, _, _, Map.empty, None))
 }

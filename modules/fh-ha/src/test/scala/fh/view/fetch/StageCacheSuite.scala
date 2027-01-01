@@ -51,7 +51,7 @@ class StageCacheSuite extends DumpOnTimeout {
   ): IO[Providers] =
     History
       .create(unused)
-      .flatMap(Providers.create(_, draw, failureTtl))
+      .flatMap(Providers.create(_, draw, failureTtl).allocated.map(_._1))
 
   private def fixture(
       draw: (Series, ChartStyle) => IO[String] = (_, s) =>
@@ -71,8 +71,12 @@ class StageCacheSuite extends DumpOnTimeout {
       version: Long,
       answer: Json = data
   ): IO[String] =
-    r.stage(FetchIdentity.Instance, request, st, Answer(version, answer))
-      .map(_.value)
+    r.stage(
+      FetchIdentity.Instance,
+      request,
+      st,
+      Answer(version, answer, Holds.Always)
+    ).map(_.value)
 
   test("ten viewers of one version cost one drawing") {
     // Every session resolves for itself, so without this every page open would
