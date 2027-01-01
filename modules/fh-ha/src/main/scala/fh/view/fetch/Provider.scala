@@ -20,16 +20,18 @@ trait Provider[-Needs, A] {
   /** Who is answered, whatever the island that asks lets in. */
   def access: Access
 
-  /** All that one instance holds. Each session has its own, from its first
-    * question until nothing asks or shows it ([[Instance.whileShown]]).
+  /** All that one instance holds, `address` being where what it serves is
+    * found, relative to the server's base as a page's links are. Each session
+    * has its own, from its first question until nothing asks or shows it
+    * ([[Instance.whileShown]]).
     */
-  def start(needs: Needs, host: Provider.Host): Resource[IO, A]
+  def start(needs: Needs, address: String): Resource[IO, A]
 
   def fetches: List[Provider.Fetch[A]] = Nil
 
   def commands: List[Provider.Command[A]] = Nil
 
-  /** What is no value, as pages or a socket, at [[Provider.Host.address]]. */
+  /** What is no value, as pages or a socket. */
   def serves: Option[A => Provider.Serving] = None
 
   final def declared: Provider.Declared =
@@ -38,7 +40,7 @@ trait Provider[-Needs, A] {
   final def on(needs: Needs): Provider.Ready =
     Provider.Ready(
       declared,
-      host => start(needs, host).map(Instance.of(this, _))
+      address => start(needs, address).map(Instance.of(this, _))
     )
 }
 
@@ -46,17 +48,7 @@ object Provider {
 
   type Serving = WebSocketBuilder2[IO] => HttpRoutes[IO]
 
-  /** What an instance is given: where what it serves is found, relative to the
-    * server's base as a page's links are, and whom to tell of the keys whose
-    * answers moved.
-    */
-  final case class Host(address: String, rolled: List[FetchKey] => IO[Unit])
-
-  /** `keys` as [[Providers.answer]] has them, for the instance to tell of. */
-  final class Fetch[-A](
-      val name: String,
-      val answer: (A, Iterable[FetchKey]) => IO[Answer]
-  )
+  final class Fetch[-A](val name: String, val answer: A => IO[Answer])
 
   final class Command[-A] private (
       val name: String,
@@ -96,15 +88,15 @@ object Provider {
       commands: List[String]
   )
 
-  /** One that can be started, given where it is to be. */
+  /** One that can be started, given its address. */
   final class Ready(
       val declared: Declared,
-      val open: Host => Resource[IO, Instance]
+      val open: String => Resource[IO, Instance]
   )
 
-  /** One whose place is settled ([[Host.address]]). */
+  /** One whose address is settled. */
   final class Placed(
       val declared: Declared,
-      val open: (List[FetchKey] => IO[Unit]) => Resource[IO, Instance]
+      val open: Resource[IO, Instance]
   )
 }

@@ -5,7 +5,6 @@ import cats.effect.std.{Mutex, Supervisor}
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.Answer
 import fh.view.build.{
   BuildError,
   CardCatalogue,
@@ -75,7 +74,7 @@ private[runtime] final class Draft private (
   /** The number of the text built last, why the site and that text are not, and
     * how often the cards were looked up.
     */
-  private[editor] def build: Resource[IO, Signal[IO, Answer]] =
+  private[editor] def build: Resource[IO, Signal[IO, (Json, Long)]] =
     live.problem
       .map(_.map(BuildError.of(_, workspace)))
       .hold1Resource
@@ -95,7 +94,6 @@ private[runtime] final class Draft private (
           .discrete
           .changes
           .zipWithIndex
-          .map((told, n) => Answer(n, told))
           .hold1Resource
       )
 

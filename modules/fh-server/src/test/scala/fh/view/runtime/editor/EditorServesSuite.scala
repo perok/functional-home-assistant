@@ -97,9 +97,9 @@ class EditorServesSuite extends CatsEffectSuite {
             )
           )
         )
-        .open(_ => IO.unit)
+        .open
         .evalMap(
-          _.answer("build", Nil)
+          _.answer("build")
             .flatMap(_.data.hcursor.get[String]("draft").liftTo[IO])
         ),
       mounts,

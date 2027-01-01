@@ -1,9 +1,9 @@
 package fh.view.runtime.editor
 
-import cats.effect.{IO, Ref, Resource}
+import cats.effect.{IO, Resource}
 import fh.view.build.{CardPlaces, PklDraft}
 import fh.view.model.{Access, NodeId}
-import fh.view.fetch.{Answer, FetchKey, Provider}
+import fh.view.fetch.{Answer, Provider}
 import fs2.Stream
 import fs2.concurrent.Signal
 import cats.syntax.all.*
@@ -17,9 +17,8 @@ import org.http4s.dsl.io.*
 import scala.concurrent.duration.*
 
 /** What a page asks about its viewer's unsaved text, and does to it, of a
-  * [[Draft]] of its own (ADR 0037). An answer that moves is told of once:
-  * whoever still shows it asks again (ADR 0031). It serves the preview and the
-  * language server beside.
+  * [[Draft]] of its own (ADR 0037). It serves the preview and the language
+  * server beside.
   */
 private[view] object EditorProvider
     extends Provider[EditorProvider.Needs, EditorProvider.Opened] {
@@ -39,15 +38,15 @@ private[view] object EditorProvider
       val pages: Preview.Pages,
       val files: EditorFiles,
       val texts: EditorCommands,
-      val build: Told,
-      val listed: Told
+      val build: Signal[IO, (Json, Long)],
+      val listed: Signal[IO, (Json, Long)]
   )
 
   val name = "editor"
 
   val access: Access = Access.Admin
 
-  def start(needs: Needs, host: Provider.Host): Resource[IO, Opened] = {
+  def start(needs: Needs, address: String): Resource[IO, Opened] = {
     val files = EditorFiles(needs.workspace)
     for {
       draft <- needs.draft
@@ -56,19 +55,17 @@ private[view] object EditorProvider
       listed <- listing(
         files,
         needs.site,
-        needs.languageServer.as(s"${host.address}/$Lsp")
+        needs.languageServer.as(s"$address/$Lsp")
       )
-      ofBuild <- telling(build, host.rolled)
-      ofFiles <- telling(listed, host.rolled)
     } yield Opened(
-      host.address,
+      address,
       needs,
       draft,
       pages,
       files,
       EditorCommands(needs.workspace),
-      ofBuild,
-      ofFiles
+      build,
+      listed
     )
   }
 
@@ -76,15 +73,16 @@ private[view] object EditorProvider
     // Which draft it is, and why neither the site nor its text is built.
     Provider.Fetch(
       "build",
-      (e, keys) =>
-        e.build(keys)
+      e =>
+        Answer
+          .of(e.build)
           .map(b =>
             b.copy(data =
               b.data.deepMerge(Json.obj("draft" -> e.address.asJson))
             )
           )
     ),
-    Provider.Fetch("files", (e, keys) => e.listed(keys))
+    Provider.Fetch("files", e => Answer.of(e.listed))
   )
 
   /** None waits for a build, since a card's presses are one at a time: the
@@ -140,7 +138,7 @@ private[view] object EditorProvider
       files: EditorFiles,
       site: LiveSite,
       languageServer: Option[String]
-  ): Resource[IO, Signal[IO, Answer]] =
+  ): Resource[IO, Signal[IO, (Json, Long)]] =
     (Stream.unit ++ site.moves.debounce(Settled))
       .evalMap(_ => (files.list, site.defaultPath, site.paths).tupled)
       .map((sources, home, pages) =>
@@ -153,7 +151,6 @@ private[view] object EditorProvider
       )
       .changes
       .zipWithIndex
-      .map((listed, n) => Answer(n, listed))
       .hold1Resource
 
   /** A reload installs its islands one by one. */
@@ -175,26 +172,4 @@ private[view] object EditorProvider
   /** A node of the island `slug`, as the preview had it ([[Draft.placeOf]]). */
   private final case class Picked(slug: String, node: String, built: Long)
       derives Decoder
-
-  /** An answer, for keys that are told of once it next moves. */
-  type Told = Iterable[FetchKey] => IO[Answer]
-
-  private def telling(
-      answer: Signal[IO, Answer],
-      rolled: List[FetchKey] => IO[Unit]
-  ): Resource[IO, Told] =
-    for {
-      asked <- Ref[IO].of(Set.empty[FetchKey]).toResource
-      // Not `discrete`, which starts with the answer there is: begun after the
-      // first question, it would tell of one that has not moved.
-      now <- answer.getAndDiscreteUpdates
-      _ <- now._2
-        .evalMap(_ => asked.getAndSet(Set.empty))
-        .filter(_.nonEmpty)
-        .evalMap(keys => rolled(keys.toList))
-        .compile
-        .drain
-        .background
-      // Before the answer is read, or a change in between is told to nobody.
-    } yield keys => asked.update(_ ++ keys) *> answer.get
 }

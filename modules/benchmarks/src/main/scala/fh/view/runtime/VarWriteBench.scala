@@ -85,10 +85,13 @@ class VarWriteBench {
         },
         now = IO.pure(asOf)
       )
-      r <- Providers.create(
-        history,
-        (_, _) => IO.pure(FetchBench.Svg)
-      )
+      r <- Providers
+        .create(
+          history,
+          (_, _) => IO.pure(FetchBench.Svg)
+        )
+        .allocated
+        .map(_._1)
     } yield r).unsafeRunSync()
     // Warm: both windows drawn once.
     WindowValues.foreach { w =>

@@ -15,11 +15,12 @@ import scala.concurrent.duration.*
 class InstanceSuite extends DumpOnTimeout {
 
   private val limit = 2.minutes
+  private val asked = new FetchRequest.Asked("p", "a")
   private val key = FetchKey.Open("a", Nil)
 
   /** `opened` and `closed` count instances, `shown` is what the page shows. */
   private final class Session(
-      val provider: Instance,
+      val provider: Running,
       val opened: Ref[IO, Int],
       val closed: Ref[IO, Int],
       val shown: Ref[IO, Set[FetchKey]],
@@ -28,7 +29,7 @@ class InstanceSuite extends DumpOnTimeout {
   ) {
 
     /** Which instance answered. */
-    def ask: IO[Long] = provider.answer("a", List(key)).map(_.version)
+    def ask: IO[Long] = provider.answer(asked, List(key)).map(_.version)
 
     /** Which instance did it. */
     def tell: IO[Json] = provider.run("do", Json.Null)
@@ -54,13 +55,13 @@ class InstanceSuite extends DumpOnTimeout {
             )
             .map(n =>
               new Instance {
-                def answer(fetch: String, keys: Iterable[FetchKey]) =
-                  IO.pure(Answer(n.toLong, Json.Null))
+                def answer(fetch: String) =
+                  IO.pure(Answer(n.toLong, Json.Null, Holds.Always))
                 def run(command: String, input: Json) = IO.pure(Json.fromInt(n))
               }
             )
           provider <- Instance.whileShown(
-            _ => open,
+            open,
             keys => told.update(_ ++ keys),
             keys => shown.get.map(s => keys.exists(s)),
             limit,
@@ -155,20 +156,19 @@ class InstanceSuite extends DumpOnTimeout {
       _ <- Supervisor[IO].use(
         Instance
           .whileShown(
-            _ =>
-              Resource.make(
-                IO.pure(new Instance {
-                  def answer(fetch: String, keys: Iterable[FetchKey]) =
-                    IO.pure(Answer(0L, Json.Null))
-                  def run(command: String, input: Json) = IO.pure(Json.Null)
-                })
-              )(_ => closed.set(true)),
+            Resource.make(
+              IO.pure(new Instance {
+                def answer(fetch: String) =
+                  IO.pure(Answer(0L, Json.Null, Holds.Always))
+                def run(command: String, input: Json) = IO.pure(Json.Null)
+              })
+            )(_ => closed.set(true)),
             _ => IO.unit,
             _ => IO.pure(true),
             limit,
             _
           )
-          .flatMap(_.answer("a", Nil))
+          .flatMap(_.answer(asked, Nil))
       )
       after <- closed.get
     } yield assert(after)

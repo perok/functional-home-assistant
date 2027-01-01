@@ -2,10 +2,11 @@ package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.fetch.{Answer, FetchKey, Provider}
+import fh.view.fetch.{Answer, Provider}
 import fh.view.model.Access
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.testkit.{DumpOnTimeout, HouseFixture, TestAuth}
+import fs2.concurrent.SignallingRef
 import io.circe.Json
 import io.circe.syntax.*
 import org.http4s.{Method, Request, ServerSentEvent}
@@ -77,43 +78,32 @@ class OwnProviderSuite extends DumpOnTimeout {
       tellings: Ref[IO, Map[Int, IO[Unit]]]
   ) {
 
-    /** One instance: its number, how its text moved, and who asked. */
+    /** One instance: its number and its text, with how often that moved. */
     final class Draft(
         val n: Int,
-        val moves: Ref[IO, Long],
-        val asked: Ref[IO, Set[FetchKey]]
+        val text: SignallingRef[IO, (Json, Long)]
     )
 
     private val notes = new Provider[Unit, Draft] {
       val name = "notes"
       val access: Access = Access.Admin
 
-      def start(needs: Unit, host: Provider.Host) =
+      def start(needs: Unit, address: String) =
         for {
           n <- Resource.make(
             opened.updateAndGet(_ + 1).flatTap(n => open.update(_ + n))
           )(n => open.update(_ - n) *> tellings.update(_ - n))
-          moves <- Ref[IO].of(0L).toResource
-          asked <- Ref[IO].of(Set.empty[FetchKey]).toResource
+          text <- SignallingRef[IO].of(said(n, 0L)).toResource
           _ <- tellings
-            .update(
-              _.updated(
-                n,
-                moves.update(_ + 1) *>
-                  asked.get.flatMap(k => host.rolled(k.toList))
-              )
-            )
+            .update(_.updated(n, text.update((_, m) => said(n, m + 1))))
             .toResource
-        } yield Draft(n, moves, asked)
+        } yield Draft(n, text)
+
+      private def said(n: Int, moves: Long) =
+        Json.fromString(s"draft $n, text $moves") -> moves
 
       override val fetches: List[Provider.Fetch[Draft]] = List(
-        Provider.Fetch(
-          "read",
-          (d, keys) =>
-            d.asked.update(_ ++ keys) *> d.moves.get.map(m =>
-              Answer(m, Json.fromString(s"draft ${d.n}, text $m"))
-            )
-        )
+        Provider.Fetch("read", d => Answer.of(d.text))
       )
 
       override val commands: List[Provider.Command[Draft]] = List(
@@ -132,10 +122,7 @@ class OwnProviderSuite extends DumpOnTimeout {
 
     val placed: Provider.Placed = {
       val ready = notes.on(())
-      Provider.Placed(
-        ready.declared,
-        rolled => ready.open(Provider.Host("", rolled))
-      )
+      Provider.Placed(ready.declared, ready.open(""))
     }
 
     def move(n: Int): IO[Unit] = tellings.get.flatMap(_(n))

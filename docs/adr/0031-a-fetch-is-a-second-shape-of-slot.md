@@ -36,8 +36,8 @@ A provider answers `(version, json)`; how the answer is drawn is the slot's step
 - **One fetch per question, one drawing per (question, stage)**: two cards charting one sensor over
   one window at two sizes cost one fetch and two drawings, because the keys say so.
 - **A drawn value needs no expiry**: it is a function of an answer, and a version names one. The
-  ANSWER cache stays the provider's, because when an answer moves is the provider's policy (a
-  bucket, a push, never).
+  ANSWER cache stays the provider's, which knows when an answer moves and says so in it
+  (decision 5).
 - **A slot's type names its hole** (ADR 0034): a drawing is raw text, so its slot is `textRaw`; JSON
   reaches a text slot only through a step that escapes it.
 
@@ -75,10 +75,19 @@ provider touches only itself and its keys.
   declarations are one key however many cards, sessions or dashboards read them, so a variable
   cannot multiply keys, and the requests under one are bounded by its listed windows.
 - **The key is shared**, also when a variable picks the window: the variable is the slot's own read.
-- **A request starts the ticks, and only another continues them.** History keeps, per key, when the
-  bucket asked under it rolls, and tells of every key due at that instant, forgetting their
-  requests. The provider knows keys, never pages or nodes: node numbers hold for one build of one
-  dashboard, and dashboards share keys.
+- **An answer says how long it holds** (`Holds`): until an instant, as history's until its bucket rolls; while
+  something has not ended, as the editor's until its next build; or always. The provider says that and no
+  more: it is given no key, and has no clock to run. The engine keeps the keys (`Rolls`), one for what is
+  shared and one for each instance of a session's own, which ends with it.
+- **An answer starts its key's rolls, and only another continues them.** A roll tells of every key due at
+  that instant and forgets their requests. A key is shared by dashboards, so what rolls knows neither pages
+  nor nodes.
+- **What is awaited is a version, not the next change**: an answer that moved between being read and being
+  awaited has moved, and its keys roll at once.
+- **An answer whose time was up before it came is asked for once more**: a history answer that took its
+  bucket's last second would roll before the page that asked is there to be told.
+- **A failed answer holds as long as the failure is remembered** (`SharedCache.FailureTtl`, 30 s), so its card
+  asks again then. An instance that could not be opened has answered nothing, and is tried at the next ask.
 - **A roll nothing decides by is logged without fetching.** A session renders a chart only if it
   shows it, and asks again as it does. Comparing answers before logging would be exact, but
   history's window slides at every roll, so nearly every roll is a real change; it would pay for a
@@ -128,7 +137,7 @@ two admins have one role, and a draft each.
   keys as it closes, since a page slow to draw may be about to show what it answered: that page asks
   again, and any other reads none of them.
 - **Its moved answers go into the session's own log**, as a variable's change does
-  (`SessionSteps.rolled`), and reach no other page. It tells of a key once, as history does.
+  (`SessionSteps.rolled`), and reach no other page.
 - **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
   answers are not kept in the stage cache either.
 - **A provider says who is answered** (`Provider.access`), whatever the island's `access`; one place asks it,
@@ -211,7 +220,7 @@ History is not declared yet: it is shared, and its question has an input.
   would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear
   of one read in two places, nor a message over the page, which says nothing about which card failed.
   Its version is below any real one; it is remembered briefly rather than retried by every render, and
-  recovers at its key's next tick.
+  recovers at its key's next roll.
 
 ## Open questions
 
