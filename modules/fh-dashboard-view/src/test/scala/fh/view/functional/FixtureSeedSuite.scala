@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import org.typelevel.otel4s.trace.Tracer
+import fh.view.telemetry.{Logging, Meters}
 import fh.view.runtime.homeassistant.HaFeed
 import fh.view.testkit.DumpOnTimeout
 
@@ -23,7 +25,12 @@ class FixtureSeedSuite extends DumpOnTimeout {
       .flatMap { fake =>
         val connect: HaFeed.Connect = Resource.pure((fake, IO.never))
         HaFeed
-          .resource(connect)
+          .resource(
+            connect,
+            tracer = Tracer.noop,
+            loggerFactory = Logging.console,
+            meters = Meters.noop
+          )
           .use(_.store.snapshot)
       }
       .timeout(60.seconds)

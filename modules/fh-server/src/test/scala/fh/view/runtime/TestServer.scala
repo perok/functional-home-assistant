@@ -2,6 +2,7 @@
 // (`StateStore.changeSubscribers`, `Server.connectedSessions`, `Sessions`).
 package fh.view.runtime
 
+import org.typelevel.otel4s.trace.Tracer
 import api.homeassistant.HomeAssistantApi
 import cats.effect.std.{Queue, Supervisor}
 import cats.effect.{IO, Ref, Resource}
@@ -26,7 +27,8 @@ import fh.view.testkit.{
   FakeHomeAssistant,
   FixtureEntity,
   PklFixture,
-  TestAuth
+  TestAuth,
+  TestLog
 }
 import fs2.concurrent.SignallingRef
 import fs2.io.file.{Path, Watcher}
@@ -203,7 +205,14 @@ object TestServer {
       booted <- assemble(
         fake,
         tmp,
-        Prepared.boot(_, tmp, None),
+        Prepared.boot(
+          _,
+          tmp,
+          None,
+          tracer = Tracer.noop,
+          loggerFactory = Logging.console,
+          minifier = Minifier.none
+        ),
         historyClock = historyClock,
         windows = windows
       )
@@ -233,11 +242,18 @@ object TestServer {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       // What a browser is shown is what production serves: minified.
-      minifier <- Minifier.stored(minifiedStore).toResource
+      minifier <- Minifier.stored(minifiedStore, TestLog.log).toResource
       booted <- assemble(
         fake,
         tmp,
-        Prepared.boot(_, tmp, None, minifier = minifier),
+        Prepared.boot(
+          _,
+          tmp,
+          None,
+          minifier = minifier,
+          tracer = Tracer.noop,
+          loggerFactory = Logging.console
+        ),
         cdnClient,
         minifier = minifier,
         languageServer = languageServer,
@@ -267,7 +283,14 @@ object TestServer {
       booted <- assemble(
         fake,
         workspace,
-        Prepared.boot(_, workspace, None),
+        Prepared.boot(
+          _,
+          workspace,
+          None,
+          tracer = Tracer.noop,
+          loggerFactory = Logging.console,
+          minifier = Minifier.none
+        ),
         windows = windows,
         refreshed = refreshed
       )

@@ -3,7 +3,6 @@ package fh.view.build
 import cats.effect.std.Mutex
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.telemetry.Logging
 import fh.view.model.CardDef
 import org.typelevel.log4cats.Logger
 
@@ -32,7 +31,7 @@ object Minifier {
     */
   def stored(
       store: os.Path,
-      log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName)
+      log: Logger[IO]
   ): IO[Minifier] = withTool(store, IO.blocking(WasmTool()), log)
 
   /** Minifies one piece, or says why it does not parse. */
@@ -190,6 +189,5 @@ object Minifier {
 
   private val KeptFiles = 512
   private val KeptFailures = 64
-  private val LoggerName = "fh.view.build.Minifier"
 
 }

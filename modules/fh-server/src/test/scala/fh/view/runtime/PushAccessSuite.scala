@@ -1,9 +1,9 @@
 package fh.view.runtime
 
 import cats.effect.IO
-import fh.view.build.Site
+import fh.view.build.{Minifier, Site}
 import fh.view.model.Access
-import fh.view.testkit.{DumpOnTimeout, PklFixture, PklWorkspace}
+import fh.view.testkit.{DumpOnTimeout, PklFixture, PklWorkspace, TestLog}
 import fs2.concurrent.SignallingRef
 import org.http4s.{Method, Request, Status, Uri}
 
@@ -64,7 +64,13 @@ class PushAccessSuite extends DumpOnTimeout {
     TestServer.ofWorkspace(ws).use { (ts, _) =>
       for {
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        reload = SiteUpkeep.reloadSite(ws, ts.site, imports) *> ts.site.serving
+        reload = SiteUpkeep.reloadSite(
+          ws,
+          ts.site,
+          imports,
+          log = TestLog.log,
+          minifier = Minifier.none
+        ) *> ts.site.serving
         _ <- push(ts, "inherits", "")
         _ <- push(ts, "own", "access = c.access.public")
         before <- ts.site.serving

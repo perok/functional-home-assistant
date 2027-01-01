@@ -14,7 +14,6 @@ import fh.view.model.{Dashboard, SitePaths}
 import fh.view.runtime.homeassistant.HaFeed
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState}
-import fh.view.telemetry.Logging
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.otel4s.trace.Tracer
 
@@ -62,9 +61,9 @@ private[runtime] object Prepared {
       feed: HaFeed,
       dashboardsDir: os.Path,
       bundledLib: Option[LibPackage.Artifacts],
-      tracer: Tracer[IO] = Tracer.noop,
-      loggerFactory: LoggerFactory[IO] = Logging.console,
-      minifier: Minifier = Minifier.none
+      tracer: Tracer[IO],
+      loggerFactory: LoggerFactory[IO],
+      minifier: Minifier
   ): IO[Prepared] = {
     val log = loggerFactory.getLoggerFromName(ServerApp.LoggerName)
     // No HTTP span covers this, and on a Pi it is seconds.

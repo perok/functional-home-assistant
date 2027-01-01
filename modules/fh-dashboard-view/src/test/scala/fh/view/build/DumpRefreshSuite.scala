@@ -1,7 +1,7 @@
 package fh.view.build
 
 import fh.view.history.HistoryProvider
-import fh.view.testkit.DumpOnTimeout
+import fh.view.testkit.{DumpOnTimeout, TestLog}
 
 import api.homeassistant.HomeAssistantApi
 import cats.effect.IO
@@ -101,11 +101,19 @@ class DumpRefreshSuite extends DumpOnTimeout {
     }
   }
 
+  private def refresh(dump: String, ws: os.Path) =
+    DumpRefresh.refresh(
+      dump,
+      ws,
+      TestLog.log,
+      Minifier.none,
+      List(HistoryProvider)
+    )
+
   test("a byte-identical dump is a no-op") {
     val ws = stage()
     val before = Pins.homeVersion(ws)
-    DumpRefresh
-      .refresh(currentDump, ws, providers = List(HistoryProvider))
+    refresh(currentDump, ws)
       .map { result =>
         assertEquals(result, DumpRefresh.Unchanged)
         assertEquals(Pins.homeVersion(ws), before)
@@ -117,8 +125,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = Pins.homeVersion(ws).getOrElse(fail("no initial pin"))
     // No dashboard references the TV.
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider))
+    refresh(next, ws)
       .map {
         case DumpRefresh.Swapped(version, seedLog, moved) =>
           assertNotEquals(version, before)
@@ -148,8 +155,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = Pins.homeVersion(ws)
     val next =
       dumpText(HouseFixture.all.filterNot(_ == HouseFixture.kitchenLight))
-    DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider))
+    refresh(next, ws)
       .map {
         case DumpRefresh.Rejected(errors) =>
           // Losing a named entity fails the entrypoint outright, so the rejection
@@ -176,8 +182,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
       SourceEval.eval(ws, Site.EntryFile).fold(e => fail(e), identity)
     val before = eval()
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider))
+    refresh(next, ws)
       .map {
         case DumpRefresh.Swapped(_, _, _) =>
           val reload = eval()
@@ -200,8 +205,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
       )
     )
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
-    DumpRefresh
-      .refresh(next, ws, providers = List(HistoryProvider))
+    refresh(next, ws)
       .map {
         case DumpRefresh.Swapped(version, _, _) =>
           assertEquals(Pins.homeVersion(ws), Some(version))

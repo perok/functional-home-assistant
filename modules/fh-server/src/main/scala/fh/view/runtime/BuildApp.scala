@@ -8,9 +8,11 @@ import fh.view.build.{
   AddonBootstrap,
   BundledLib,
   DashboardBuild,
+  Minifier,
   PklCache,
   Site
 }
+import fh.view.telemetry.Logging
 import org.typelevel.log4cats.slf4j.Slf4jLogger
 
 /** `sbt dashboardBuild`: bootstraps the workspace as the server does, then
@@ -43,7 +45,13 @@ object BuildApp extends IOApp {
         .flatMap(_.traverse_(log.info(_)))
 
       result <- FHApi.fromEnv.use(
-        DashboardBuild.evaluate(_, dashboardsDir, Site.EntryFile, Some(bundled))
+        DashboardBuild.evaluate(
+          _,
+          dashboardsDir,
+          Site.EntryFile,
+          Some(bundled),
+          Logging.console
+        )
       )
       siteJson = result.value
 
@@ -51,6 +59,8 @@ object BuildApp extends IOApp {
       decoded <- Site.decode(
         siteJson,
         result.imports,
+        log,
+        Minifier.none,
         providers = ShippedProviders.all
       )
       _ <- decoded.islands.collect { case (slug, Left(err)) =>

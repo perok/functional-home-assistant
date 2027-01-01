@@ -9,7 +9,6 @@ import fh.view.runtime.render.CompiledTheme
 import fh.view.FHError
 import fh.view.model.{CallDecl, Dashboard, Theme}
 import io.circe.Json
-import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 
 /** Pkl sources to a validated [[Dashboard]], for both `BuildApp` and the
@@ -51,8 +50,8 @@ object DashboardBuild {
   def prepareDumps(
       api: HomeAssistantApi[IO],
       dashboardsDir: os.Path,
-      bundledLib: Option[LibPackage.Artifacts] = None,
-      loggerFactory: LoggerFactory[IO] = Logging.console
+      bundledLib: Option[LibPackage.Artifacts],
+      loggerFactory: LoggerFactory[IO]
   ): IO[Unit] = {
     val log = loggerFactory.getLoggerFromName(LoggerName)
     RegistryDump.fetch(api, log.info(HaStarting)).timed.flatMap {
@@ -154,9 +153,10 @@ object DashboardBuild {
       api: HomeAssistantApi[IO],
       dashboardsDir: os.Path,
       entry: String,
-      bundledLib: Option[LibPackage.Artifacts] = None
+      bundledLib: Option[LibPackage.Artifacts],
+      loggerFactory: LoggerFactory[IO]
   ): IO[SourceEval.Result] =
-    prepareDumps(api, dashboardsDir, bundledLib) *> evalSource(
+    prepareDumps(api, dashboardsDir, bundledLib, loggerFactory) *> evalSource(
       dashboardsDir,
       entry
     )
@@ -179,7 +179,7 @@ object DashboardBuild {
       site: Option[Site.Defaults],
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
-      minifier: Minifier = Minifier.none,
+      minifier: Minifier,
       serving: Iterable[Dashboard.Validated] = Nil,
       placed: Dashboard => Either[String, Dashboard] = Right(_),
       providers: List[Provider[?, ?]]
@@ -304,8 +304,8 @@ object DashboardBuild {
     */
   def evalSite(
       dashboardsDir: os.Path,
-      log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName),
-      minifier: Minifier = Minifier.none,
+      log: Logger[IO],
+      minifier: Minifier,
       live: Map[String, Dashboard.Validated] = Map.empty,
       providers: List[Provider[?, ?]]
   ): IO[(Site.Decoded, SourceEval.Result)] =

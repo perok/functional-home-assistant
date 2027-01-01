@@ -5,7 +5,6 @@ import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.{Access, Dashboard, PagePath, SitePaths, Theme}
-import fh.view.telemetry.Logging
 import io.circe.{Decoder, Json}
 import org.typelevel.log4cats.Logger
 
@@ -47,8 +46,8 @@ object Site {
   def decode(
       json: Json,
       sources: Set[os.Path] = Set.empty,
-      log: Logger[IO] = Logging.console.getLoggerFromName("fh.view.build.Site"),
-      minifier: Minifier = Minifier.none,
+      log: Logger[IO],
+      minifier: Minifier,
       live: Map[String, Dashboard.Validated] = Map.empty,
       beside: List[PagePath] = AdminSite.pages,
       providers: List[Provider[?, ?]]

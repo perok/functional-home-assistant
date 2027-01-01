@@ -1,5 +1,6 @@
 package fh.view.build
 
+import org.typelevel.log4cats.Logger
 import fh.view.fetch.Provider
 import cats.effect.IO
 
@@ -31,7 +32,8 @@ object DumpRefresh {
   def refresh(
       newDump: String,
       dashboardsDir: os.Path,
-      minifier: Minifier = Minifier.none,
+      log: Logger[IO],
+      minifier: Minifier,
       providers: List[Provider[?, ?]]
   ): IO[Result] =
     IO.blocking(
@@ -42,7 +44,7 @@ object DumpRefresh {
     ).flatMap {
       case (Some(nv), Some(pv)) if nv == pv => IO.pure(Unchanged)
       case (newVersion, _)                  =>
-        newlyBroken(newDump, dashboardsDir, minifier, providers).flatMap {
+        newlyBroken(newDump, dashboardsDir, log, minifier, providers).flatMap {
           case Nil    => IO.blocking(swap(newDump, dashboardsDir, newVersion))
           case errors => IO.pure(Rejected(errors))
         }
@@ -56,17 +58,18 @@ object DumpRefresh {
   private def newlyBroken(
       newDump: String,
       dashboardsDir: os.Path,
+      log: Logger[IO],
       minifier: Minifier,
       providers: List[Provider[?, ?]]
   ): IO[List[(String, String)]] = {
     val current =
       DashboardBuild
-        .evalSite(dashboardsDir, minifier = minifier, providers = providers)
+        .evalSite(dashboardsDir, log, minifier, providers = providers)
         .attempt
     IO.blocking(stageWorkspace(newDump, dashboardsDir))
       .bracket { staged =>
         DashboardBuild
-          .evalSite(staged, minifier = minifier, providers = providers)
+          .evalSite(staged, log, minifier, providers = providers)
           .attempt
           .flatMap {
             case Left(err) =>

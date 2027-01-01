@@ -16,7 +16,6 @@ import fh.view.runtime.editor.EditorRoutes
 import fh.view.runtime.homeassistant.HaFeed
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.LiveSite
-import fh.view.telemetry.Logging
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import fs2.io.file.{Path, Watcher}
@@ -107,9 +106,8 @@ private[runtime] object SiteUpkeep {
       dashboardsDir: os.Path,
       site: LiveSite,
       importsRef: SignallingRef[IO, Set[Path]],
-      log: SelfAwareStructuredLogger[IO] =
-        Logging.console.getLoggerFromName(ServerApp.LoggerName),
-      minifier: Minifier = Minifier.none
+      log: SelfAwareStructuredLogger[IO],
+      minifier: Minifier
   ): IO[Unit] =
     site.serving
       .flatMap(
@@ -277,6 +275,7 @@ private[runtime] object SiteUpkeep {
         DumpRefresh.refresh(
           _,
           dashboardsDir,
+          log,
           minifier,
           ShippedProviders.all
         )

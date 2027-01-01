@@ -1,12 +1,13 @@
 package fh.view.runtime
 
+import fh.view.telemetry.Logging
 import fh.view.history.HistoryProvider
 import cats.data.NonEmptyList
 import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{SourceLog, Viewing}
 import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.render.{Patches, Renderer, Sink}
-import fh.view.build.{AddonBootstrap, PklDump, Site, SourceEval}
+import fh.view.build.{AddonBootstrap, Minifier, PklDump, Site, SourceEval}
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{Dashboard, PagePath}
 import fh.view.testkit.PklWorkspace
@@ -63,7 +64,12 @@ class HouseBench {
     }
     json = SourceEval.eval(ws, Site.EntryFile).fold(e => sys.error(e), _.value)
     val decoded = Site
-      .decode(json, providers = List(HistoryProvider))
+      .decode(
+        json,
+        providers = List(HistoryProvider),
+        log = Logging.console.getLoggerFromName("bench"),
+        minifier = Minifier.none
+      )
       .unsafeRunSync()
     served = decoded.islands
       .map((name, d) => name -> d.fold(e => sys.error(e), identity))
@@ -122,7 +128,13 @@ class HouseBench {
   def reload(bh: Blackhole): Unit =
     bh.consume(
       Site
-        .decode(json, providers = List(HistoryProvider), live = served)
+        .decode(
+          json,
+          providers = List(HistoryProvider),
+          live = served,
+          log = Logging.console.getLoggerFromName("bench"),
+          minifier = Minifier.none
+        )
         .unsafeRunSync()
     )
 

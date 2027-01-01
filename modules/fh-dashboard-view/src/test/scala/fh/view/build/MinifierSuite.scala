@@ -1,7 +1,7 @@
 package fh.view.build
 
 import fh.view.history.HistoryProvider
-import fh.view.testkit.DumpOnTimeout
+import fh.view.testkit.{DumpOnTimeout, TestLog}
 
 import cats.effect.{IO, Ref}
 import fh.view.model.{Access, Dashboard}
@@ -58,7 +58,8 @@ class MinifierSuite extends DumpOnTimeout {
     DashboardBuild.decode(
       json,
       siteDefaults,
-      providers = List(HistoryProvider)
+      providers = List(HistoryProvider),
+      minifier = Minifier.none
     )
 
   private def minified(m: Minifier, json: Json) =
@@ -173,7 +174,8 @@ class MinifierSuite extends DumpOnTimeout {
         Site.decode(
           site,
           minifier = m,
-          providers = List(HistoryProvider)
+          providers = List(HistoryProvider),
+          log = TestLog.log
         )
       )
       .map { decoded =>
@@ -199,7 +201,8 @@ class MinifierSuite extends DumpOnTimeout {
       decoded <- Site.decode(
         site,
         minifier = m,
-        providers = List(HistoryProvider)
+        providers = List(HistoryProvider),
+        log = TestLog.log
       )
       started <- starts.get
     } yield {

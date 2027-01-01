@@ -3,7 +3,7 @@ package fh.view.build
 import cats.effect.IO
 import fh.view.model.Dashboard
 import fh.view.runtime.{ShippedProviders, TestServer}
-import fh.view.testkit.{PklFixture, PklWorkspace}
+import fh.view.testkit.{PklFixture, PklWorkspace, TestLog}
 import io.circe.Json
 import org.http4s.{Method, Request, Status, Uri}
 import org.http4s.syntax.literals.*
@@ -45,7 +45,13 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     assert(sitePrimary.isDefined, clue = themeOf(Dashboard.RootSlug))
     assertEquals(themeOf("home"), None)
     Site
-      .decode(result.value, result.imports, providers = ShippedProviders.all)
+      .decode(
+        result.value,
+        result.imports,
+        providers = ShippedProviders.all,
+        log = TestLog.log,
+        minifier = Minifier.none
+      )
       .map { site =>
         assertEquals(
           site.islands.collect { case (slug, Right(v)) =>
@@ -70,10 +76,21 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     }.toMap
     for {
       before <- Site
-        .decode(site("a"), providers = ShippedProviders.all)
+        .decode(
+          site("a"),
+          providers = ShippedProviders.all,
+          log = TestLog.log,
+          minifier = Minifier.none
+        )
         .map(built)
       after <- Site
-        .decode(site("b"), providers = ShippedProviders.all, live = before)
+        .decode(
+          site("b"),
+          providers = ShippedProviders.all,
+          live = before,
+          log = TestLog.log,
+          minifier = Minifier.none
+        )
         .map(built)
     } yield {
       assert(after("same").ready eq before("same").ready)
@@ -160,10 +177,18 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       Site.IslandsKey -> Json.obj(Dashboard.RootSlug -> Json.obj()),
       "inside" -> Json.obj()
     )
-    Site.decode(site, providers = ShippedProviders.all).attempt.map {
-      case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
-      case ok      => fail(s"expected a refusal, got $ok")
-    }
+    Site
+      .decode(
+        site,
+        providers = ShippedProviders.all,
+        log = TestLog.log,
+        minifier = Minifier.none
+      )
+      .attempt
+      .map {
+        case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
+        case ok      => fail(s"expected a refusal, got $ok")
+      }
   }
 
   // The fixture's decode applies the same rule; a dashboard that drifted from

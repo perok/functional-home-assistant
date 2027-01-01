@@ -187,7 +187,13 @@ private[runtime] final class AdminRoutes(
     site.serving
       .flatMap(live =>
         Site
-          .decode(json, minifier = minifier, live = live, providers = providers)
+          .decode(
+            json,
+            log = logger,
+            minifier = minifier,
+            live = live,
+            providers = providers
+          )
       )
       .flatMap { site =>
         site.islands.collect { case (slug, Left(err)) =>

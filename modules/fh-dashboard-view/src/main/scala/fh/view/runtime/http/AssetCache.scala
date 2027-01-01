@@ -1,6 +1,5 @@
 package fh.view.runtime.http
 
-import fh.view.telemetry.Logging
 import cats.effect.IO
 import cats.syntax.all.*
 import org.http4s.{
@@ -76,7 +75,7 @@ object AssetCache {
       dir: os.Path,
       urls: List[String],
       client: Client[IO],
-      loggerFactory: LoggerFactory[IO] = Logging.console
+      loggerFactory: LoggerFactory[IO]
   ): IO[AssetCache] = {
     val log = loggerFactory.getLoggerFromName("fh.view.runtime.http.AssetCache")
     IO.blocking(os.makeDir.all(dir)) *>

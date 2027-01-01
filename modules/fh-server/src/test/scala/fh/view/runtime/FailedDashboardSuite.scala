@@ -6,9 +6,9 @@ import cats.effect.std.Supervisor
 import fh.view.runtime.homeassistant.StateStore
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.{LiveSite, LiveSlug, PageWire, RendererState}
-import fh.view.build.{DashboardBuild, PklDump, Site}
+import fh.view.build.{DashboardBuild, Minifier, PklDump, Site}
 import fh.view.model.{Access, Dashboard, SitePaths}
-import fh.view.testkit.{HouseFixture, PklWorkspace}
+import fh.view.testkit.{HouseFixture, PklWorkspace, TestLog}
 import fs2.concurrent.SignallingRef
 import org.http4s.*
 import org.http4s.headers.`Content-Type`
@@ -561,7 +561,7 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        reload = SiteUpkeep.reloadSite(ws, site, imports)
+        reload = reloadOf(ws, site, imports)
         _ <- reload
         built <- ref.get
         _ <- reload
@@ -602,12 +602,12 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         before <- site.permissionFor("dash")
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(access = "public"))
         )
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         after <- site.permissionFor("dash")
       } yield {
         assertEquals(before.access.rules, List(Access.Admin))
@@ -635,7 +635,13 @@ class FailedDashboardSuite extends ServerHarness {
     staged(Broken).use { ws =>
       def eval(live: Map[String, Dashboard.Validated]) =
         DashboardBuild
-          .evalSite(ws, live = live, providers = ShippedProviders.all)
+          .evalSite(
+            ws,
+            live = live,
+            providers = ShippedProviders.all,
+            log = TestLog.log,
+            minifier = Minifier.none
+          )
           .map(
             _._1.islands.collect { case (slug, Right(v)) => slug -> v }.toMap
           )
@@ -682,10 +688,10 @@ class FailedDashboardSuite extends ServerHarness {
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         chosen <- site.defaultPath
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         fallback <- site.defaultPath
       } yield {
         assertEquals(chosen.text, "second")
@@ -719,10 +725,10 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(secondKey, "second"))
         )
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         withSecond <- site.names
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
-        _ <- SiteUpkeep.reloadSite(ws, site, imports)
+        _ <- reloadOf(ws, site, imports)
         after <- site.names
         preview <- site.liveFor("preview").flatMap(_.get.renderer.get)
       } yield {
@@ -786,6 +792,13 @@ class FailedDashboardSuite extends ServerHarness {
       assertEquals(plan.removals, Set("dropped"))
     }
   }
+
+  private def reloadOf(
+      ws: os.Path,
+      site: LiveSite,
+      imports: SignallingRef[IO, Set[fs2.io.file.Path]]
+  ) =
+    SiteUpkeep.reloadSite(ws, site, imports, TestLog.log, Minifier.none)
 
   private val Broken = "this is not valid pkl"
 

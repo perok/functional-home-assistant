@@ -247,7 +247,7 @@ object ServerApp extends IOApp {
       // Not an edge: time, which a test shortens to watch a reap.
       sessionWindows: Server.SessionWindows,
       // Not an edge: off where a test does not ask for it.
-      minifier: Minifier = Minifier.none,
+      minifier: Minifier,
       // The wall clock a chart's window ends at; a test that compares two
       // renders of one chart stops it, or a bucket boundary between them moves
       // the axis.
@@ -374,7 +374,8 @@ object ServerApp extends IOApp {
             renderer.stylesheets ++ renderer.deferredStylesheets ++
               renderer.scripts
           },
-          edges.assetsClient
+          edges.assetsClient,
+          loggerFactory
         )
         .toResource
 
@@ -479,7 +480,8 @@ object ServerApp extends IOApp {
               .map(Preview.Pages.of),
           workspace,
           site,
-          edges.languageServer
+          edges.languageServer,
+          loggerFactory
         )
       )
       running = ShippedProviders.start(mounts, needs)
@@ -513,7 +515,10 @@ object ServerApp extends IOApp {
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
       adminServer <- server.beside("admin", adminSite, running)
-      loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
+      loaded <- AdminPages
+        .load(adminSite, edges.minifier, log)
+        .memoize
+        .toResource
       admin = new AdminPages(
         AdminSite.pages,
         loaded,

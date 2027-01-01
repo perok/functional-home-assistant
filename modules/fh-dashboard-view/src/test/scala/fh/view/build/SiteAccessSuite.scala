@@ -1,7 +1,7 @@
 package fh.view.build
 
 import fh.view.history.HistoryProvider
-import fh.view.testkit.DumpOnTimeout
+import fh.view.testkit.{DumpOnTimeout, TestLog}
 
 import cats.effect.IO
 import fh.view.model.Access
@@ -33,7 +33,9 @@ class SiteAccessSuite extends DumpOnTimeout {
       .decode(
         result.value,
         result.imports,
-        providers = List(HistoryProvider)
+        providers = List(HistoryProvider),
+        log = TestLog.log,
+        minifier = Minifier.none
       )
       .map(
         _.islands.collect { case (slug, Right(v)) => slug -> v.access }.toMap

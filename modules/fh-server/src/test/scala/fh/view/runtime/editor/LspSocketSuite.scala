@@ -1,5 +1,6 @@
 package fh.view.runtime.editor
 
+import fh.view.telemetry.Logging
 import cats.syntax.all.*
 import cats.effect.{IO, Ref, Resource}
 import com.comcast.ip4s.port
@@ -76,7 +77,13 @@ class LspSocketSuite extends DumpOnTimeout {
           HttpRoutes
             .of[IO] { case GET -> Root / "lsp" =>
               LspBridge
-                .wsResponse(wsb, LspClient.pkls, ws, heartbeat = idle / 2)
+                .wsResponse(
+                  wsb,
+                  LspClient.pkls,
+                  ws,
+                  Logging.console,
+                  heartbeat = idle / 2
+                )
             }
             .orNotFound
         )

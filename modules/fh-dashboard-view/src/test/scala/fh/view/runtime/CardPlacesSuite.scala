@@ -4,10 +4,10 @@ import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
-import fh.view.build.{CardPlaces, DashboardBuild, PklDump, Site}
+import fh.view.build.{CardPlaces, DashboardBuild, Minifier, PklDump, Site}
 import fh.view.model.LayoutNode
 import fh.view.runtime.session.LiveSite
-import fh.view.testkit.{FixtureEntries, HouseFixture, PklWorkspace}
+import fh.view.testkit.{FixtureEntries, HouseFixture, PklWorkspace, TestLog}
 import fs2.concurrent.SignallingRef
 
 /** The line of the author's that made each card on a page. Pkl offers it
@@ -62,7 +62,9 @@ class CardPlacesSuite extends munit.FunSuite {
     val ask = for {
       (site, evaluated) <- DashboardBuild.evalSite(
         ws,
-        providers = List(HistoryProvider)
+        providers = List(HistoryProvider),
+        log = TestLog.log,
+        minifier = Minifier.none
       )
       _ = assertEquals(site.islands.collect { case (_, Left(e)) => e }, Nil)
       islands = site.islands.collect { case (name, Right(v)) => name -> v }
@@ -234,7 +236,12 @@ class CardPlacesSuite extends munit.FunSuite {
       ) ++ entries.zipWithIndex.map((e, i) => s"e$i.pkl" -> e.source)*
     )
     val (site, evaluated) = DashboardBuild
-      .evalSite(ws, providers = List(HistoryProvider))
+      .evalSite(
+        ws,
+        providers = List(HistoryProvider),
+        log = TestLog.log,
+        minifier = Minifier.none
+      )
       .unsafeRunSync()
     val cards = for {
       case (slug, Right(v)) <- site.islands

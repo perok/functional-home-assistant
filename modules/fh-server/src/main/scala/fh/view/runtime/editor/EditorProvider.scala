@@ -13,6 +13,7 @@ import io.circe.syntax.*
 import io.circe.{Decoder, Json}
 import org.http4s.HttpRoutes
 import org.http4s.dsl.io.*
+import org.typelevel.log4cats.LoggerFactory
 
 import scala.concurrent.duration.*
 
@@ -28,7 +29,8 @@ private[view] object EditorProvider
       pagesOf: Draft => Resource[IO, Preview.Pages],
       workspace: os.Path,
       site: LiveSite,
-      languageServer: Option[LanguageServer]
+      languageServer: Option[LanguageServer],
+      loggerFactory: LoggerFactory[IO]
   )
 
   final class Opened(
@@ -124,7 +126,8 @@ private[view] object EditorProvider
     wsb =>
       HttpRoutes.of[IO] { case GET -> Root / Lsp =>
         e.needs.languageServer.fold(NotFound())(
-          LspBridge.wsResponse(wsb, _, e.needs.workspace)
+          LspBridge
+            .wsResponse(wsb, _, e.needs.workspace, e.needs.loggerFactory)
         )
       } <+> Preview.routes(e.draft, e.pages)
   )
