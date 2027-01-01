@@ -35,6 +35,22 @@ text. They should see what they write before it is anyone else's, and do some of
 7. **Pkl's internals are read in one place**, `CardPlaces`, which answers nothing where Pkl is not as it
    was.
 
+### The editor is a card
+
+`c.admin.editor` is a leaf holding `<fh-editor>`, and `/edit` a page of nothing else.
+
+- **It is in a shadow root**, with its own markup and CSS: a morph does not look there, and a theme's
+  rules do not reach it. What the page would hand down (font, colour) is set inside, since a page's rule
+  for the element wins over the element's own.
+- **The element loads the editor, where one is shown** (some 600 kB). As a client module of the card
+  (ADR 0020) every page of the site would load it, for viewers who may not open it too.
+- **A page has one editor, whichever element shows it.** What is written, its undo and the open file stay
+  while the page shows another; the streams, the language server and with them the draft do not, and are
+  made anew with the text as it is.
+- **It is not shown in its own preview**, which would hold another preview.
+- **The preview's page is taken away before the next is asked for.** The draft then has the next page's
+  islands, and the page before would reload itself over the one coming.
+
 ### A draft: unsaved text, for its author alone
 
 `/edit`'s preview shows the site with what is typed and not saved (`Draft`). It is a **site of its

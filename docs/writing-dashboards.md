@@ -192,6 +192,18 @@ brings the new one without touching your files.
   page others may open can still be worked by someone who knows how.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
+- **The editor can stand on a page of yours**, with your bars around it:
+
+  ```pkl
+  amends "@fh-dashboard/entry.pkl"
+  import "components.pkl" as c
+
+  access = c.access.admin
+  card = c.admin.editor
+  ```
+
+  It fills what the page has left. What you have written and not saved is still there when you go to
+  another page and back, but not after a reload.
 - **`/edit` previews what you have not saved**, once you click outside the text
   or, on a phone, go to another pane. Only you see it until you save. Its buttons
   do work your home. Text that does not compile leaves the preview as it was,

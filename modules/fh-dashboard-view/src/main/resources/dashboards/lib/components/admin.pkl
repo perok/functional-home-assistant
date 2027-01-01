@@ -1,0 +1,28 @@
+/// Cards for whoever looks after the dashboards, as `c.admin`. What they do is
+/// an admin's alone, on whatever island they stand: put them on one with
+/// `access = c.access.admin`, or others get a card that can do nothing.
+module components.admin
+
+import "../core/node.pkl" as nodeMod
+
+/// The editor of the dashboards' files, with its preview. It fills what the page
+/// has left, and wants a page of its own:
+///
+///     access = c.access.admin
+///     card = c.admin.editor
+hidden editor: Editor = new Editor {}.grow()
+
+class Editor extends nodeMod.Node {
+  card = "editor"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-editor-card"
+    // The element is in the page's own script, and loads the editor
+    // (`src/js/editor/element.ts`).
+    template = "<fh-editor></fh-editor>"
+    css = """
+      .fh-editor-card{position:relative;min-block-size:28rem}
+      .fh-editor-card>fh-editor{position:absolute;inset:0}
+      .fh-frame>.fh-main:has(fh-editor){max-inline-size:none;margin:0;padding:0}
+      """
+  }
+}

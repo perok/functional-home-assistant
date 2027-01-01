@@ -1,6 +1,6 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight; steps 1 and 2 are built, and of step 3 the element.
+- **Status:** in flight; steps 1 to 3 are built.
 - **Touches:** ADR 0002 (sites), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
@@ -53,7 +53,7 @@ write, so it is a call; it says which text it replaces, and is refused where the
 neither a morph nor a theme's CSS reaches. A page has one editor, whichever element shows it, so the text
 and its undo stay while the page shows another; what it holds open to the server does not.
 
-**The card:** `c.admin.editor`, with that element. It loads the rest itself, when it is on a page: what a
+**The card, built:** `c.admin.editor`, with that element. It loads the rest itself, when it is on a page: what a
 card names as a client module every page of the site loads, once it is there. The preview stays an iframe
 on the draft.
 
