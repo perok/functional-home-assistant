@@ -13,7 +13,8 @@ source, a tick coarser than its answer — the architecture doc's
 1. **Declared apart from running.** What a provider offers is a plain value, read by the build, the tests and
    the server with nothing started.
 2. **The engine knows no provider by name.** A new one is one Scala object, its Pkl module and a line in the list.
-3. **A provider knows its questions and its data**, never pages, sessions, cards or who asked.
+3. **A provider knows its questions and its data**, never pages or cards. A shared one never knows who asked; a
+   session's own may be started for a person.
 4. **All an instance holds is in its one `Resource`.** When it starts and ends is in the declaration, and its end
    takes everything with it, its address too.
 5. **A fetch gets and can be asked again at any time; a command does, once, at a press.**
@@ -232,9 +233,11 @@ them and starts them; the engine knows none by name, so a new one is an object, 
   chart and an expression take, the editor's JSON, which only a slot of its own shows.
 - **Decoding and validating are pure and separate from resolving**: a bad fetch or chart size fails
   wherever a dashboard is built, with no store or HA.
-- **Who asked is in no question**: what answers each person otherwise lives with the session. History reads with
-  the add-on's identity, which is in its own cache key, since recorder data is permission-scoped; the
-  person's token, as taps use (ADR 0023), would cost a connection per user.
+- **Who asked is in no question and no cache key.** A viewer's variable is a plain value before a provider is
+  asked, so two people who pick one window share its answer. What answers each person otherwise has to live
+  with the session, started for its logged-in user, which `start` is not given until a provider needs it.
+  Never by a variable: the browser sets those, and could name somebody else. So a shared provider cannot
+  give one person's answer to another. History reads as the add-on for everyone.
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails or times out answers
   in its own slot, in the form the slot's step says: the dashboard's error label where a drawing
   would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear

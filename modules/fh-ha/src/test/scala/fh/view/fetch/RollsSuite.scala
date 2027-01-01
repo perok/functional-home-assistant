@@ -6,13 +6,7 @@ import api.homeassistant.ws.domain.StatisticsPeriod
 import cats.effect.testkit.TestControl
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.history.{
-  FetchIdentity,
-  History,
-  HistoryRequest,
-  SeriesSource,
-  Window
-}
+import fh.view.history.{History, HistoryRequest, SeriesSource, Window}
 import fh.view.model.NodeId
 import fs2.concurrent.SignallingRef
 import io.circe.Json
@@ -52,7 +46,7 @@ class RollsSuite extends DumpOnTimeout {
     def ask(k: FetchKey, w: Window): IO[Unit] =
       rolls
         .watched(HistoryRequest("sensor.t", w), List(k))(
-          history.answer(FetchIdentity.Instance, "sensor.t", w)
+          history.answer("sensor.t", w)
         )
         .void
   }

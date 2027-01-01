@@ -8,24 +8,10 @@ import io.circe.syntax.*
 import java.time.Instant
 import scala.concurrent.duration.*
 
-/** Who a history is read as: part of its key, because HA scopes recorder data
-  * by user.
-  */
-opaque type FetchIdentity = String
-
-object FetchIdentity {
-
-  val Instance: FetchIdentity = "instance"
-
-  def user(id: String): FetchIdentity = s"user:$id"
-}
-
 /** `bucket` is the window's floor of "now", so an entry expires by its bucket
-  * rolling rather than by a timer. Identity is in the key because HA scopes
-  * recorder data by user.
+  * rolling rather than by a timer.
   */
 final case class SeriesKey(
-    identity: FetchIdentity,
     entityId: String,
     window: Window,
     bucket: Instant
@@ -51,21 +37,19 @@ final class History private (
     * because a bucket is this provider's policy.
     */
   def answer(
-      identity: FetchIdentity,
       entityId: String,
       window: Window
   ): IO[Answer] =
-    now.flatMap(answerAt(identity, entityId, window, _))
+    now.flatMap(answerAt(entityId, window, _))
 
   // Encoded once, on the fetch: re-encoding per ask was 5 µs a read, all of a
   // warm chart pull's cost over a plain one (`FetchBench.pullChart`).
   private[history] def answerAt(
-      identity: FetchIdentity,
       entityId: String,
       window: Window,
       asOf: Instant
   ): IO[Answer] = {
-    val key = SeriesKey(identity, entityId, window, window.bucketOf(asOf))
+    val key = SeriesKey(entityId, window, window.bucketOf(asOf))
     cache.get(key)(
       fetch(entityId, window, asOf).map(s =>
         Answer(
@@ -78,12 +62,11 @@ final class History private (
   }
 
   private[history] def series(
-      identity: FetchIdentity,
       entityId: String,
       window: Window,
       asOf: Instant
   ): IO[Series] =
-    answerAt(identity, entityId, window, asOf)
+    answerAt(entityId, window, asOf)
       .flatMap(_.data.as[Series].liftTo[IO])
 
   private[history] def keys: IO[Set[SeriesKey]] = cache.keys

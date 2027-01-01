@@ -40,9 +40,7 @@ object HistoryProvider extends Provider[HistoryProvider.Needs, History] {
 
   override val fetches: List[Provider.Fetch[History]] = List(
     Provider.Fetch("series", Gives.Series, (_: Question).window.problem)(
-      // The feed's own user reads for everyone.
-      (h: History, q: Question) =>
-        h.answer(FetchIdentity.Instance, q.entity, q.window)
+      (h: History, q: Question) => h.answer(q.entity, q.window)
     )
   )
 }
