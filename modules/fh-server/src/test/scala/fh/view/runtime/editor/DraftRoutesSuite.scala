@@ -196,4 +196,29 @@ class DraftRoutesSuite extends CatsEffectSuite {
       }
     )
   }
+
+  test("what can be added is of the unsaved text") {
+    routes.use(r =>
+      r.opened.use { (id, _) =>
+        val at = s"/edit/draft/$id"
+        val helper =
+          """import "@fh-dashboard/components.pkl" as c
+            |word = "helped"
+            |function mine(): c.LayoutNode = c.title("x")
+            |""".stripMargin
+        for {
+          _ <- r.run(
+            Request[IO](Method.PUT, Uri.unsafeFromString(at))
+              .withEntity(Map("helper.pkl" -> helper).asJson),
+            Some(r.auth.defaultSession)
+          )
+          all <- r.get(s"$at/catalogue").flatMap(_.as[Json])
+        } yield assert(
+          all.hcursor
+            .get[List[Json]]("cards")
+            .exists(_.exists(_.hcursor.get[String]("name").contains("mine")))
+        )
+      }
+    )
+  }
 }

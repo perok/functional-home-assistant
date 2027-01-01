@@ -1,0 +1,128 @@
+package fh.view.runtime.editor
+
+import cats.effect.IO
+import cats.syntax.all.*
+import fh.view.build.{CardCatalogue, PklDraft}
+import fh.view.testkit.HouseFixture
+import io.circe.Json
+import munit.CatsEffectSuite
+
+/** What `/edit` offers to add, read off the library, a file of the author's and
+  * the home.
+  */
+class CardCatalogueSuite extends CatsEffectSuite {
+
+  private val own =
+    """import "@fh-dashboard/components.pkl" as c
+      |import "@fh-dashboard/hass.pkl" as hass
+      |/// Two lines
+      |/// of it.
+      |function both(l: hass.LightEntity, size: "s"|"m"): List<c.LayoutNode> = List(c.title(size), c.toggle(l))
+      |function either(e: hass.LightEntity|hass.SwitchEntity|String): c.LayoutNode = c.title("x")
+      |function untyped(l: hass.LightEntity) = c.toggle(l)
+      |function unasked(f: Boolean): c.LayoutNode = c.title("x")
+      |""".stripMargin
+
+  private def catalogue(more: PklDraft.Sources): IO[Json] =
+    DraftFixture.workspace.use(ws =>
+      IO.blocking {
+        val pkl = PklDraft(ws.dir)
+        try CardCatalogue.of(pkl, PklDraft.sourcesOf(ws.dir) ++ more)
+        finally pkl.close()
+      }.flatMap(_.leftMap(new Exception(_)).liftTo[IO])
+    )
+
+  private def card(all: Json, name: String): Option[Json] =
+    all.hcursor
+      .get[List[Json]]("cards")
+      .toOption
+      .get
+      .find(_.hcursor.get[String]("name").contains(name))
+
+  private def kinds(card: Option[Json]): List[(String, List[String])] =
+    card.get.hcursor
+      .get[List[Json]]("takes")
+      .toOption
+      .get
+      .map(_.hcursor.downField("input"))
+      .map(i =>
+        (
+          i.get[String]("kind").toOption.get,
+          i.get[List[String]]("of").getOrElse(Nil)
+        )
+      )
+
+  test("the library's cards, each with what it takes") {
+    catalogue(Map.empty).map { all =>
+      assertEquals(kinds(card(all, "row")), List("cards" -> Nil))
+      assertEquals(kinds(card(all, "icon")), List("icon" -> Nil))
+      assertEquals(kinds(card(all, "title")), List("text" -> Nil))
+      assertEquals(
+        kinds(card(all, "button")),
+        List("text" -> Nil, "tap" -> Nil)
+      )
+      assertEquals(
+        kinds(card(all, "gauge")),
+        List("entity" -> List("Entity"), "number" -> Nil, "number" -> Nil)
+      )
+      assertEquals(
+        kinds(card(all, "progress")),
+        List("entity" -> List("SensorEntity"))
+      )
+      // They take what the editor cannot ask for, or return no card.
+      List("iff", "chooser", "expr", "variable")
+        .foreach(n => assertEquals(card(all, n), None))
+      val light = all.hcursor
+        .get[List[Json]]("entities")
+        .toOption
+        .get
+        .find(
+          _.hcursor
+            .get[String]("id")
+            .contains(HouseFixture.kitchenLight.entityId)
+        )
+        .get
+      assertEquals(
+        light.hcursor.get[String]("key"),
+        Right(HouseFixture.kitchenLight.dumpKey)
+      )
+      assert(
+        light.hcursor
+          .get[List[String]]("classes")
+          .exists(_.contains("LightEntity")),
+        clue = light
+      )
+    }
+  }
+
+  test("an author's function is one where it says it returns cards") {
+    catalogue(Map("own.pkl" -> own)).map { all =>
+      val both = card(all, "both")
+      assertEquals(
+        kinds(both),
+        List("entity" -> List("LightEntity"), "choice" -> Nil)
+      )
+      assertEquals(both.get.hcursor.get[String]("from"), Right("own.pkl"))
+      assertEquals(both.get.hcursor.get[Boolean]("several"), Right(true))
+      assertEquals(
+        both.get.hcursor.get[String]("doc"),
+        Right("Two lines\nof it.")
+      )
+      assertEquals(
+        kinds(card(all, "either")),
+        List("entity" -> List("LightEntity", "SwitchEntity"))
+      )
+      assertEquals(card(all, "untyped"), None)
+      assertEquals(card(all, "unasked"), None)
+    }
+  }
+
+  test("a file that does not compile takes no other's away") {
+    catalogue(
+      Map("broken.pkl" -> "function f(: c.X = 1", "own.pkl" -> own)
+    ).map { all =>
+      assert(card(all, "both").isDefined)
+      assert(card(all, "title").isDefined)
+    }
+  }
+}

@@ -198,6 +198,12 @@ brings the new one without touching your files.
   *Remove* takes it out of the text, with the comments about it. *Move to…*
   takes it further: tap another card, and put it *After it*, or *Inside it* where
   that is a row, a column or another that holds cards. It stays in its file.
+- **Add a card without writing it**: pick one in the preview, press *Add…*, choose
+  a card and what it shows, and put it *After it* or *Inside it*. A row or a
+  column is added empty; it is then the one picked, so add into it with *Inside
+  it*. Your own functions are listed too, if they say that they return a card
+  or a list of cards: `function sections(f: hass.Floor): List<c.LayoutNode>`.
+  A function that takes what the editor cannot ask for is not listed.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, `/edit` shows why

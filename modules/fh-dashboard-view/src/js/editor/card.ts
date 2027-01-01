@@ -1,3 +1,4 @@
+import { addForm, type Catalogue, type NewCard } from "./add"
 import { part } from "./dom"
 import type { ToPreview } from "./messages"
 
@@ -39,6 +40,11 @@ type Editor = {
   can: (text: string, item: Item) => Promise<Can | null>
   /** `item` put by the one at `to`. */
   move: (text: string, item: Item, to: Item, where: Where) => Promise<Put>
+  /** `card` written by the one at `to`. */
+  add: (text: string, to: Item, where: Where, card: NewCard) => Promise<Put>
+  /** What can be added, or why that is not known. */
+  catalogue: () => Promise<Catalogue | string>
+  pages: () => { value: string; text: string }[]
   /** Whether it was made: not in another text than the one it is for. */
   edit: (file: string, text: string, edit: Edit) => Promise<boolean>
   toLine: (page: string, card: string) => void
@@ -55,6 +61,8 @@ export function cardPanel(editor: Editor) {
   type Way = keyof typeof buttons
   const ways = Object.keys(buttons) as Way[]
   const moveButton = part<HTMLButtonElement>("fh-card-move")
+  const addButton = part<HTMLButtonElement>("fh-card-add")
+  const adding = addForm({ catalogue: editor.catalogue, pages: editor.pages, put: add })
   const puts = { after: part<HTMLButtonElement>("fh-card-after"), inside: part<HTMLButtonElement>("fh-card-inside") }
   const places = Object.keys(puts) as Where[]
   // The card that is on its way to where the next one picked is.
@@ -65,6 +73,8 @@ export function cardPanel(editor: Editor) {
   let can: { text: string; edits: Can } | null = null
   // What is asked last is what counts.
   let turn = 0
+
+  const editsNow = () => can?.edits
 
   const show = (card: string | null) => {
     shown = card
@@ -77,6 +87,9 @@ export function cardPanel(editor: Editor) {
     for (const way of ways) buttons[way].disabled = !edits?.[way]
     moveButton.disabled = !edits?.remove
     for (const where of places) puts[where].disabled = !edits?.[where]
+    const room = { after: edits?.after ?? false, inside: edits?.inside ?? false }
+    addButton.disabled = !room.after && !room.inside
+    adding.allow(room)
     part("fh-card-why").textContent = why
   }
 
@@ -84,6 +97,7 @@ export function cardPanel(editor: Editor) {
     turn++
     shown = item = can = moving = null
     panel.hidden = true
+    adding.close()
   }
 
   async function written(slug: string, id: string): Promise<Written | null> {
@@ -147,6 +161,18 @@ export function cardPanel(editor: Editor) {
     await make(edit, text)
   }
 
+  async function add(card: NewCard, where: Where) {
+    if (!can || !item) return
+    const mine = turn
+    const { text, edits } = can
+    const { edit, why } = await editor.add(text, item, where, card)
+    if (mine !== turn) return
+    if (!edit) return say(why ?? "The server did not say how.", edits)
+    adding.close()
+    part("fh-card-text").textContent = card.name
+    await make(edit, text)
+  }
+
   async function make(edit: Edit, text: string) {
     if (!item) return
     const mine = ++turn
@@ -160,7 +186,10 @@ export function cardPanel(editor: Editor) {
       return
     }
     await lookUp(edit.item)
-    if (mine !== turn || !(await editor.drafted())) return
+    if (mine !== turn) return
+    const builds = await editor.drafted()
+    if (mine !== turn) return
+    if (!builds) return say("With this the text does not compile: the line below says why. Undo takes it back.", editsNow())
     const { file, line, column } = edit.item
     const res = await editor.fromDraft("edit/card?" + new URLSearchParams({ file, line: String(line), column: String(column) }))
     const now: { card: string } | null = res.ok ? await res.json() : null
@@ -177,8 +206,10 @@ export function cardPanel(editor: Editor) {
     if (!item || !can) return
     moving = { item, text: part("fh-card-text").textContent ?? "" }
     can = null
+    adding.close()
     say("Tap the card it is to stand after, or in.")
   })
+  addButton.addEventListener("click", adding.open)
   part("fh-card-stay").addEventListener("click", () => {
     forget()
     show(null)

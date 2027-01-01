@@ -1037,11 +1037,11 @@ object PklDump {
     ).flatten
 
   // Pkl's own lexer, so the keyword set cannot drift from the evaluator.
-  private def tick(name: String): String =
+  private[build] def tick(name: String): String =
     org.pkl.parser.Lexer.maybeQuoteIdentifier(name)
 
   // Escaping `\` first also defuses `\(` interpolation.
-  private def pklString(s: String): String = {
+  private[build] def pklString(s: String): String = {
     val escaped = s
       .replace("\\", "\\\\")
       .replace("\"", "\\\"")
