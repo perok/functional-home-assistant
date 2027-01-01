@@ -7,8 +7,8 @@ import scala.io.Source
 import scala.util.{Try, Using}
 
 /** What the editor can add to a page (ADR 0037): the library's functions that
-  * return a card, those of the workspace's own files, and the home's entities,
-  * areas and floors.
+  * return a card or a tap, those of the workspace's own files, and the home's
+  * entities, areas and floors.
   */
 object CardCatalogue {
 
@@ -76,13 +76,15 @@ object CardCatalogue {
         )
       )
       .map { found =>
-        val cards =
-          found.flatMap(_.hcursor.get[List[Json]]("cards").getOrElse(Nil))
+        def all(of: String) =
+          of -> Json.fromValues(
+            found.flatMap(_.hcursor.get[List[Json]](of).getOrElse(Nil))
+          )
         // Each has a name, by its class, for what can be called on its cards.
         found
           .reduce(_ deepMerge _)
           .deepMerge(
-            Json.obj("cards" -> Json.fromValues(cards))
+            Json.obj(all("cards"), all("taps"))
           )
       }
   }
@@ -101,6 +103,7 @@ object CardCatalogue {
     s"""import "$Base" as catalogue
        |import ${PklDump.pklString(file)} as own
        |cards = catalogue.cardsOf(${PklDump.pklString(file)}, own)
+       |taps = catalogue.tapsOf(${PklDump.pklString(file)}, own)
        |options = catalogue.optionsOf(own)
        |""".stripMargin
 }

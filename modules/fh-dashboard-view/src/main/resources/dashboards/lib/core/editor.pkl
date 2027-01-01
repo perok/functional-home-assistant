@@ -3,7 +3,7 @@
 /// functions.
 module core.editor
 
-/// Over a function that returns a card: how the editor lists it, where the
+/// Over a function that returns a card or a tap: how the editor lists it, where the
 /// function's own name is for the text.
 /// `@editor.InEditor { title = "Banner" }`.
 class InEditor extends Annotation {

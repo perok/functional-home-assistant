@@ -8,7 +8,7 @@ import com.microsoft.playwright.{
   WebSocketFrame,
   WebSocketRoute
 }
-import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.{AriaRole, SelectOption}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.build.AdminSite
 import fh.view.runtime.TestServer
@@ -813,10 +813,18 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(preview.getByText("first").first).isVisible()
 
       assertThat(fields).hasValue("two")
-      assertThat(form.locator("label select").last).isHidden()
-      form.locator("select").first.selectOption("open")
+      // What the tap does, then what that is given: a tap of its own, for one.
+      val does = form.locator("label select")
+      def titled(title: String) = new SelectOption().setLabel(title)
+      does.first.selectOption(titled("Ask first"))
+      form.locator("label span input[type=text]").first.fill("Sure?")
+      does.nth(1).selectOption(titled("Turn lights off"))
+      assertThat(text).containsText(
+        "c.view.confirmPopup(\"Sure?\", c.tap.lights.off(dump.entities.light_kitchen))"
+      )
+      does.first.selectOption(titled("Go to a page"))
       assertThat(text).containsText("c.view.navigate(\"home\")")
-      assertThat(form.locator("label select").last).isVisible()
+      assertThat(does).hasCount(2)
       fields.fill("second")
       page.keyboard().press("Tab")
       assertThat(text)

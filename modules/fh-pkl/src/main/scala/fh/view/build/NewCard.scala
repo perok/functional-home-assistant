@@ -35,8 +35,10 @@ object NewCard {
     case Text(value: String)
     case Number(value: BigDecimal)
     case Switch(on: Boolean)
-    case Toggle(key: String)
-    case Open(path: String)
+
+    /** What a function gives, as a tap: `from` and `name` as a [[NewCard]]'s.
+      */
+    case Call(from: String, name: String, takes: List[Arg])
 
     /** A container's own, to be filled later. */
     case Cards
@@ -52,10 +54,14 @@ object NewCard {
         case "text"   => value[String].map(Text(_))
         case "number" => value[BigDecimal].map(Number(_))
         case "switch" => value[Boolean].map(Switch(_))
-        case "toggle" => value[String].map(Toggle(_))
-        case "open"   => value[String].map(Open(_))
-        case "cards"  => Right(Cards)
-        case other    =>
+        case "call"   =>
+          for {
+            from <- c.get[String]("from")
+            name <- c.get[String]("name")
+            takes <- c.get[List[Arg]]("takes")
+          } yield Call(from, name, takes)
+        case "cards" => Right(Cards)
+        case other   =>
           Left(io.circe.DecodingFailure(s"no argument '$other'", c.history))
       }
     }
@@ -64,15 +70,20 @@ object NewCard {
       def of[A: Encoder](kind: String, value: A) =
         Json.obj("kind" -> kind.asJson, "value" -> value.asJson)
       {
-        case Entity(key)   => of("entity", key)
-        case Area(key)     => of("area", key)
-        case Floor(key)    => of("floor", key)
-        case Text(value)   => of("text", value)
-        case Number(value) => of("number", value)
-        case Switch(on)    => of("switch", on)
-        case Toggle(key)   => of("toggle", key)
-        case Open(path)    => of("open", path)
-        case Cards         => Json.obj("kind" -> "cards".asJson)
+        case Entity(key)             => of("entity", key)
+        case Area(key)               => of("area", key)
+        case Floor(key)              => of("floor", key)
+        case Text(value)             => of("text", value)
+        case Number(value)           => of("number", value)
+        case Switch(on)              => of("switch", on)
+        case Call(from, name, takes) =>
+          Json.obj(
+            "kind" -> "call".asJson,
+            "from" -> from.asJson,
+            "name" -> name.asJson,
+            "takes" -> takes.asJson
+          )
+        case Cards => Json.obj("kind" -> "cards".asJson)
       }
     }
   }
@@ -84,18 +95,11 @@ object NewCard {
   )
 
   private[build] def write(card: NewCard, names: Names): Written = {
-    val of =
-      if (card.from == names.file) ""
-      else if (card.from == Library) names.library.name + "."
-      else names.own(card.from).name + "."
-    val call = (if (card.several) "..." else "") + of +
-      card.name.split('.').map(PklDump.tick).mkString(".") +
-      card.takes.map(names.arg).mkString("(", ", ", ")")
-    val own =
-      if (card.from == Library) List(names.library)
-      else if (card.from == names.file) Nil
-      else List(names.own(card.from))
-    Written(call, names.importing(own ++ card.takes.flatMap(names.neededBy)))
+    val call = Arg.Call(card.from, card.name, card.takes)
+    Written(
+      (if (card.several) "..." else "") + names.arg(call),
+      names.importing(names.neededBy(call))
+    )
   }
 
   /** What a file calls a module, and the import that is missing for it. */
@@ -111,8 +115,9 @@ object NewCard {
       module: Node,
       ownComponents: Boolean
   ) {
-    private val taken = identifiers(module, text)
     private val has = importsOf(module, text)
+    // An import with no name of its own has one all the same.
+    private val taken = identifiers(module, text) ++ has.map(_._2)
     private val here = os.sub / os.SubPath(file) / os.up
     private def path(of: String): String =
       os.SubPath(of).relativeTo(here).toString
@@ -143,29 +148,35 @@ object NewCard {
         "c"
       )
     private lazy val dump = nameOf(List(Dump), "dump")
-    def own(from: String): Named = nameOf(List(path(from)), camel(from))
+    private def own(from: String): Named =
+      nameOf(List(path(from)), camel(from))
+
+    /** What a module's functions are called on, none in the file itself. */
+    private def calledOn(from: String): Option[Named] =
+      if (from == file) None
+      else Some(if (from == Library) library else own(from))
 
     private def home(in: String, key: String) =
       s"${dump.name}.$in.${PklDump.tick(key)}"
 
     def arg(of: Arg): String = of match {
-      case Arg.Entity(key)   => home("entities", key)
-      case Arg.Area(key)     => home("areas", key)
-      case Arg.Floor(key)    => home("floors", key)
-      case Arg.Text(value)   => PklDump.pklString(value)
-      case Arg.Number(value) => value.bigDecimal.toPlainString.nn
-      case Arg.Switch(on)    => on.toString
-      case Arg.Toggle(key)   =>
-        s"${library.name}.tap.toggle(${home("entities", key)})"
-      case Arg.Open(path) =>
-        s"${library.name}.view.navigate(${PklDump.pklString(path)})"
+      case Arg.Entity(key)             => home("entities", key)
+      case Arg.Area(key)               => home("areas", key)
+      case Arg.Floor(key)              => home("floors", key)
+      case Arg.Text(value)             => PklDump.pklString(value)
+      case Arg.Number(value)           => value.bigDecimal.toPlainString.nn
+      case Arg.Switch(on)              => on.toString
+      case Arg.Call(from, name, takes) =>
+        calledOn(from).fold("")(_.name + ".") +
+          name.split('.').map(PklDump.tick).mkString(".") +
+          takes.map(arg).mkString("(", ", ", ")")
       case Arg.Cards => "new {}"
     }
 
     def neededBy(arg: Arg): List[Named] = arg match {
       case _: (Arg.Entity | Arg.Area | Arg.Floor) => List(dump)
-      case _: Arg.Toggle                          => List(library, dump)
-      case _: Arg.Open                            => List(library)
+      case Arg.Call(from, _, takes)               =>
+        calledOn(from).toList ++ takes.flatMap(neededBy)
       case _: (Arg.Text | Arg.Number | Arg.Switch) | Arg.Cards => Nil
     }
 

@@ -1,5 +1,6 @@
 package fh.view.build
 
+import cats.syntax.all.*
 import io.circe.Codec
 import org.pkl.parser.syntax.generic.{Node, NodeType}
 
@@ -49,12 +50,7 @@ object CardCall {
   ): Option[CardCall] =
     for {
       call <- callOf(card)
-      (from, name) <- pathOf(call, text) match {
-        case name :: Nil    => Some(names.file -> name)
-        case module :: name =>
-          names.moduleOf(module).map(_ -> name.mkString("."))
-        case Nil => None
-      }
+      (from, name) <- functionOf(call, text, names)
     } yield {
       def shown(node: Node) = Given(textOf(node, text), read(node, text, names))
       CardCall(
@@ -196,6 +192,19 @@ object CardCall {
       case _ => Nil
     }
 
+  /** The function a call is of: its module, and its name there. */
+  private def functionOf(
+      call: Node,
+      text: String,
+      names: NewCard.Names
+  ): Option[(String, String)] =
+    pathOf(call, text) match {
+      case name :: Nil    => Some(names.file -> name)
+      case module :: name =>
+        names.moduleOf(module).map(_ -> name.mkString("."))
+      case Nil => None
+    }
+
   /** Of the call itself: of what is called last in it. */
   private def argumentsOf(call: Node): List[Node] =
     Option(call.findChildByType(NodeType.ARGUMENT_LIST)) match {
@@ -234,21 +243,12 @@ object CardCall {
             case _        => PklDump.entityOf(in, key).map(Arg.Entity(_))
           }
         }.flatten
-      case NodeType.QUALIFIED_ACCESS_EXPR
-          if !node.children.asScala.headOption.exists(calls) =>
-        val given_ = argumentsOf(node).map(read(_, text, names))
-        path(node).zip(Some(given_)).collect {
-          case (
-                (NewCard.Library, List("tap", "toggle")),
-                List(Some(Arg.Entity(key)))
-              ) =>
-            Arg.Toggle(key)
-          case (
-                (NewCard.Library, List("view", "navigate")),
-                List(Some(Arg.Text(to)))
-              ) =>
-            Arg.Open(to)
-        }
+      case NodeType.QUALIFIED_ACCESS_EXPR | NodeType.UNQUALIFIED_ACCESS_EXPR
+          if calls(node) && calledOn(node).isEmpty =>
+        for {
+          (from, name) <- functionOf(node, text, names)
+          takes <- argumentsOf(node).traverse(read(_, text, names))
+        } yield Arg.Call(from, name, takes)
       case _ => None
     }
   }
