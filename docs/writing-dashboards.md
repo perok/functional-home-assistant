@@ -203,7 +203,9 @@ brings the new one without touching your files.
   column is added empty; it is then the one picked, so add into it with *Inside
   it*. Your own functions are listed too, if they say that they return a card
   or a list of cards: `function sections(f: hass.Floor): List<c.LayoutNode>`.
-  A function that takes what the editor cannot ask for is not listed.
+  A function that takes what the editor cannot ask for is not listed. The list
+  is there at once; after a change of your home, the library or those functions
+  the status bar says *Refreshing cards…* until the new one is.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, `/edit` shows why

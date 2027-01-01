@@ -1,4 +1,5 @@
-import { addForm, type Catalogue, type NewCard } from "./add"
+import { addForm, type NewCard } from "./add"
+import type { catalogue } from "./catalogue"
 import { part } from "./dom"
 import type { ToPreview } from "./messages"
 
@@ -42,8 +43,7 @@ type Editor = {
   move: (text: string, item: Item, to: Item, where: Where) => Promise<Put>
   /** `card` written by the one at `to`. */
   add: (text: string, to: Item, where: Where, card: NewCard) => Promise<Put>
-  /** What can be added, or why that is not known. */
-  catalogue: () => Promise<Catalogue | string>
+  catalogue: ReturnType<typeof catalogue>
   pages: () => { value: string; text: string }[]
   /** Whether it was made: not in another text than the one it is for. */
   edit: (file: string, text: string, edit: Edit) => Promise<boolean>
@@ -62,7 +62,8 @@ export function cardPanel(editor: Editor) {
   const ways = Object.keys(buttons) as Way[]
   const moveButton = part<HTMLButtonElement>("fh-card-move")
   const addButton = part<HTMLButtonElement>("fh-card-add")
-  const adding = addForm({ catalogue: editor.catalogue, pages: editor.pages, put: add })
+  const adding = addForm({ refresh: editor.catalogue.refresh, pages: editor.pages, put: add })
+  editor.catalogue.listen(adding.offer)
   const puts = { after: part<HTMLButtonElement>("fh-card-after"), inside: part<HTMLButtonElement>("fh-card-inside") }
   const places = Object.keys(puts) as Where[]
   // The card that is on its way to where the next one picked is.

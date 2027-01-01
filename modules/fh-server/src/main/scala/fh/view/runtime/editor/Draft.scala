@@ -52,6 +52,7 @@ private[runtime] final class Draft private (
     installing: Mutex[IO],
     // A step's files stand until the next.
     evaluating: Mutex[IO],
+    looked: Ref[IO, Option[CardCatalogue.Kept]],
     log: SelfAwareStructuredLogger[IO]
 ) {
 
@@ -67,15 +68,48 @@ private[runtime] final class Draft private (
       failing.get.map(_.isEmpty)
 
   /** What can be added to it ([[CardCatalogue]]). */
-  def catalogue: IO[Json] =
-    evaluating.lock.surround(
-      asked.get
-        .flatMap(a => sourcesWith(a.unsaved))
-        .flatMap(sources => blocking(CardCatalogue.of(pkl, sources)))
+  def catalogue: IO[Json] = {
+    def held(key: String) = looked.get.map(_.filter(_.key == key))
+    for {
+      sources <- asked.get.flatMap(a => sourcesWith(a.unsaved))
+      key <- blocking(CardCatalogue.key(workspace, sources))
+      kept <- held(key).flatMap(
+        _.fold(
+          // Asked for twice, the second has it from the first.
+          evaluating.lock.surround(
+            held(key).flatMap(_.fold(lookUp(key, sources))(IO.pure))
+          )
+        )(IO.pure)
+      )
+    } yield kept.catalogue
+  }
+
+  /** The one looked up last, at once, and whether it still holds. */
+  def catalogueKept: IO[(last: Option[Json], holds: Boolean)] =
+    for {
+      sources <- asked.get.flatMap(a => sourcesWith(a.unsaved))
+      key <- blocking(CardCatalogue.key(workspace, sources))
+      last <- looked.get
+    } yield (last.map(_.catalogue), last.exists(_.key == key))
+
+  private def lookUp(
+      key: String,
+      sources: PklDraft.Sources
+  ): IO[CardCatalogue.Kept] =
+    for {
+      all <- blocking(CardCatalogue.of(pkl, sources))
         // As if written anew, for `run` to let go of the evaluator in time.
         .guarantee(asked.update(identity))
         .flatMap(_.leftMap(FHError.badCondition).liftTo[IO])
-    )
+      kept = CardCatalogue.Kept(key, all)
+      _ <- looked.set(Some(kept))
+      // One author's unsaved functions are not offered to the next.
+      _ <- blocking {
+        val saved = PklDraft.sourcesOf(workspace)
+        if (CardCatalogue.key(workspace, saved) == key)
+          CardCatalogue.write(workspace, kept)
+      }
+    } yield kept
 
   private def sourcesWith(unsaved: PklDraft.Sources): IO[PklDraft.Sources] =
     blocking(
@@ -396,6 +430,9 @@ private[runtime] object Draft {
       through <- SignallingRef[IO].of(0L).toResource
       installing <- Mutex[IO].toResource
       evaluating <- Mutex[IO].toResource
+      looked <- blocking(CardCatalogue.read(workspace))
+        .flatMap(Ref[IO].of(_))
+        .toResource
       draft = new Draft(
         id,
         workspace,
@@ -410,6 +447,7 @@ private[runtime] object Draft {
         through,
         installing,
         evaluating,
+        looked,
         log
       )
       _ <- Resource.onFinalize(reads.update(_ - id))

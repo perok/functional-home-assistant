@@ -61,13 +61,16 @@ object SiteEvalCache {
     Try(os.read(dir / s"$key.json")).toOption
       .flatMap(parser.decode[Entry](_).toOption)
 
-  /** Best effort: a cache that cannot be written costs the next boot an
+  def write(dir: os.Path, key: String, entry: Entry): Unit =
+    put(dir, key, entry.asJson)
+
+  /** Best effort: a cache that cannot be written costs the next one an
     * evaluation, never this one its result.
     */
-  def write(dir: os.Path, key: String, entry: Entry): Unit = {
+  private[build] def put(dir: os.Path, key: String, entry: Json): Unit = {
     val _ = Try {
       os.makeDir.all(dir)
-      val tmp = os.temp(entry.asJson.noSpaces, dir = dir, deleteOnExit = false)
+      val tmp = os.temp(entry.noSpaces, dir = dir, deleteOnExit = false)
       os.move(
         tmp,
         dir / s"$key.json",
@@ -82,7 +85,7 @@ object SiteEvalCache {
     }
   }
 
-  private def sha256(bytes: Array[Byte]): String =
+  private[build] def sha256(bytes: Array[Byte]): String =
     MessageDigest
       .getInstance("SHA-256")
       .digest(bytes)

@@ -8,6 +8,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
+import { catalogue } from "./catalogue"
 import { cardPanel, type Can, type Put, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
@@ -253,7 +254,10 @@ dumpBtn.addEventListener("click", async () => {
     if (!res.ok) { setMsg("dump refresh -> " + res.status); return }
     const r: DumpRefresh = await res.json()
     if (r.status === "unchanged") setMsg("dump refresh: home unchanged")
-    else if (r.status === "swapped") setMsg("dump refreshed ✓" + (r.backup ? " (old kept as " + r.backup + ")" : ""))
+    else if (r.status === "swapped") {
+      setMsg("dump refreshed ✓" + (r.backup ? " (old kept as " + r.backup + ")" : ""))
+      void cards.refresh()
+    }
     else if (r.status === "rejected") setMsg("dump refresh rejected: " + r.errors.map((e) => e.slug + ": " + e.error).join(" | "))
     else if (r.status === "waiting") setMsg("dump refresh goes on; it waits for Home Assistant if that is starting. The log tells how it ended")
     else setMsg("dump refresh: unexpected response")
@@ -287,6 +291,7 @@ listen<{ id: string } | { problem: BuildError | null }>(cfg.basePath + "edit/dra
   drafted = "{}"
   await draftText()
   loadPreview()
+  void cards.refresh()
 })
 
 let drafted: string | null = "{}"
@@ -307,6 +312,17 @@ async function draftText() {
 }
 
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
+const cards = catalogue({
+  async kept() {
+    const res = await fetch(draftUrl() + "catalogue/kept")
+    return res.ok ? res.json() : null
+  },
+  async now() {
+    const res = await fetch(draftUrl() + "catalogue")
+    return res.ok ? res.json() : res.text()
+  },
+  status: part("fh-status-cards"),
+})
 const card = cardPanel({
   toPreview,
   /** Once the preview has what is unsaved: whether that builds. */
@@ -339,10 +355,7 @@ const card = cardPanel({
     const res = await fetch(cfg.basePath + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
-  async catalogue() {
-    const res = await fetch(draftUrl() + "catalogue")
-    return res.ok ? res.json() : res.text()
-  },
+  catalogue: cards,
   pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
   async edit(name, text, { changes: made, item }) {
     const file = files.find((f) => f.name === name)

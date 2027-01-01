@@ -382,6 +382,41 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("the cards of the last time are offered while new ones are looked up") {
+    editing() { page =>
+      val status = page.locator("#fh-status-cards")
+      val listed = page.locator("#fh-add-cards")
+      def list(name: String): String =
+        s"""{"cards":[{"from":"own.pkl","name":"$name","doc":"","several":false,"takes":[]}],"entities":[],"areas":[],"floors":[]}"""
+      def answer(route: Route, json: String): Unit =
+        route.fulfill(
+          new Route.FulfillOptions()
+            .setContentType("application/json")
+            .setBody(json)
+        )
+      val waiting = new java.util.concurrent.LinkedBlockingQueue[Route]
+      page.route(
+        "**/catalogue/kept",
+        answer(_, s"""{"catalogue":${list("before")},"holds":false}""")
+      )
+      page.route("**/catalogue", waiting.put(_))
+      card(page, "c.column(new {\n  c.title(\"one\")\n})")
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-add").click()
+      assertThat(listed).hasText("before  own.pkl")
+      assertThat(status).hasText("Refreshing cards…")
+      page.waitForCondition(() => !waiting.isEmpty)
+      waiting.forEach(answer(_, list("after")))
+      assertThat(listed).hasText("after  own.pkl")
+      assertThat(status).hasText("")
+    }
+  }
+
   test("a picked card is moved by another, and into one") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

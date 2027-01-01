@@ -1,9 +1,10 @@
 package fh.view.build
 
-import io.circe.Json
+import io.circe.syntax.*
+import io.circe.{Codec, Json, parser}
 
 import scala.io.Source
-import scala.util.Using
+import scala.util.{Try, Using}
 
 /** What `/edit` can add to a page (ADR 0037): the library's functions that
   * return a card, those of the workspace's own files, and the home's entities,
@@ -17,6 +18,43 @@ object CardCatalogue {
     Using.resource(
       Source.fromInputStream(getClass.getResourceAsStream("catalogue.pkl"))
     )(_.mkString)
+
+  /** One that was made, and of what. */
+  final case class Kept(key: String, catalogue: Json) derives Codec.AsObject
+
+  /** What a catalogue depends on: the library and the dump, by the checksums
+    * they are resolved to, and the modules with functions or types of the
+    * author's own. No page is, so an edit of one makes no other.
+    */
+  def key(workspace: os.Path, sources: PklDraft.Sources): String = {
+    val pins = List("PklProject", "PklProject.deps.json")
+      .map(workspace / _)
+      .filter(os.isFile(_))
+      .map(p => p.last -> os.read(p))
+    val own = sources.toList.filterNot((_, text) => amends(text)).sorted
+    val pkl = org.pkl.core.Release.current().version().toString
+    SiteEvalCache.sha256(
+      ((pkl -> base) :: pins ++ own).asJson.noSpaces.getBytes("UTF-8")
+    )
+  }
+
+  // Workspaces may share a module cache.
+  private def at(workspace: os.Path): (dir: os.Path, name: String) =
+    (
+      PklBuild.workspaceCacheDir(workspace) / "fh-catalogue",
+      SiteEvalCache.sha256(workspace.toString.getBytes("UTF-8"))
+    )
+
+  def read(workspace: os.Path): Option[Kept] = {
+    val (dir, name) = at(workspace)
+    Try(os.read(dir / s"$name.json")).toOption
+      .flatMap(parser.decode[Kept](_).toOption)
+  }
+
+  def write(workspace: os.Path, kept: Kept): Unit = {
+    val (dir, name) = at(workspace)
+    SiteEvalCache.put(dir, name, kept.asJson)
+  }
 
   /** Of `sources`, the workspace's modules as they are with what is unsaved. A
     * file of theirs that does not compile has nothing to offer.
@@ -48,7 +86,9 @@ object CardCatalogue {
     * defaults: its functions are that one's.
     */
   private def offers(text: String): Boolean =
-    Amends.findFirstIn(text).isEmpty && text.contains("function")
+    !amends(text) && text.contains("function")
+
+  private def amends(text: String): Boolean = Amends.findFirstIn(text).isDefined
 
   private val Amends = """(?m)^\s*amends\b""".r
 
