@@ -1,20 +1,15 @@
 // The dashboard editor front-end (CodeMirror 6 + @codemirror/lsp-client).
 // Vite bundles it into one self-contained ES module: no import map and no CDN,
 // with a single @codemirror/state instance because the bundler dedupes it.
-import { Compartment, EditorState, type Extension, type Line, type Text } from "@codemirror/state"
-import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view"
-import { defaultKeymap, history, historyKeymap, indentWithTab, undo, undoDepth } from "@codemirror/commands"
-import { bracketMatching } from "@codemirror/language"
-import { closeBrackets } from "@codemirror/autocomplete"
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
-import { type BuildError, buildMessages, lineOf, showPlaces } from "./build"
+import { type BuildError } from "./build"
 import { catalogue, type Kept, type Looks } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part, tree } from "./dom"
+import { draft as serversDraft, type Told as DraftTold } from "./draft"
 import type { FhEditor } from "./element"
-import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
+import { type Saved, texts as openTexts } from "./texts"
 
 /** A file of the workspace, and when it was last saved. */
 type Source = { name: string; path: string; kind: string; changed: number }
@@ -23,16 +18,12 @@ type Source = { name: string; path: string; kind: string; changed: number }
 type Listing = { files: Source[]; home: string; pages: string[]; languageServer: string | null }
 
 /** What the server says of the draft (`p.editor.build`). */
-type Told = { draft: string; built: number; site: BuildError | null; text: BuildError | null; cards: Looks }
-
-/** `saved` is the text the server has; `left`, the editor as it was when another file was opened over unsaved text. */
-type Opened = { name: string; saved: Text; left: EditorState }
+type Told = DraftTold & { site: BuildError | null; cards: Looks }
 
 type DumpRefresh =
   | { status: "unchanged" | "waiting" }
   | { status: "swapped"; backup?: string | null }
   | { status: "rejected"; errors: { slug: string; error: string }[] }
-
 
 // The page has a <base href>, the ingress's where it is behind one.
 const base = new URL(".", document.baseURI)
@@ -44,7 +35,7 @@ const setMsg = (m: string) => { statusMsg.textContent = m }
 // --- the panes, where the page has room for one -------------------------------
 const paneButtons = tree.querySelectorAll<HTMLElement>("#fh-bar [data-pane]")
 function show(pane: Pane) {
-  if (pane !== "text") draftText()
+  if (pane !== "text") void draft.send()
   part("fh-editor").dataset.shows = pane
   paneButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === pane)))
 }
@@ -54,158 +45,74 @@ paneButtons.forEach((b) => b.addEventListener("click", () => show(b.dataset.pane
 addEventListener("error", (e) => setMsg("JS error: " + (e.message || (e.error && e.error.message) || e.error)))
 addEventListener("unhandledrejection", (e) => setMsg("error: " + ((e.reason && e.reason.message) || e.reason)))
 
-// --- editor ----------------------------------------------------------------
-const host = part("fh-editor-host")
-
-const baseExt = [
-  lineNumbers(), history(), highlightActiveLine(),
-  bracketMatching(), closeBrackets(), search(), highlightSelectionMatches(),
-  keymap.of([indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
-  EditorView.updateListener.of((u) => {
-    if (!u.docChanged || !current) return
-    mark(current)
-    if (!u.transactions.some((tr) => tr.isUserEvent("input.card"))) card.changed(current.name)
-  }),
-  EditorView.domEventHandlers({ blur: () => void draftText() }),
-  buildMessages,
-  EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
-]
-
-// As told last. The WebSocket ctor ignores <base href>.
-let lspAt: string | null = null
-const wsUrl = () => new URL(lspAt!, base).href.replace(/^http/, "ws")
+// --- the texts --------------------------------------------------------------
 const statusLsp = part("fh-status-lsp")
 const LSP_SAYS: Record<LspState, string> = {
   starting: "Pkl help is starting…",
   ready: "Pkl help is on",
   lost: "Pkl help is lost, trying again…",
+  none: "no Pkl help on this server",
 }
-let help: ReturnType<typeof languageServer> | null = null
+const help = languageServer((state) => { statusLsp.textContent = LSP_SAYS[state] })
 
-// Guarded: a broken editor must never blank the file tree / preview.
-const coloursComp = new Compartment()
-let colours: Extension = []
-const stateOf = (doc: string, help: Extension) => EditorState.create({ doc, extensions: [baseExt, coloursComp.of(colours), help] })
-let view: EditorView | null = null
-try {
-  view = new EditorView({ parent: host, state: stateOf("", EditorView.editable.of(false)) })
-} catch (err) { setMsg("editor init failed: " + (err as Error).message); console.error(err) }
+const saveButton = part<HTMLButtonElement>("fh-save")
+const undoButton = part<HTMLButtonElement>("fh-undo")
 
-pklHighlighting().then((loaded) => {
-  colours = loaded
-  view?.dispatch({ effects: coloursComp.reconfigure(colours) })
+const texts = openTexts({
+  host: part("fh-editor-host"),
+  load: async (name) => (await command<{ text: string }>("open", { file: name }))?.text ?? null,
+  help: help.plugin,
+  say: setMsg,
+  marked: tellTexts,
+  opened: () => { setMsg(""); showBuild() },
+  typed: (name) => card.changed(name),
+  left: () => void draft.send(),
 })
 
-let current: Opened | null = null
-const unsaved = new Map<string, Opened>()
-const saveButton = part<HTMLButtonElement>("fh-save")
-const listed = () => tree.querySelectorAll<HTMLElement>("#fh-file-list li")
-
-function mark(file: Opened) {
-  undoButton.disabled = !view || undoDepth(view.state) === 0
-  const now = file === current && view ? view.state : file.left
-  if (now.doc.eq(file.saved)) unsaved.delete(file.name)
-  else unsaved.set(file.name, file)
-  listed().forEach((li) => li.classList.toggle("unsaved", unsaved.has(li.dataset.name!)))
-  const here = current !== null && unsaved.has(current.name)
-  statusFile.classList.toggle("unsaved", here)
-  saveButton.disabled = !here
+/** Which file is shown, and which have unsaved text. */
+function tellTexts() {
+  tree.querySelectorAll<HTMLElement>("#fh-file-list li").forEach((li) => {
+    li.classList.toggle("unsaved", texts.isUnsaved(li.dataset.name!))
+    li.classList.toggle("active", li.dataset.name === texts.shown)
+  })
+  const unsaved = texts.shown !== null && texts.isUnsaved(texts.shown)
+  statusFile.textContent = texts.shown
+  statusFile.classList.toggle("unsaved", unsaved)
+  saveButton.disabled = !unsaved
+  undoButton.disabled = !texts.canUndo
 }
 
-addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() })
-
-/** The file as it is on the server's disk, or null where it cannot be had. */
-async function onDisk(name: string) {
-  const file = await command<{ text: string }>("open", { file: name })
-  return file && stateOf(file.text, []).doc
-}
-
-/** What makes `to` of `from`, without what they begin and end with alike, so that the cursor stays. */
-function difference(from: Text, to: Text) {
-  const [a, b] = [from.toString(), to.toString()]
-  const most = Math.min(a.length, b.length)
-  let start = 0
-  while (start < most && a[start] === b[start]) start++
-  let end = 0
-  while (end < most - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
-  return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) }
-}
-
-/** Takes what was saved elsewhere since, unless what is here is unsaved. */
-async function refresh() {
-  const file = current
-  if (!file || !view) return
-  const disk = await onDisk(file.name)
-  if (!disk || file !== current || unsaved.has(file.name) || disk.eq(file.saved)) return
-  view.dispatch({ changes: difference(view.state.doc, disk) })
-  file.saved = view.state.doc
-  mark(file)
-}
-addEventListener("focus", () => { if (tree.isConnected) void refresh() })
-
-let opening: Source | null = null
-
-async function openFile(f: Source) {
-  if (!view) return
-  opening = f
-  let file = unsaved.get(f.name)
-  if (!file) {
-    const text = (await command<{ text: string }>("open", { file: f.name }))?.text
-    if (opening !== f) return
-    if (text === undefined) { setMsg("could not load " + f.name); return }
-    const left = stateOf(text, help ? help.client.plugin("file://" + encodeURI(f.path), "pkl") : [])
-    file = { name: f.name, saved: left.doc, left }
-  }
-  // CodeMirror throws where a message closes in another state than it opened in.
-  const messages = view.dom.querySelectorAll<HTMLElement>(".cm-dialog-close")
-  if (messages.length) {
-    messages.forEach((close) => close.click())
-    await new Promise((closed) => setTimeout(closed))
-    if (opening !== f) return
-  }
-  if (current) current.left = view.state
-  current = file
-  statusFile.textContent = f.name
-  listed().forEach((li) => li.classList.toggle("active", li.dataset.name === f.name))
-  setMsg("")
-  view.setState(file.left)
-  // It may have been left before the colours were loaded.
-  view.dispatch({ effects: coloursComp.reconfigure(colours) })
-  mark(file)
-  showBuild()
-  view.focus()
-}
-
-function goTo(line: Line) {
-  view?.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) })
-}
+addEventListener("beforeunload", (e) => { if (texts.anyUnsaved) e.preventDefault() })
+addEventListener("focus", () => { if (tree.isConnected) void texts.refresh() })
+undoButton.addEventListener("click", () => { if (texts.undo()) void draft.send() })
 
 /** To `text` in the file `name`, or to where it was; false where it is none of the files. */
 async function goToPlace(name: string, line: number, text?: string) {
   if (!files.some((f) => f.name === name)) return false
   show("text")
   card.asText()
-  return toPlace(name, line, text)
+  await toPlace(name, line, text)
+  return true
 }
 
 /** `goToPlace`, whatever is shown. */
 async function toPlace(name: string, line: number, text?: string) {
+  // Where it did not load, or another was opened meanwhile, there is nowhere to go.
+  if (await opened(name)) texts.goTo(line, text)
+}
+
+/** Shows the file `name`, if it is one of the files. */
+async function opened(name: string) {
   const file = files.find((f) => f.name === name)
-  if (!file) return false
-  if (current?.name !== name) await openFile(file)
-  // It did not load, or another was opened meanwhile.
-  if (!view || current?.name !== name) return true
-  const doc = view.state.doc
-  goTo(lineOf(doc, line, text) ?? doc.line(Math.min(line, doc.lines)))
-  return true
+  if (file && texts.shown !== name) await texts.open(file)
+  return texts.shown === name
 }
 
 // --- what is wrong with the site on disk, or with the text not yet there -----
 let siteError: BuildError | null = null
-let draftError: BuildError | null = null
 let build: BuildError | null = null
 const placesIn = (name: string) => build?.places.filter((p) => p.file === name) ?? []
-const showBuild = () => { if (view && current) view.dispatch(showPlaces(placesIn(current.name))) }
+const showBuild = () => { if (texts.shown) texts.places(placesIn(texts.shown)) }
 
 const statusBuild = part("fh-status-build")
 statusBuild.addEventListener("click", () => {
@@ -215,7 +122,7 @@ statusBuild.addEventListener("click", () => {
 
 function tellBuild() {
   // Of what is saved the site's own word is to come.
-  const unsavedError = unsaved.size ? draftError : null
+  const unsavedError = texts.anyUnsaved ? draft.error : null
   build = unsavedError ?? siteError
   const place = build?.places[0]
   statusBuild.hidden = !build
@@ -225,23 +132,16 @@ function tellBuild() {
 }
 
 async function save() {
-  if (!current || !view) return
-  const file = current
-  const doc = view.state.doc
+  const name = texts.shown
+  if (!name) return
   setMsg("saving…")
-  const saved = await command<{ now: string } | { changed: boolean; used: boolean }>(
-    "save", { file: file.name, text: doc.toString(), replaces: file.saved.toString() })
+  const saved = await texts.save((file) => command<Saved>("save", file))
   if (!saved) { setMsg("save failed"); return }
   if ("now" in saved) {
-    // The next save is over what is there now, unless that moves again.
-    file.saved = stateOf(saved.now, []).doc
-    mark(file)
-    setMsg("not saved: " + file.name + " was changed elsewhere since. Save again to replace that with yours")
+    setMsg("not saved: " + name + " was changed elsewhere since. Save again to replace that with yours")
     return
   }
-  file.saved = doc
-  mark(file)
-  draftText()
+  void draft.send()
   tellBuild()
   // Saving a file no dashboard reads is allowed (you may be writing it before
   // the key that names it), but silence would read as "it is live" — which it
@@ -295,14 +195,14 @@ dumpBtn.addEventListener("click", async () => {
 const previewSel = part<HTMLSelectElement>("fh-preview-slug")
 const previewFrame = part<HTMLIFrameElement>("fh-preview-frame")
 const previewLink = part<HTMLAnchorElement>("fh-preview-link")
-let draft: string | null = null
+const draft = serversDraft(() => texts.unsaved(), (files) => command("write", { files }))
 
 function loadPreview() {
-  if (!draft || !previewSel.value) return
+  if (!draft.at || !previewSel.value) return
   // Off the page first: the one before would see its islands go, and reload over this.
   const before = previewFrame.previousElementSibling!
   previewFrame.remove()
-  previewLink.href = previewFrame.src = `${base.pathname}${draft}/d/${previewSel.value}`
+  previewLink.href = previewFrame.src = `${base.pathname}${draft.at}/d/${previewSel.value}`
   before.after(previewFrame)
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
@@ -310,47 +210,12 @@ previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 async function tellDraft(told: Told | { error: string }) {
   if (!("draft" in told)) { setMsg("this page has no preview: the server could not open one"); return }
   siteError = told.site
-  draftError = told.text
+  const another = draft.told(told)
   tellBuild()
   cards.looked(told.cards)
-  built = told.built
-  const other = told.draft !== draft
-  waiting = waiting.filter(({ number, done }) => {
-    if (!other && number > built) return true
-    done(!other && !draftError)
-    return false
-  })
-  if (!other) return
-  // Another than before knows nothing of what is unsaved.
-  draft = told.draft
-  drafted = "{}"
-  sent = Promise.resolve(0)
-  await draftText()
+  if (!(await another)) return
   loadPreview()
   void cards.refresh()
-}
-
-let drafted: string | null = "{}"
-// The number of the text sent last, none where it did not get there.
-let sent: Promise<number | null> = Promise.resolve(0)
-// That of the text the draft was built with last, and who waits for a later one.
-let built = 0
-let waiting: { number: number; done: (builds: boolean) => void }[] = []
-
-/** Shows what is unsaved. Not at each letter: half of an edit does not build. */
-async function draftText() {
-  if (!draft) return null
-  if (current && view) current.left = view.state
-  const files = Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()]))
-  const texts = JSON.stringify(files)
-  // On its way is not there yet: what asks next would be answered of the text before.
-  if (texts === drafted) return sent
-  drafted = texts
-  sent = command<{ number: number }>("write", { files }).then((wrote) => {
-    if (!wrote && drafted === texts) drafted = null
-    return wrote?.number ?? null
-  })
-  return sent
 }
 
 /** By the card that shows the editor now. */
@@ -363,23 +228,13 @@ const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessag
 const cards = catalogue({ ask: () => command<Kept>("cards", {}), status: part("fh-status-cards") })
 const card = cardPanel({
   toPreview,
-  /** Once the preview has what is unsaved: whether that builds. */
-  async drafted() {
-    const number = await draftText()
-    if (number === null) return false
-    return built >= number ? !draftError : new Promise((done) => waiting.push({ number, done }))
-  },
-  built: () => built,
+  drafted: draft.builds,
+  built: () => draft.built,
   written,
   shownAt: async (item) => (await command<{ card: string }>("find", item))?.card ?? null,
   pane: show,
   toLine: ({ file, line, text }) => void toPlace(file, line, text),
-  async textOf(name) {
-    if (view && current?.name === name) return view.state.doc.toString()
-    const file = unsaved.get(name)
-    if (file) return file.left.doc.toString()
-    return (await onDisk(name))?.toString() ?? null
-  },
+  textOf: texts.of,
   can: (text, item) => command<Can>("look", { text, item }),
   move: (text, item, to, where) => change("move", { text, item, to, where }),
   add: (text, to, where, card) => change("add", { text, to, where, card }),
@@ -387,25 +242,7 @@ const card = cardPanel({
   option: (text, item, name, takes) => change("option", { text, item, name, takes }),
   catalogue: cards,
   pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
-  async edit(name, text, { changes: made, item }) {
-    const file = files.find((f) => f.name === name)
-    if (file && current?.name !== name) await openFile(file)
-    if (!view || current?.name !== name || view.state.doc.toString() !== text) return false
-    const changes = view.state.changes(made)
-    const at = item ? changes.apply(view.state.doc).line(item.line).from + item.column - 1 : made[0].from
-    view.dispatch({
-      changes,
-      selection: { anchor: at },
-      effects: EditorView.scrollIntoView(at, { y: "center" }),
-      userEvent: "input.card",
-    })
-    return true
-  },
-})
-
-const undoButton = part<HTMLButtonElement>("fh-undo")
-undoButton.addEventListener("click", () => {
-  if (view && undo(view)) void draftText()
+  edit: async (name, text, { changes, item }) => (await opened(name)) && texts.edit(name, text, changes, item),
 })
 
 const pickButton = part("fh-pick")
@@ -429,7 +266,7 @@ addEventListener("message", (e) => {
 })
 
 async function goToCard(slug: string, nodeId: string) {
-  const place = await written(slug, nodeId, built)
+  const place = await written(slug, nodeId, draft.built)
   if (!place || !(await goToPlace(place.file, place.line, place.text))) setMsg("no line of these files makes this card")
 }
 
@@ -440,12 +277,12 @@ async function tellFiles(told: Listing | { error: string }) {
   if (!("files" in told)) { setMsg("could not load the file list: " + told.error); return }
   const before = files
   files = told.files
-  lspAt = told.languageServer ?? lspAt
+  help.at(told.languageServer && new URL(told.languageServer, base).href.replace(/^http/, "ws"))
   list()
   listPages(told.pages, told.home)
-  if (!begun) return begin(told)
-  const changed = (of: Source[]) => of.find((f) => f.name === current?.name)?.changed
-  if (changed(files) !== changed(before)) void refresh()
+  if (!begun) return begin()
+  const changed = (of: Source[]) => of.find((f) => f.name === texts.shown)?.changed
+  if (changed(files) !== changed(before)) void texts.refresh()
 }
 
 function list() {
@@ -458,11 +295,10 @@ function list() {
     // Dim what is not the entrypoint: the lib sources, PklProject, and the
     // modules the entrypoint imports.
     if (f.kind !== "entry") li.classList.add("aux")
-    li.addEventListener("click", () => { show("text"); card.asText(); openFile(f) })
+    li.addEventListener("click", () => { show("text"); card.asText(); void texts.open(f) })
     list.appendChild(li)
   }
-  if (current) mark(current)
-  listed().forEach((li) => li.classList.toggle("active", li.dataset.name === current?.name))
+  tellTexts()
 }
 
 /** The pages being SERVED: keys in the entrypoint, not files. */
@@ -474,22 +310,18 @@ function listPages(pages: string[], home: string) {
 }
 
 /** Once: what is open stays so while the page shows another. */
-async function begin(told: Listing) {
+async function begin() {
   begun = true
-  if (told.languageServer) help = languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] })
-  else statusLsp.textContent = "no Pkl help on this server"
-  if (shown) help?.open()
-
   const params = new URLSearchParams(location.search)
   const wanted = params.get("file")
   const first =
     files.find((f) => f.name === wanted) ||
     files.find((f) => f.kind === "entry") ||
     files[0]
-  if (first) await openFile(first)
+  if (first) await texts.open(first)
 
   const line = parseInt(params.get("line") || "", 10)
-  if (view && line > 0 && view.state.doc.lines >= line) goTo(view.state.doc.line(line))
+  if (line > 0) texts.goTo(line)
 }
 
 let shown = false
@@ -507,16 +339,16 @@ let heard: { told: string | null; listed: string | null } = { told: null, listed
 /** Shows the editor in `root`: from another, where a page shows two. */
 export function on(root: ShadowRoot) {
   root.replaceChildren(tree)
-  view?.setRoot(root)
+  texts.shownIn(root)
   if (shown) return
   shown = true
-  help?.open()
-  if (begun) void refresh()
+  help.open()
+  if (begun) void texts.refresh()
 }
 
 /** `root` has left the page. What is written stays, for when the editor is shown again. */
 export function off(root: ShadowRoot) {
   if (!root.contains(tree)) return
   shown = false
-  help?.close()
+  help.close()
 }
