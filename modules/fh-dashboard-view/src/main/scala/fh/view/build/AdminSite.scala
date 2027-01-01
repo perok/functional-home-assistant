@@ -1,7 +1,5 @@
 package fh.view.build
 
-import cats.effect.IO
-import cats.syntax.all.*
 import fh.view.model.{PagePath, SitePaths}
 import io.circe.Json
 
@@ -9,28 +7,30 @@ import io.circe.Json
   * evaluated by the build (`build.sbt`), since it reads no home and an
   * evaluation is seconds on a Pi. It stands beside the workspace's, under a key
   * that one cannot use.
+  *
+  * Read once at class-init, so a jar without it does not start.
   */
 object AdminSite {
 
-  def json: IO[Json] = IO.blocking(read).flatMap(_.liftTo[IO])
+  private val File = "admin_site.json"
 
-  private def read: Either[Throwable, Json] =
-    io.circe.parser.parse(
-      os.read(os.resource(using getClass.getClassLoader.nn) / "admin_site.json")
-    )
+  val json: Json = orStop(
+    io.circe.parser
+      .parse(os.read(os.resource(using getClass.getClassLoader.nn) / File))
+      .left
+      .map(_.getMessage)
+  )
 
-  private lazy val paths: SitePaths =
-    read
-      .flatMap(
-        Site.pathsIn(_, beside = Nil).leftMap(IllegalStateException(_))
-      )
-      .fold(throw _, identity)
+  private val paths: SitePaths = orStop(Site.pathsIn(json, beside = Nil))
 
   /** Every address in it. */
-  lazy val pages: List[PagePath] =
+  val pages: List[PagePath] =
     paths.all.map(_._1).filter(_ != PagePath.default)
 
   /** The editor's, which is what it opens on. */
-  lazy val editor: PagePath =
+  val editor: PagePath =
     paths.at(PagePath.default).fold(PagePath.default)(_.path)
+
+  private def orStop[A](read: Either[String, A]): A =
+    read.fold(why => sys.error(s"bundled $File: $why"), identity)
 }
