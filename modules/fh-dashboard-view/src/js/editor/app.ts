@@ -11,6 +11,7 @@ import { type BuildError, buildMessages, lineOf, showPlaces } from "./build"
 import { catalogue } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part, tree } from "./dom"
+import type { FhEditor } from "./element"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
@@ -326,6 +327,10 @@ async function draftText() {
   return sent
 }
 
+/** By the card that shows the editor now. */
+const command = async (name: string, input: object): Promise<Put> =>
+  (await ((tree.getRootNode() as ShadowRoot).host as FhEditor).command<Put>(name, input)) ?? {}
+
 const toPreview = (message: ToPreview) => previewFrame.contentWindow?.postMessage(message, location.origin)
 const cards = catalogue({
   async kept() {
@@ -361,26 +366,10 @@ const card = cardPanel({
     const res = await fetch(base.pathname + "edit/card", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : null
   },
-  async move(text, item, to, where): Promise<Put> {
-    const body = JSON.stringify({ text, item, to, where })
-    const res = await fetch(base.pathname + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
-    return res.ok ? res.json() : {}
-  },
-  async add(text, to, where, card): Promise<Put> {
-    const body = JSON.stringify({ text, to, where, card })
-    const res = await fetch(base.pathname + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
-    return res.ok ? res.json() : {}
-  },
-  async set(text, item, which, arg): Promise<Put> {
-    const body = JSON.stringify({ text, item, ...which, arg })
-    const res = await fetch(base.pathname + "edit/card/set", { method: "POST", body, headers: { "Content-Type": "application/json" } })
-    return res.ok ? res.json() : {}
-  },
-  async option(text, item, name, takes): Promise<Put> {
-    const body = JSON.stringify({ text, item, name, takes })
-    const res = await fetch(base.pathname + "edit/card/option", { method: "POST", body, headers: { "Content-Type": "application/json" } })
-    return res.ok ? res.json() : {}
-  },
+  move: (text, item, to, where) => command("move", { text, item, to, where }),
+  add: (text, to, where, card) => command("add", { text, to, where, card }),
+  set: (text, item, which, arg) => command("set", { text, item, ...which, arg }),
+  option: (text, item, name, takes) => command("option", { text, item, name, takes }),
   catalogue: cards,
   pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
   async edit(name, text, { changes: made, item }) {

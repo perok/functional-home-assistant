@@ -26,7 +26,7 @@ import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
-import fh.view.fetch.{EditorFetch, Providers, SessionProvider}
+import fh.view.fetch.{EditorCommand, EditorFetch, Providers, SessionProvider}
 import fh.view.model.{
   Access,
   CallId,
@@ -84,7 +84,7 @@ class Server(
     // What its site goes by, where that is not the workspace's ([[beside]]).
     besideAs: Option[String] = None,
     // How a session has an editor's provider of its own; one of a site beside has none.
-    editor: Option[SessionProvider.Open[EditorFetch]] = None
+    editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
 ) {
 
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
@@ -232,7 +232,7 @@ class Server(
   def beside(
       name: String,
       other: LiveSite,
-      editor: Option[SessionProvider.Open[EditorFetch]] = None
+      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
   ): Resource[IO, Server] =
     Sessions.create.toResource.flatMap(own =>
       Server.withSite(
@@ -776,7 +776,7 @@ object Server {
       fetches: Option[Providers],
       minifier: Minifier = Minifier.none,
       besideAs: Option[String] = None,
-      editor: Option[SessionProvider.Open[EditorFetch]] = None
+      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
   ): Resource[IO, Server] =
     for {
       supervisor <- Supervisor[IO]
@@ -832,7 +832,7 @@ object Server {
       windows: SessionWindows,
       minifier: Minifier,
       historyClock: IO[java.time.Instant],
-      editor: SessionProvider.Open[EditorFetch]
+      editor: SessionProvider.Open[EditorFetch, EditorCommand]
   ): Resource[IO, Server] =
     historyFetches(feed.api, loggerFactory, historyClock)
       .flatMap(fetches =>

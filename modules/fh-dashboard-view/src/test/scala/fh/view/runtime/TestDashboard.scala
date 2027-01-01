@@ -8,7 +8,7 @@ import cats.effect.std.Supervisor
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.{EditorFetch, SessionProvider}
+import fh.view.fetch.{EditorCommand, EditorFetch, SessionProvider}
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
 import fh.view.build.{DashboardBuild, Site, SystemPkl}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
@@ -523,7 +523,7 @@ object TestDashboard {
       settings: String = "",
       others: List[(String, String)] = Nil,
       windows: Server.SessionWindows = Server.SessionWindows.default,
-      editor: Option[SessionProvider.Open[EditorFetch]] = None
+      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
   ): Resource[IO, TestDashboard] =
     for {
       dir <- stageWorkspace(slug, entrySource, entities, others, settings)
@@ -563,7 +563,7 @@ object TestDashboard {
       config: FakeConfig,
       windows: Server.SessionWindows,
       historyClock: IO[java.time.Instant],
-      editor: Option[SessionProvider.Open[EditorFetch]] = None
+      editor: Option[SessionProvider.Open[EditorFetch, EditorCommand]] = None
   ): Resource[IO, TestDashboard] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource

@@ -652,13 +652,13 @@ class EditorSmokeSuite extends SmokeSuite {
       val title = form.locator("input[type=text]").first
       val columns = form.locator(".option input")
 
-      /** The answer of `path` held while `f` runs. */
-      def held(path: String)(f: => Unit): Unit = {
+      /** The answer of the command `f` presses held while it runs. */
+      def held(f: => Unit): Unit = {
         var route = Option.empty[Route]
-        page.route(path, r => route = Some(r))
+        page.route("**/sse/call/**", r => route = Some(r))
         f
         page.waitForCondition(() => route.isDefined)
-        page.unroute(path)
+        page.unroute("**/sse/call/**")
         // The form is told once the card is looked up in the new text.
         val _ =
           page.waitForResponse("**/edit/card", () => route.foreach(_.resume()))
@@ -677,7 +677,7 @@ class EditorSmokeSuite extends SmokeSuite {
         .click(new Locator.ClickOptions().setForce(true))
       page.locator("#fh-card-form").click()
 
-      held("**/edit/card/set") {
+      held {
         title.fill("first")
         columns.fill("1")
       }
@@ -689,7 +689,7 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(text).containsText(".columns(12)")
 
       // Its fields are drawn anew by another option, so until then none is typed in.
-      held("**/edit/card/option") {
+      held {
         form.locator("> select").selectOption("icon")
         form.locator(".more input").fill("mdi:fan")
         form.locator(".more button").click()

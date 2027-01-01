@@ -205,7 +205,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   dashboard DECLARES (`CallDecl`, one kind per call by `kind`: a `Service` — `service`, target
   keys `entity_id`/`area_id`/`floor_id`, `data` keys, each a value expression — or a `SetVar`,
   this viewer's choice of a node variable, `v.choose(x)`, or a clear, `v.choose(null)` — or a
-  `Sequence` of those, `tap.then(next)`; ADRs 0023, 0019). The id is a hash of the declaration, computed in
+  `Sequence` of those, `tap.then(next)`, or a `Command` of a provider, whose output is in the answer (ADR 0031);
+  ADRs 0023, 0019). The id is a hash of the declaration, computed in
   Scala, and `Dashboard.calls` is the allowlist by id, so admission to one dashboard is not
   admission to the whole house. The server runs its OWN evaluation of the call at the press: HA
   expands an area or a floor, the server a set to the candidates present then. The body, which

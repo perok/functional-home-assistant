@@ -19,21 +19,22 @@ import fh.view.runtime.session.{
   Snapshots
 }
 import fh.view.FHError
-import fh.view.fetch.FetchKey
+import fh.view.fetch.{FetchKey, ProviderCommand}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
-  PagePath,
-  Ready,
   CallDecl,
   CallField,
   CallId,
+  Choosing,
   NodeId,
+  PagePath,
+  Ready,
+  Role,
   Shown,
   SignalId,
   SlotValue,
   Value,
-  ValueType,
-  Choosing
+  ValueType
 }
 import io.circe.{Decoder, Json, JsonObject}
 import org.http4s.*
@@ -140,6 +141,14 @@ private[runtime] final class PageActions(
             d.value.traverse(PageActions.chosen(_, posted)),
             body.conn.toRight("missing conn")
           ).mapN(PageActions.Asked.Choice(_, _, _))
+        case Ready.CommandCall(d) =>
+          (
+            posted
+              .get(d.input.key)
+              .collect { case j: Json => j }
+              .toRight(s"the press posted no '${d.input.key}'"),
+            body.conn.toRight("missing conn")
+          ).mapN(PageActions.Asked.Command(d.command, _, _))
       }
       .flatMap(asked =>
         PageActions
@@ -164,6 +173,8 @@ private[runtime] final class PageActions(
             case PageActions.Asked.Service(p) => send(req, slug, conn, p)
             case PageActions.Asked.Choice(key, value, conn) =>
               choose(req, slug, renderer, key, value, conn, pending)
+            case PageActions.Asked.Command(command, input, conn) =>
+              run(req, command, input, conn)
           ).map(end => end.copy(told = end.told.orElse(before.told)))
       )
       .flatMap(_.told.fold(NoContent())(Ok(_)))
@@ -199,6 +210,41 @@ private[runtime] final class PageActions(
       ran = IO.pure(StepEnd.done)
     )(steps.choose(key, value))
   }
+
+  /** A command of a provider of the page's own, for an admin as its fetches are
+    * ([[Snapshots.answerFor]]). Outside the session's steps: what it moves
+    * comes in one of those, as a fetch's new answer.
+    */
+  private def run(
+      req: Request[IO],
+      command: ProviderCommand,
+      input: Json,
+      conn: String
+  ): IO[StepEnd] =
+    (gate.roleOf(req), sessions.get(conn))
+      .flatMapN {
+        case (Role.Admin, Some(session)) =>
+          session.state
+            .map(_.parts.head.fetches)
+            .flatMap(
+              _.liftTo[IO](FHError.badCondition("this page has no providers"))
+            )
+            .flatMap(_.run(command, input))
+            .map(out =>
+              StepEnd(PageActions.outputSignals(req, out), goesOn = true)
+            )
+        case (Role.Admin, None) =>
+          IO.raiseError(FHError.badCondition(PageActions.NotConnectedMessage))
+        case _ =>
+          IO.raiseError(FHError.badCondition("only an admin may do that"))
+      }
+      .recover {
+        case e: FHError if e.status < 500 =>
+          StepEnd(
+            Some(PageActions.actionSignals(req, e.message, None)),
+            goesOn = false
+          )
+      }
 
   /** The pressed node, the client's claim, and the dashboard's renderer. */
   private def pressAt(
@@ -581,6 +627,7 @@ private[runtime] object PageActions {
   enum Asked:
     case Service(call: Renderer.Pressed)
     case Choice(key: VarKey, value: Option[String], conn: String)
+    case Command(command: ProviderCommand, input: Json, conn: String)
 
   /** How a step ended: the signals that tell the page, and whether the next one
     * runs. Only a refusal stops a press (ADR 0019): a call still running, or
@@ -665,6 +712,14 @@ private[runtime] object PageActions {
   private def idParam(req: Request[IO], name: String): Option[String] =
     req.uri.query.params.get(name).filter(IdClaim.matches)
 
+  /** What a command gives back, for the control that pressed: text, as a signal
+    * merges an object into the one before and takes a `null` out.
+    */
+  def outputSignals(req: Request[IO], output: Json): Option[Json] =
+    idParam(req, NodeParam).map(node =>
+      Json.obj(s"_${node}__output" -> Json.fromString(output.noSpaces))
+    )
+
   def actionSignals(
       req: Request[IO],
       message: String,
@@ -726,6 +781,7 @@ private[runtime] object PageActions {
       case ValueType.Int      => j.asNumber.flatMap(_.toLong)
       case ValueType.Real     => j.asNumber.map(_.toDouble)
       case ValueType.Bool     => j.asBoolean
+      case ValueType.Json     => Some(j)
       case ValueType.List(of) =>
         j.asArray.flatMap(_.toList.traverse(as(of, _)))
       case _ => j.asString

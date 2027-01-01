@@ -253,6 +253,8 @@ object Ready:
 
   final case class SetVarCall(decl: CallDecl.SetVar) extends Step
 
+  final case class CommandCall(decl: CallDecl.Command) extends Step
+
   final case class SequenceCall(decl: CallDecl.Sequence, steps: List[Step])
       extends Call
 
@@ -501,11 +503,13 @@ object Ready:
     private def call(decl: CallDecl): Built[Call] = decl match
       case d: CallDecl.Service  => service(d)
       case d: CallDecl.SetVar   => Right(SetVarCall(d))
+      case d: CallDecl.Command  => Right(CommandCall(d))
       case d: CallDecl.Sequence =>
         d.each
           .traverse {
             case s: CallDecl.Service => service(s)
             case v: CallDecl.SetVar  => Right(SetVarCall(v))
+            case c: CallDecl.Command => Right(CommandCall(c))
           }
           .map(SequenceCall(d, _))
 

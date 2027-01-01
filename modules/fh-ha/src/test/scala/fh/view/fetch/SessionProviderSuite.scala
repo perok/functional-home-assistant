@@ -19,7 +19,7 @@ class SessionProviderSuite extends DumpOnTimeout {
 
   /** `opened` and `closed` count instances, `shown` is what the page shows. */
   private final class Session(
-      val provider: SessionProvider[Unit],
+      val provider: SessionProvider[Unit, Unit],
       val opened: Ref[IO, Int],
       val closed: Ref[IO, Int],
       val shown: Ref[IO, Set[FetchKey]],
@@ -28,6 +28,9 @@ class SessionProviderSuite extends DumpOnTimeout {
 
     /** Which instance answered. */
     def ask: IO[Long] = provider.answer((), List(key)).map(_.version)
+
+    /** Which instance did it. */
+    def tell: IO[Json] = provider.run((), Json.Null)
 
     def there: IO[Int] = (opened.get, closed.get).mapN(_ - _)
   }
@@ -48,12 +51,13 @@ class SessionProviderSuite extends DumpOnTimeout {
               )
             )
             .map(n =>
-              new SessionProvider[Unit] {
+              new SessionProvider[Unit, Unit] {
                 def answer(question: Unit, keys: Iterable[FetchKey]) =
                   IO.pure(Answer(n.toLong, Json.Null))
+                def run(command: Unit, input: Json) = IO.pure(Json.fromInt(n))
               }
             )
-          provider <- SessionProvider.whileShown[Unit](
+          provider <- SessionProvider.whileShown[Unit, Unit](
             open,
             keys => shown.get.map(s => keys.exists(s)),
             limit,
@@ -104,6 +108,16 @@ class SessionProviderSuite extends DumpOnTimeout {
     )
   }
 
+  test("a command opens it, keeps it, and is done by the one that answers") {
+    session(s =>
+      for {
+        _ <- s.shown.set(Set.empty)
+        done <- List.fill(5)(s.tell <* IO.sleep(limit - 1.second)).sequence
+        asked <- s.ask
+      } yield assertEquals((done, asked), (List.fill(5)(Json.fromInt(1)), 1L))
+    )
+  }
+
   test("one that cannot open says why, and is tried again") {
     session(s =>
       for {
@@ -123,11 +137,12 @@ class SessionProviderSuite extends DumpOnTimeout {
       closed <- Ref[IO].of(false)
       _ <- Supervisor[IO].use(
         SessionProvider
-          .whileShown[Unit](
+          .whileShown[Unit, Unit](
             Resource.make(
-              IO.pure(new SessionProvider[Unit] {
+              IO.pure(new SessionProvider[Unit, Unit] {
                 def answer(question: Unit, keys: Iterable[FetchKey]) =
                   IO.pure(Answer(0L, Json.Null))
+                def run(command: Unit, input: Json) = IO.pure(Json.Null)
               })
             )(_ => closed.set(true)),
             _ => IO.pure(true),

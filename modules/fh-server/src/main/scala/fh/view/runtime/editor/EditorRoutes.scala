@@ -2,7 +2,7 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.build.{CardEdits, CardPlaces, NewCard, PklBuild, Site}
+import fh.view.build.{CardEdits, CardPlaces, PklBuild, Site}
 import fh.view.model.PagePath
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
@@ -111,56 +111,6 @@ final class EditorRoutes(
           .asJsonDecode[EditorRoutes.Written]
           .flatMap(w => Ok(CardEdits.of(w.text, w.item).asJson))
 
-      case req @ POST -> Root / "edit" / "card" / "move" =>
-        req
-          .asJsonDecode[EditorRoutes.Moved]
-          .flatMap(m =>
-            Ok(
-              CardEdits
-                .move(m.text, m.item, m.to, m.where)
-                .fold(EditorRoutes.refused, EditorRoutes.edited)
-            )
-          )
-
-      case req @ POST -> Root / "edit" / "card" / "add" =>
-        req
-          .asJsonDecode[EditorRoutes.Added]
-          .flatMap(a =>
-            ownComponents.flatMap(own =>
-              Ok(
-                CardEdits
-                  .add(a.text, a.to, a.where, a.card, own)
-                  .fold(EditorRoutes.refused, EditorRoutes.edited)
-              )
-            )
-          )
-
-      case req @ POST -> Root / "edit" / "card" / "set" =>
-        req
-          .asJsonDecode[EditorRoutes.Changed]
-          .flatMap(c =>
-            ownComponents.flatMap(own =>
-              Ok(
-                CardEdits
-                  .set(c.text, c.item, c.option, c.index, c.arg, own)
-                  .fold(EditorRoutes.refused, EditorRoutes.edited)
-              )
-            )
-          )
-
-      case req @ POST -> Root / "edit" / "card" / "option" =>
-        req
-          .asJsonDecode[EditorRoutes.Called]
-          .flatMap(c =>
-            ownComponents.flatMap(own =>
-              Ok(
-                CardEdits
-                  .option(c.text, c.item, c.name, c.takes, own)
-                  .fold(EditorRoutes.refused, EditorRoutes.edited)
-              )
-            )
-          )
-
       case GET -> Root / "lsp" / "pkl" =>
         (languageServer match {
           case Some(server) => LspBridge.wsResponse(wsb, server, dashboardsDir)
@@ -168,9 +118,6 @@ final class EditorRoutes(
             ServiceUnavailable("""{"error":"no language server"}""")
         })
     }
-
-  private val ownComponents: IO[Boolean] =
-    IO.blocking(os.exists(dashboardsDir / NewCard.OwnComponents))
 
   private def editable(path: Uri.Path)(
       f: os.Path => IO[Response[IO]]
@@ -283,42 +230,6 @@ object EditorRoutes {
   /** A card, by where it stands in a text. */
   private final case class Written(text: String, item: CardPlaces.Item)
       derives Decoder
-
-  private final case class Added(
-      text: String,
-      to: CardPlaces.Item,
-      where: CardEdits.Where,
-      card: NewCard
-  ) derives Decoder
-
-  /** `option`: whose argument it is, where it is not the card's own
-    * (`CardCall.options`).
-    */
-  private final case class Changed(
-      text: String,
-      item: CardPlaces.Item,
-      option: Option[Int],
-      index: Int,
-      arg: NewCard.Arg
-  ) derives Decoder
-
-  private final case class Called(
-      text: String,
-      item: CardPlaces.Item,
-      name: String,
-      takes: List[NewCard.Arg]
-  ) derives Decoder
-
-  private def refused(why: String): Json = Json.obj("why" -> why.asJson)
-  private def edited(edit: CardEdits.Edit): Json =
-    Json.obj("edit" -> edit.asJson)
-
-  private final case class Moved(
-      text: String,
-      item: CardPlaces.Item,
-      to: CardPlaces.Item,
-      where: CardEdits.Where
-  ) derives Decoder
 
   /** `replaces`: the text of the file as the editor last had it. */
   private final case class Save(text: String, replaces: String) derives Decoder

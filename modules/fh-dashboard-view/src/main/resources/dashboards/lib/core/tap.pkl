@@ -166,10 +166,15 @@ open class SetVar extends Press {
 /// minutes by default, holding the control busy, and a retry that lands posts a
 /// value the control has since let go of. One that cannot be sent fails at
 /// once ([[followed]]).
-const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead>): String =
+const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead|slotMod.PostedJson>): String =
   "\(s.pending)@post('sse/call/{{dashboardSlug}}/\(s.callId)?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {"
     + posts.map((p) -> "'\(p.key)': \(p.js)").join(", ")
     + "}, seen: \(s.seen) } })"
+
+/// The signal with what the card's last command gave back, as JSON text; `''`
+/// until it has. A template sets it to `''` as it presses, or an answer that is
+/// refused would leave the one before.
+const outputSig: String = "_{{id}}__output"
 
 // What a card writes for a guarded tap:
 //

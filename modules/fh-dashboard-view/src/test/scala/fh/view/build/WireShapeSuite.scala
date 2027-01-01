@@ -29,7 +29,8 @@ import fh.view.model.{
   TemplateSlot,
   Theme
 }
-import fh.view.fetch.EditorFetch
+import fh.view.model.PostedJson
+import fh.view.fetch.{EditorCommand, EditorFetch, ProviderCommand}
 import fh.view.history.Window
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
@@ -307,6 +308,15 @@ class WireShapeSuite extends munit.FunSuite {
       pklOnly = Set("kind")
     )
     check("SetVarCall", CallDecl.SetVar("x", None), pklOnly = Set("kind"))
+    check(
+      "CommandCall",
+      CallDecl.Command(
+        ProviderCommand.Editor(EditorCommand.Move),
+        PostedJson("x")
+      ),
+      pklOnly = Set("kind")
+    )
+    check("PostedJson", PostedJson("x"))
     check("SequenceCall", CallDecl.Sequence(Nil), pklOnly = Set("kind"))
     check("Attr", Part.Attr("x"))
     check("Whole", Part.Whole)
@@ -417,7 +427,12 @@ class WireShapeSuite extends munit.FunSuite {
       caseNames[Window] -> Set("Raw", "Statistics"),
       caseNames[Choice[Window]] - "Fixed" ->
         Set("Chosen", "MemberChosen", "ChosenNodes"),
-      caseNames[CallDecl] -> Set("ServiceCall", "SetVarCall", "SequenceCall")
+      caseNames[CallDecl] -> Set(
+        "ServiceCall",
+        "SetVarCall",
+        "CommandCall",
+        "SequenceCall"
+      )
     )
     families.foreach { (scalaNames, pklClasses) =>
       pklClasses.foreach { cls =>
