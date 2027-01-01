@@ -270,7 +270,7 @@ lazy val `fh-ha` = project
       "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
       "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
       // TestControl.executeEmbed: simulated time for a suite about pacing.
-      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
+      "org.typelevel" %% "cats-effect-testkit" % "3.7.2" % Test,
       // Reads a drawn chart back, and is the oracle's fake page in
       // `fh-dashboard-view`: the page GET parsed and patched by id as the
       // browser would, to compare with a fresh render.
