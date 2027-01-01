@@ -171,7 +171,7 @@ flowchart TB
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["Providers · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer<br/>Rolls: names a key once the answer<br/>it asked holds no more (Snapshots.rolled)"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>an answer holds until its bucket rolls"]
+    HIST["History · series cache<br/>(entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>an answer holds until its bucket rolls"]
     CHART["ChartSvg.draw<br/>a pure function, series to SVG (ADR 0032)"]
   end
 
