@@ -10,7 +10,6 @@ import api.homeassistant.ws.protocol.server.Event
 import cats.effect.{IO, Resource}
 import fs2.Stream
 import io.circe.{Decoder, Json}
-import perok.ha.GetStatesData
 
 import java.time.Instant
 
@@ -73,8 +72,6 @@ trait HomeAssistantApi[F[_]] {
       target: ServiceTarget,
       serviceData: Json
   ): F[Json]
-
-  def getStates: F[List[GetStatesData]]
 
   def getServices: F[Json]
 
@@ -194,9 +191,6 @@ object HomeAssistantApi {
           serviceData: Json
       ): IO[Json] =
         in.sendCommand(`call_service`(domain, service, serviceData, target))
-
-      def getStates: IO[List[GetStatesData]] =
-        in.sendCommand(`get_states`())
 
       def historyDuringPeriod(
           start: Instant,

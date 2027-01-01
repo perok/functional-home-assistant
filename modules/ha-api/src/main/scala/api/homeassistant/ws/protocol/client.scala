@@ -1,7 +1,6 @@
 package api.homeassistant.ws.protocol
 
 import cats.effect.IO
-import api.DocumentJson
 import api.homeassistant.ServiceTarget
 import api.homeassistant.ws.domain.*
 import api.homeassistant.ws.protocol.client.CommandPhase.unsubscribe_events
@@ -12,7 +11,6 @@ import io.circe.*
 import io.circe.derivation.ConfiguredEncoder
 import io.circe.syntax.*
 import cats.syntax.all.*
-import perok.ha.GetStatesData
 
 import java.time.Instant
 
@@ -161,16 +159,6 @@ object client {
     case class `frontend/get_icons`(category: String)
         extends CommandPhase
         with CommandResponse.AsResult[Json] derives ConfiguredEncoder
-
-    // https://developers.home-assistant.io/docs/api/websocket#fetching-states
-    // Same representation as REST `/api/states`, hence the shared schema.
-    case class `get_states`()
-        extends CommandPhase
-        with CommandResponse.AsResult[List[GetStatesData]](using
-          DocumentJson.circeDecoderFor(using
-            smithy4s.Schema.list(GetStatesData.schema)
-          )
-        ) derives ConfiguredEncoder
 
     // https://developers.home-assistant.io/docs/api/websocket#render-a-template
     // A subscription that re-pushes on every referenced change; a one-shot

@@ -1,7 +1,3 @@
-addSbtPlugin(
-  "com.disneystreaming.smithy4s" % "smithy4s-sbt-codegen" % "0.19.12"
-)
-
 addSbtPlugin("org.typelevel" % "sbt-tpolecat" % "0.5.6")
 addSbtPlugin("nl.gn0s1s" % "sbt-dotenv" % "3.3.0")
 // sbt-dotenv sets the JVM environment through JNA and expects sbt to ship it;

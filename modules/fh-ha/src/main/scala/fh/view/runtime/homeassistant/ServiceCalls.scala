@@ -1,14 +1,13 @@
 package fh.view.runtime.homeassistant
 
-import api.DocumentJson
 import api.homeassistant.{HomeAssistantApi, ServiceTarget, Unanswered}
-import api.homeassistant.rest.restApi
 import cats.effect.IO
+import cats.syntax.all.*
 import fh.view.FHError
 import io.circe.Json
 import org.http4s.client.Client
-import org.http4s.{Request, Uri}
-import smithy4s.http.RawErrorResponse
+import org.http4s.headers.{Authorization, `Content-Type`}
+import org.http4s.{AuthScheme, Credentials, MediaType, Method, Request, Uri}
 
 import java.io.IOException
 import java.net.ConnectException
@@ -53,19 +52,25 @@ object ServiceCalls {
   def overRest(client: Client[IO], core: Uri): CallAs =
     token =>
       (domain, service, target, serviceData) =>
-        restApi(client, core, token)
-          .use(
-            _.postServiceApi(
-              domain,
-              service,
-              DocumentJson.toDocument(
-                serviceData.deepMerge(target.json)
-              )
+        client
+          .run(
+            Request[IO](
+              Method.POST,
+              core / "api" / "services" / domain / service
             )
+              // The target's fields at the top level, beside the service's own.
+              .withEntity(serviceData.deepMerge(target.json).noSpaces)
+              .withContentType(`Content-Type`(MediaType.application.json))
+              .putHeaders(
+                Authorization(Credentials.Token(AuthScheme.Bearer, token))
+              )
           )
-          .void
+          .use(answer =>
+            answer.bodyText.compile.string
+              .flatMap(said => refusal(answer.status.code, said).raiseError)
+              .unlessA(answer.status.isSuccess)
+          )
           .adaptError {
-            case e: RawErrorResponse => refusal(e)
             // Never sent, so nothing can have run.
             case e: (ConnectException | HttpConnectTimeoutException) => e
             case e: IOException => new Unanswered(e)
@@ -75,12 +80,12 @@ object ServiceCalls {
     * message; a service's `Unauthorized` is a 401, which means "not allowed"
     * only because `UserCalls` refreshes a token before it expires.
     */
-  private[runtime] def refusal(e: RawErrorResponse): FHError = {
+  private def refusal(status: Int, body: String): FHError = {
     val said = io.circe.parser
-      .parse(e.body)
+      .parse(body)
       .toOption
       .flatMap(_.hcursor.get[String]("message").toOption)
-    FHError.badCondition(e.code match {
+    FHError.badCondition(status match {
       case 401  => "Home Assistant does not allow you to do that."
       case code =>
         said.getOrElse(s"Home Assistant refused the action (HTTP $code).")
