@@ -6,7 +6,8 @@ import fh.view.FHError
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
 import fh.view.model.{NodeId, Step}
 
-import io.circe.Json
+import io.circe.parser.decode
+import io.circe.{Codec, Json}
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -59,18 +60,18 @@ object Staged {
       Staged(FailedVersion, "Chart unavailable", isLabel = true)
 }
 
-/** Who answers a fetch. `ofSession`: each session an answer of its own
-  * ([[SessionProvider]]), so whatever reads one is per viewer, as what reads a
-  * variable is; else everyone alike.
+/** What a page is answered by. `ofSession`: each session has an instance of its
+  * own ([[SessionProvider]]), so whatever reads one is per viewer, as what
+  * reads a variable is; else everyone is answered alike.
   */
-enum FetchProvider(val name: String, val ofSession: Boolean) derives CanEqual {
-  case History extends FetchProvider("history", ofSession = false)
-  case Draft extends FetchProvider("draft", ofSession = true)
+enum Provider(val name: String, val ofSession: Boolean) derives CanEqual {
+  case History extends Provider("history", ofSession = false)
+  case Editor extends Provider("editor", ofSession = true)
 }
 
 /** A fetch as a provider answers it: decoded typed, with any node variable's
   * choice already made. A closed sum, not a registry: adding a provider is a
-  * case here, an arm in [[FetchResolver]], a decoder on
+  * case here, an arm in [[Providers]], a decoder on
   * `fh.view.model.FetchTemplate`, and a typed class in its component's Pkl
   * module.
   */
@@ -80,41 +81,35 @@ enum FetchRequest derives CanEqual {
   /** Of the text one session has unsaved, so its own instance answers
     * ([[SessionProvider]]).
     */
-  case Draft(question: DraftQuestion)
+  case Editor(fetch: EditorFetch)
 
-  def provider: FetchProvider = this match
-    case _: History => FetchProvider.History
-    case _: Draft   => FetchProvider.Draft
+  def provider: Provider = this match
+    case _: History => Provider.History
+    case _: Editor  => Provider.Editor
 }
 
-/** What a page asks about the text its viewer has unsaved. */
-enum DraftQuestion derives CanEqual {
+/** What a page asks of the editor's provider. */
+enum EditorFetch derives CanEqual {
 
-  /** What can be done to the card whose first character stands there, both
-    * counted from 1.
-    */
-  case Card(file: String, line: Int, column: Int)
+  /** What can be done to the card whose first character stands there. */
+  case Card(at: TextPlace)
 
   /** Which draft it is, and why neither the site nor its text is built. */
   case Build
 }
 
-object DraftQuestion {
+/** A character of a file of the workspace, both counted from 1. */
+final case class TextPlace(file: String, line: Int, column: Int)
+    derives Codec.AsObject,
+      CanEqual
 
-  /** `<file>:<line>:<column>`, as a page posts it; a file's name may hold
-    * anything.
-    */
-  def card(at: String): Option[DraftQuestion] = at match {
-    case Place(file, line, column) =>
-      (line.toIntOption, column.toIntOption).mapN(Card(file, _, _))
-    case _ => None
-  }
+object TextPlace {
 
-  /** Why `at` names no card. */
-  def refused(at: String): Option[String] =
-    Option.when(card(at).isEmpty)(s"'$at' is not <file>:<line>:<column>")
-
-  private val Place = """(.+):(\d+):(\d+)""".r
+  /** As a page posts one, which is a variable's text. */
+  def posted(json: String): Either[String, TextPlace] =
+    decode[TextPlace](json).leftMap(_ =>
+      s"'$json' is not {\"file\": …, \"line\": …, \"column\": …}"
+    )
 }
 
 /** A fetch as the dashboard declares it: the source key its answers are logged
@@ -151,17 +146,17 @@ object FetchKey {
   * alike: a stage is a function of an answer, and a version names an answer, so
   * nothing about a provider has to be known to share one.
   */
-final class FetchResolver private (
+final class Providers private (
     history: History,
     chart: ChartDraw,
-    staged: SharedCache[FetchResolver.StageKey, String],
-    draft: Option[SessionProvider[DraftQuestion]]
+    staged: SharedCache[Providers.StageKey, String],
+    editor: Option[SessionProvider[EditorFetch]]
 ) {
-  import FetchResolver.StageKey
+  import Providers.StageKey
 
-  /** As one session asks: what is shared, and its own `draft`. */
-  def withDraft(draft: SessionProvider[DraftQuestion]): FetchResolver =
-    new FetchResolver(history, chart, staged, Some(draft))
+  /** As one session asks: what is shared, and its own `editor`. */
+  def withEditor(editor: SessionProvider[EditorFetch]): Providers =
+    new Providers(history, chart, staged, Some(editor))
 
   /** `keys` are the declarations closed into `request`, which its provider
     * ticks.
@@ -174,12 +169,12 @@ final class FetchResolver private (
     request match {
       case FetchRequest.History(entityId, window) =>
         history.answer(identity, entityId, window, keys)
-      case FetchRequest.Draft(question) =>
-        draft
+      case FetchRequest.Editor(fetch) =>
+        editor
           .liftTo[IO](
-            FHError(403, "the unsaved text is an admin's to ask about")
+            FHError(403, "the editor is an admin's")
           )
-          .flatMap(_.answer(question, keys))
+          .flatMap(_.answer(fetch, keys))
     }
 
   /** Tells `rolled` of each key asked under as its answer is about to move, for
@@ -210,7 +205,7 @@ final class FetchResolver private (
   private[fetch] def keys: IO[Set[StageKey]] = staged.keys
 }
 
-object FetchResolver {
+object Providers {
 
   /** Who asked, and what: identity is part of it because what a provider
     * answers may depend on who reads.
@@ -236,7 +231,7 @@ object FetchResolver {
       chart: ChartDraw = ChartStage.svg,
       failureTtl: FiniteDuration = SharedCache.FailureTtl,
       onFailure: SharedCache.OnFailure[StageKey] = SharedCache.ignore
-  ): IO[FetchResolver] =
+  ): IO[Providers] =
     SharedCache
       .create[StageKey, String](
         (added, other) =>
@@ -244,5 +239,5 @@ object FetchResolver {
         failureTtl,
         onFailure
       )
-      .map(new FetchResolver(history, chart, _, None))
+      .map(new Providers(history, chart, _, None))
 }

@@ -250,7 +250,7 @@ final case class ValueExpr(
       case Value.Entity(_, Part.State, _, _) => plain(ValueType.Text)
       case Value.Entity(_, _: Part.Attr, _, _) => plain(ValueType.Dyn)
       case Value.Entity(_, Part.Whole, _, _)   => plain(ValueType.Entity)
-      case Value.Fetch(_)                      => plain(ValueType.Series)
+      case Value.Fetch(f)                      => plain(f.output)
       case Value.Var(_)                        => plain(ValueType.Text)
       case Value.Posted(_, t)                  => plain(t)
       case Value.Present(_, when, of)          =>
@@ -652,11 +652,12 @@ object ValueType:
         takes(in == List(Bool), "a list of bools", Bool)
       case Step.IndexOfTrue =>
         takes(in == List(Bool), "a list of bools", Int)
-      case _: Step.Compare   => takes(numberLike(in), "a number or text", Bool)
-      case _: Step.Inside    => takes(in == Text, "text", Bool)
-      case Step.Not          => takes(in == Bool, "a bool", Bool)
-      case _: Step.First     => takes(in == List(Text), "a list of ids", Text)
-      case Step.Json         => takes(in == Series, "a fetch's series", Json)
+      case _: Step.Compare => takes(numberLike(in), "a number or text", Bool)
+      case _: Step.Inside  => takes(in == Text, "text", Bool)
+      case Step.Not        => takes(in == Bool, "a bool", Bool)
+      case _: Step.First   => takes(in == List(Text), "a list of ids", Text)
+      case Step.Json       =>
+        takes(in == Series || in == Json, "a fetch's answer", Json)
       case Step.JsonText     => takes(in == Json, "json", Text)
       case _: Step.Chart     => takes(in == Series, "a fetch's series", TextRaw)
       case Step.ThemeClasses => takes(in == Text, "text", Text)
@@ -1049,7 +1050,7 @@ object Step:
   case object ThemeClasses extends Stage
 
   /** What a fetch's answer becomes, a fetch slot's first step. A closed set, so
-    * a new one is a case here and in `FetchResolver.run`.
+    * a new one is a case here and in `Providers.run`.
     */
   sealed trait FetchStage extends Stage
 

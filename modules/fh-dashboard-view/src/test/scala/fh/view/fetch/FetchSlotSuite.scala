@@ -198,13 +198,13 @@ class FetchSlotSuite extends DumpOnTimeout {
       fetches: Ref[IO, Int],
       draws: Ref[IO, Int],
       failWidth: Option[Int] = None
-  ): IO[FetchResolver] =
+  ): IO[Providers] =
     for {
       history <- History.create(
         source((_, _) => fetches.update(_ + 1).as(Nil)),
         now = IO.pure(Instant.EPOCH)
       )
-      r <- FetchResolver.create(
+      r <- Providers.create(
         history,
         (_, style) =>
           draws.update(_ + 1) *>
@@ -254,7 +254,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         },
         now = IO.pure(Instant.EPOCH)
       )
-      r <- FetchResolver.create(
+      r <- Providers.create(
         history,
         (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
       )
@@ -389,7 +389,7 @@ class FetchSlotSuite extends DumpOnTimeout {
     val err = io.circe.parser
       .decode[FetchTemplate]("""{"provider": "forecast"}""")
       .fold(_.getMessage, t => fail(s"decoded $t"))
-    assert(err.contains("unknown fetch provider"), clue = err)
+    assert(err.contains("unknown provider"), clue = err)
     assert(err.contains("history"), clue = err)
   }
 

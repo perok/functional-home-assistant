@@ -11,7 +11,7 @@ import scala.concurrent.duration.FiniteDuration
   */
 trait SessionProvider[-Q] {
 
-  /** `keys` as [[FetchResolver.answer]] has them, for its instance to tell of.
+  /** `keys` as [[Providers.answer]] has them, for its instance to tell of.
     */
   def answer(question: Q, keys: Iterable[FetchKey]): IO[Answer]
 }

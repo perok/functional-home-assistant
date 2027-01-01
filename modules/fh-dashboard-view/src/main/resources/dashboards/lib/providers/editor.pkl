@@ -1,18 +1,18 @@
-/// The `draft` provider, as `p.draft`: the dashboards' text as the viewer has it
+/// The `editor` provider, as `p.editor`: the dashboards' text as the viewer has it
 /// in the editor, saved or not. Each page has a text of its own, kept while a
 /// card there reads it and two minutes on. An admin alone is answered; anyone
 /// else's card reads `{"error": …}`, whatever its island's `access` is.
 ///
 /// An answer is JSON for a script, and is given again when the text changes.
-module providers.draft
+module providers.editor
 
 import "../core/slot.pkl" as slotMod
 import "../core/variable.pkl" as varMod
 
 /// What can be done to one card of the text.
 class CardFetch extends slotMod.Fetch {
-  provider = "draft"
-  question: "card" = "card"
+  provider = "editor"
+  name: "card" = "card"
   hidden variable: varMod.Variable
   fixed at: String = variable.name
 }
@@ -20,8 +20,8 @@ class CardFetch extends slotMod.Fetch {
 /// Which draft it is, and why the site as saved, and the text as it is, are not
 /// built.
 class BuildFetch extends slotMod.Fetch {
-  provider = "draft"
-  question: "build" = "build"
+  provider = "editor"
+  name: "build" = "build"
 }
 
 /// `{"draft": …, "site": …, "text": …}`: the draft's name, under which the
@@ -30,7 +30,7 @@ class BuildFetch extends slotMod.Fetch {
 const hidden build: BuildFetch = new {}
 
 /// What can be done to the card that stands where `picked` says,
-/// `site.pkl:12:5`: the file, the line and the column of its first character. A
+/// `{"file": "site.pkl", "line": 12, "column": 5}`: its first character. A
 /// card's script chooses that with [[varMod.Variable.choosePosted]]. Nothing is
 /// asked while `picked` has no value.
 const function card(picked: varMod.Variable): CardFetch = new { variable = picked }

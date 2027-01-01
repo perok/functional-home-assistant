@@ -6,7 +6,7 @@ module components.admin
 import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
-import "../providers/draft.pkl" as draftMod
+import "../providers/editor.pkl" as editorMod
 
 /// The editor of the dashboards' files, with its preview. It fills what the page
 /// has left, and wants a page of its own:
@@ -32,7 +32,7 @@ class Editor extends nodeMod.Node {
   }
   slots {
     told.of(new slotMod.Reading {
-      source = new slotMod.FetchRead { fetch = draftMod.build }
+      source = new slotMod.FetchRead { fetch = editorMod.build }
       steps { new simpleMod.JsonStage {}; new simpleMod.JsonTextStep {} }
     })
   }

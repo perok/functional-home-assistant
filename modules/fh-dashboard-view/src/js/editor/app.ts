@@ -294,7 +294,7 @@ function loadPreview() {
 }
 previewSel.addEventListener("change", () => { card.forget(); loadPreview() })
 
-/** What the server says of the draft (`p.draft.build`). */
+/** What the server says of the draft (`p.editor.build`). */
 async function tellDraft(told: { draft: string; site: BuildError | null; text: BuildError | null } | { error: string }) {
   if (!("draft" in told)) { setMsg("this page has no preview: the server could not open one"); return }
   siteError = told.site

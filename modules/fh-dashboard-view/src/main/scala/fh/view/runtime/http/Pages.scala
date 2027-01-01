@@ -25,7 +25,7 @@ import fh.view.runtime.session.{
   Tenure
 }
 import fh.view.telemetry.Meters
-import fh.view.fetch.{FetchResolver, FetchSnapshot}
+import fh.view.fetch.{Providers, FetchSnapshot}
 import fs2.concurrent.Signal
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -49,7 +49,7 @@ private[runtime] final class Pages(
     healthy: Signal[IO, Boolean],
     windows: Server.SessionWindows,
     // What answers the page a session is minted for, by its `conn`.
-    fetchesFor: String => IO[Option[FetchResolver]],
+    fetchesFor: String => IO[Option[Providers]],
     tracer: Tracer[IO],
     meters: Meters,
     logger: Logger[IO]

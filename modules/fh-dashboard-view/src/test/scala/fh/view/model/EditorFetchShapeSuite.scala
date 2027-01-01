@@ -5,11 +5,11 @@ import fh.view.testkit.DashboardBuilders.declared
 import fh.view.testkit.{Sets, Slots, TestCard}
 import io.github.iltotore.iron.autoRefine
 
-/** Where a card may show what its page is told of the draft: in a slot of its
+/** Where a card may show what its page is told by the editor: in a slot of its
   * own, as JSON, asked by a variable that is declared. Everywhere else one
   * answer would be shared by every viewer.
   */
-class DraftFetchSuite extends munit.FunSuite {
+class EditorFetchShapeSuite extends munit.FunSuite {
 
   private val asked = Value.Fetch(FetchTemplate.Card("picked"))
 
@@ -17,7 +17,9 @@ class DraftFetchSuite extends munit.FunSuite {
 
   private def shown(
       expr: ValueExpr,
-      vars: List[Dashboard.Declaration] = declared("picked" -> "site.pkl:1:1")
+      vars: List[Dashboard.Declaration] = declared(
+        "picked" -> """{"file":"site.pkl","line":1,"column":1}"""
+      )
   ): Dashboard =
     Dashboard(
       cards = Sets.cards + ("peek" -> TestCard("<code>{{answer}}</code>")),
@@ -45,20 +47,20 @@ class DraftFetchSuite extends munit.FunSuite {
     refused(shown(json, Nil), "which no ancestor declares")
     refused(
       shown(json, declared("picked" -> "nowhere")),
-      "'nowhere' is not <file>:<line>:<column>"
+      "'nowhere' is not {"
     )
   }
 
   test("it is no series, for a chart or for an expression") {
     refused(
       shown(ValueExpr(asked, List(Step.Chart(ChartStyle(width = 600))))),
-      "draws the draft as a chart"
+      "draws 'editor.card(picked)' as a chart"
     )
     refused(
       shown(
         ValueExpr(Value.Cel("size(past)", Map("past" -> ValueExpr(asked))))
       ),
-      "reads the draft in an input"
+      "reads 'editor.card(picked)' in an input"
     )
   }
 
@@ -78,7 +80,7 @@ class DraftFetchSuite extends munit.FunSuite {
           )
         )
       ),
-      "reads the draft, whose answer is one page's own"
+      "reads the editor, whose answer is one page's own"
     )
   }
 }

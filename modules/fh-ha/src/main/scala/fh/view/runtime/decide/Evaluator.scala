@@ -280,7 +280,7 @@ private[view] object Evaluator {
       outer: Map[String, Named]
   ): Built[Named] = e.source match
     case Value.Fetch(f) if e.steps.isEmpty =>
-      Right(Named((_, in) => in.fetched(f), ValueType.Series))
+      Right(Named((_, in) => in.fetched(f), f.output))
     case _ =>
       compile(e, scope, outer).map { c =>
         val run = c.run

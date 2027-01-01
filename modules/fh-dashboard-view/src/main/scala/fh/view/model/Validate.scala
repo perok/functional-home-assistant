@@ -1,6 +1,6 @@
 package fh.view.model
 
-import fh.view.fetch.DraftQuestion
+import fh.view.fetch.TextPlace
 import fh.view.runtime.decide.{Cel, Steps}
 import fh.view.runtime.render.Templates
 import cats.syntax.all.*
@@ -171,18 +171,18 @@ private[model] object Validate:
           src.allInputs
             .map(_.source)
             .collect {
-              case Value.Fetch(f) if f.provider.ofSession =>
+              case Value.Fetch(f) if f.output != ValueType.Series =>
                 askErrors(nodeId, name, f, scope) :+
-                  s"$nodeId: slot '$name' reads the draft in an input, which " +
-                  "is a series — show its answer in a slot of its own, as json"
+                  s"$nodeId: slot '$name' reads '${f.key}' in an input, which " +
+                  "takes a series — show its answer in a slot of its own, as json"
               case Value.Fetch(f) => askErrors(nodeId, name, f, scope)
             }
             .flatten
       }
 
     /** A chosen window's `by` ([[chosenErrors]]); every window it could pick is
-      * one HA answers. The draft's variable is declared, at a value it takes. A
-      * viewer's value is checked at the write.
+      * one HA answers. The editor's variable is declared, at a value it takes.
+      * A viewer's value is checked at the write.
       */
     def askErrors(
         nodeId: String,
@@ -204,11 +204,11 @@ private[model] object Validate:
             scope
               .get(by)
               .flatten
-              .flatMap(DraftQuestion.refused)
+              .flatMap(TextPlace.posted(_).left.toOption)
               .map(why =>
                 s"$at reads the variable '$by' at its declared value: $why"
               )
-        case _: FetchTemplate.Draft => Nil
+        case _: FetchTemplate.Editor => Nil
 
     def undeclared(
         at: String,
@@ -317,10 +317,10 @@ private[model] object Validate:
                 "name the fetch as an input of a slot that reads state"
             )
         val drawn = (template, src.expr.steps) match
-          case (f, (_: Step.Chart) :: _) if f.provider.ofSession =>
+          case (f, (_: Step.Chart) :: _) if f.output != ValueType.Series =>
             Some(
-              s"$nodeId: slot '$name' draws the draft as a chart — show its " +
-                "answer as json"
+              s"$nodeId: slot '$name' draws '${f.key}' as a chart, which takes " +
+                "a series — show its answer as json"
             )
           case _ => None
         askErrors(nodeId, name, template, scope) ++ stageError ++ drawn

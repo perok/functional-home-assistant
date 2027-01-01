@@ -4,7 +4,7 @@ import cats.effect.std.Queue
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{CardEdits, Minifier}
-import fh.view.fetch.{DraftQuestion, FetchKey, SessionProvider}
+import fh.view.fetch.{EditorFetch, FetchKey, SessionProvider, TextPlace}
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import io.circe.Json
@@ -15,7 +15,7 @@ import scala.concurrent.duration.*
 /** What a page is answered about its viewer's unsaved text, and when it is told
   * to ask again.
   */
-class DraftProviderSuite extends CatsEffectSuite {
+class EditorProviderSuite extends CatsEffectSuite {
 
   override val munitIOTimeout: Duration = 2.minutes
 
@@ -26,14 +26,14 @@ class DraftProviderSuite extends CatsEffectSuite {
   private final class Asking(
       val ws: Workspace,
       val draft: Draft,
-      provider: SessionProvider[DraftQuestion],
+      provider: SessionProvider[EditorFetch],
       val told: Queue[IO, List[FetchKey]]
   ) {
-    def answer(question: DraftQuestion): IO[Json] =
+    def answer(question: EditorFetch): IO[Json] =
       provider.answer(question, List(key)).map(_.data)
 
     def card(file: String, line: Int, column: Int): IO[CardEdits.Can] =
-      answer(DraftQuestion.Card(file, line, column))
+      answer(EditorFetch.Card(TextPlace(file, line, column)))
         .flatMap(can => IO.fromEither(can.as[CardEdits.Can]))
 
     def isTold: IO[Unit] = told.take.assertEquals(List(key))
@@ -55,7 +55,7 @@ class DraftProviderSuite extends CatsEffectSuite {
         Logging.console.getLoggerFromName("draft")
       )
       told <- Queue.unbounded[IO, List[FetchKey]].toResource
-      provider <- DraftProvider.open(Resource.pure(draft))(told.offer)
+      provider <- EditorProvider.open(Resource.pure(draft))(told.offer)
     } yield Asking(ws, draft, provider, told)).use(f)
 
   // `c.title("at home")`, the first of two in home.pkl.
@@ -103,7 +103,7 @@ class DraftProviderSuite extends CatsEffectSuite {
   test("a page is told which draft it has, and why nothing is built") {
     asking { a =>
       val why = a
-        .answer(DraftQuestion.Build)
+        .answer(EditorFetch.Build)
         .map(_.hcursor)
         .map(c =>
           (
@@ -134,11 +134,14 @@ class DraftProviderSuite extends CatsEffectSuite {
   ) {
     asking(a =>
       a.card("home.pkl", line, column) *> (1 to 200).toList.traverse_(_ =>
-        DraftProvider
+        EditorProvider
           .open(Resource.pure(a.draft))(a.told.offer)
           .use(p =>
-            p.answer(DraftQuestion.Build, List(key)) *>
-              p.answer(DraftQuestion.Card("home.pkl", line, column), List(key))
+            p.answer(EditorFetch.Build, List(key)) *>
+              p.answer(
+                EditorFetch.Card(TextPlace("home.pkl", line, column)),
+                List(key)
+              )
               *> IO.sleep(2.millis)
           )
       ) *> a.nothingTold

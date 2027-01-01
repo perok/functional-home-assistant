@@ -11,7 +11,7 @@ import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
 import fh.view.runtime.http.{AssetCache, Server}
 import fh.view.runtime.editor.{
   Draft,
-  DraftProvider,
+  EditorProvider,
   DraftRoutes,
   EditorRoutes,
   LanguageServer
@@ -482,7 +482,7 @@ object ServerApp extends IOApp {
       )
       // They serve a draft's pages with the server, which opens drafts by them.
       draftRoutes <- Deferred[IO, DraftRoutes].toResource
-      pageDrafts = DraftProvider.open(
+      pageEditor = EditorProvider.open(
         draftRoutes.get.toResource.flatMap(_.opened)
       )
       server <- Server.fromFeed(
@@ -507,7 +507,7 @@ object ServerApp extends IOApp {
         windows = edges.sessionWindows,
         minifier = edges.minifier,
         historyClock = edges.historyClock,
-        drafts = pageDrafts
+        editor = pageEditor
       )
       editor = new EditorRoutes(
         workspace,
@@ -525,7 +525,7 @@ object ServerApp extends IOApp {
       adminSite <- LiveSite
         .of(Map.empty, Map.empty, SitePaths.flat(None), None)
         .toResource
-      adminServer <- server.beside("admin", adminSite, Some(pageDrafts))
+      adminServer <- server.beside("admin", adminSite, Some(pageEditor))
       loaded <- AdminPages.load(adminSite, edges.minifier).memoize.toResource
       admin = new AdminPages(
         AdminSite.pages,

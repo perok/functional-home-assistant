@@ -17,7 +17,7 @@ import org.typelevel.ci.CIString
 
 /** The editor's preview: the site with what the author has not saved
   * ([[Draft]]). One belongs to one page with the editor, and lasts as long as
-  * that page's provider keeps it ([[DraftProvider]]).
+  * that page's provider keeps it ([[EditorProvider]]).
   */
 private[runtime] final class DraftRoutes(
     gate: AuthGate,

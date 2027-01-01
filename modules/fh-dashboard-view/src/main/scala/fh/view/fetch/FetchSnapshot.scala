@@ -80,7 +80,7 @@ object FetchSnapshot {
     * not the render's; the caches bound each wait.
     */
   def resolve(
-      resolver: FetchResolver,
+      resolver: Providers,
       reads: List[SlotRead],
       vars: Map[NodeId, Map[String, String]],
       identity: FetchIdentity

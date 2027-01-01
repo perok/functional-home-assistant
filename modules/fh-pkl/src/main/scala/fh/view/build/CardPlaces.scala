@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.fetch.TextPlace
 import io.circe.Codec
 import org.pkl.core.ast.member.ObjectMember
 import org.pkl.core.{Evaluator, EvaluatorImpl, ModuleSource}
@@ -45,9 +46,8 @@ object CardPlaces {
   ) derives Codec.AsObject
 
   /** The first character of an item of a list, both counted from 1. */
-  final case class Item(file: String, line: Int, column: Int)
-      derives Codec.AsObject,
-        CanEqual
+  type Item = TextPlace
+  val Item: TextPlace.type = TextPlace
 
   type Places = Map[String, Place]
 

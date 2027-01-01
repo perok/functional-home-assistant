@@ -34,7 +34,7 @@ import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
-import fh.view.fetch.{DraftQuestion, FetchKey, FetchSnapshot}
+import fh.view.fetch.{FetchKey, FetchSnapshot, TextPlace}
 import fh.view.history.Series
 import fh.view.model.{
   Choosing,
@@ -568,7 +568,7 @@ class Renderer(val validated: Dashboard.Validated) {
       vars: Map[String, String]
   ): Option[String] = f match
     case FetchTemplate.Card(at) =>
-      vars.get(at).flatMap(DraftQuestion.refused)
+      vars.get(at).flatMap(TextPlace.posted(_).left.toOption)
     case FetchTemplate.History(_, c @ Choice.Chosen(by, cases, _))
         if c.refusesUntaken =>
       val read = dashboard.answer(Map.empty, Evaluator.Lookup.of(vars))(by)

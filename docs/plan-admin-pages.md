@@ -1,7 +1,7 @@
 # Plan: admin pages, and the editor as a card
 
-- **Status:** in flight; steps 1 to 4 are built.
-- **Touches:** ADR 0002 (sites), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
+- **Status:** in flight; steps 1 to 5 are built, step 6 is being built.
+- **Touches:** ADR 0002 (sites), 0019 and 0024 (presses), 0023 (access), 0031 (fetches), 0033 (variables), 0037 (the editor).
 
 ## What it is for
 
@@ -32,11 +32,11 @@
 
 A provider is shared, as history is, or has an instance per session (ADR 0031, decision 6), and a
 question's parameter may be what the page posts, set as a variable's value (ADR 0033). The draft is the
-first of the second kind, asked with `p.draft.card(picked)`: what can be done to the card standing at
-`<file>:<line>:<column>`. A pick made while another is asked about takes its place, as a variable has one
+first of the second kind, asked with `p.editor.card(picked)`: what can be done to the card standing at
+`{file, line, column}`. A pick made while another is asked about takes its place, as a variable has one
 value.
 
-Step 5 adds `p.draft.build` beside it.
+Step 5 adds `p.editor.build` beside it.
 
 ### 3. The editor is a card
 
@@ -56,7 +56,7 @@ Its page is `/d/admin/edit`, under a key no other site can use, and nothing lead
 
 ### 5. The editor's answers come on the page's stream
 
-**The draft and what does not compile, built:** `p.draft.build`, which the editor's card shows, in place of
+**The draft and what does not compile, built:** `p.editor.build`, which the editor's card shows, in place of
 the two streams the editor held open itself. The draft is the page's own, opened through `DraftRoutes`
 (ADR 0037).
 
@@ -65,25 +65,59 @@ that waits is said in a toast (ADR 0011).
 
 **A save of a file changed elsewhere, built:** it is refused once (ADR 0037).
 
-**Left: what the editor still asks by requests of its own.** They go the way every card's do, on the page's
-stream, so what is said of a slow or lost connection is said of these too.
+**Left: what the editor still asks by requests of its own.** They become fetches and commands of the
+`editor` provider, on the page's stream or as a press, so what is said of a slow or lost connection is said
+of these too.
 
-1. *What can be done to the picked card, and the changes themselves* (move, add, set, option). A pick is one
-   press, where it is five or six requests today. The browser numbers the texts it sends, so an answer says
-   which one it is of.
-2. *The cards there are to add*, asked for while *Add…* is open, and given again when the home or a file they
-   are read from changes.
-3. *The workspace's files, and the text of the open one*, given again when one changes on the disk, which the
-   server watches already. What is unsaved is not replaced; the refused save is for that.
+### 6. A provider has fetches and commands
 
-Saving, and sending the unsaved text, are writes. A fetch cannot be one: the server decides when it is
-asked, and asks again after a reconnect. **Under discussion:** what a provider takes from a press, and what
-that and a fetch are called.
+- **A fetch** gets something, as today: the server keeps its answer current while a card shows it, and asks
+  again whenever it needs to.
+- **A command** runs once, at a press, and is never repeated by the server. It is a third kind of
+  `CallDecl` beside `Service` and `SetVar`, so `.then(…)`, the busy state and a refusal are a tap's.
+- **A command has an output**, given in the answer to that press, to the card that pressed. Moving a card
+  changes nothing on the server: it gives back a change of the text, to be done once to the text that was
+  sent (ADR 0037). As a fetch, its answer would move with the text it changed, and be done again.
+- **Input and output are typed.** A picked card is one value, `{file, line, column}`, in place of the text
+  `file:line:column` and the rules `Validate` and `Renderer` have for it. The build knows what an answer is;
+  today it takes every one for a history series, and refuses the draft by a rule of its own. An output that
+  can come late says what it is of, in a field like any other.
+- **Checked three times:** Pkl offers only what a provider has; the build holds name, input and output to
+  what the provider declares; the press checks who presses and what is posted.
+
+**One instance answers both, and owns its state**, so a fetch sees what a command wrote. `FetchResolver`,
+which finds the instance and keeps the drawn charts, becomes `Providers`.
+
+| Provider | Instances | State | Fetches | Commands |
+|---|---|---|---|---|
+| `history` | one, shared | cached series, when each is due | `of` | none |
+| `editor` | one per session that uses it | unsaved text, last build, card list | `card`, `build`, `files`, `cards` | `move`, `add`, `set`, `option`, `write`, `save` |
+
+The `draft` provider becomes `editor`, `p.editor`, since it has the files and saving too: what the card
+`c.admin.editor` talks to. A draft is the site with what is unsaved, which the provider holds.
+
+An instance per session closes by its own clock, as now (ADR 0031, decision 6); a command counts as use.
+
+**Outside the providers:** Home Assistant's live state, a viewer's variables, and the held answers, which are
+copies of what a provider said, for deciding without waiting. Home Assistant's services stay `Service`: their
+targets are expanded by Home Assistant, and they run as the person. The list of providers stays closed, in
+the add-on's code.
+
+A PR each:
+
+1. *The shape*, and the name `editor`, with today's three fetches moved over: built. Nothing an author sees changes.
+2. *Picking and changing a card*: `move`, `add`, `set`, `option`, the first commands. A pick is one press,
+   where it is five or six requests today.
+3. *The card list, the files, the unsaved text and saving.* The list is asked for while *Add…* is open. The
+   files are given again when one changes on the disk; what is unsaved is not replaced, and the refused save
+   is for that. This plan is deleted here.
 
 ## Settled elsewhere
 
 - `admin` is the built-in site's key, for good: the add-on always brings it.
 
 ## Not in this plan
+
+Whether Home Assistant's live state should be a provider too, to be looked at later.
 
 Several sites of the author's own (#917), more admin pages, and pushed fetch providers (#774).

@@ -1,32 +1,30 @@
 package fh.view.runtime.editor
 
 import cats.effect.{IO, Ref, Resource}
-import fh.view.build.CardPlaces
-import fh.view.fetch.{Answer, DraftQuestion, FetchKey, SessionProvider}
+import fh.view.fetch.{Answer, EditorFetch, FetchKey, SessionProvider}
 import fs2.concurrent.Signal
 
 /** Answers what a page asks about its viewer's unsaved text, of a [[Draft]] of
   * its own. An answer that moves is told of once: whoever still shows it asks
   * again (ADR 0031).
   */
-private[runtime] object DraftProvider {
+private[runtime] object EditorProvider {
 
-  def open(draft: Resource[IO, Draft]): SessionProvider.Open[DraftQuestion] =
+  def open(draft: Resource[IO, Draft]): SessionProvider.Open[EditorFetch] =
     rolled =>
       for {
         of <- draft
         build <- of.build
         ofText <- telling(of.numbered, rolled)
         ofBuild <- telling(build, rolled)
-      } yield new SessionProvider[DraftQuestion] {
+      } yield new SessionProvider[EditorFetch] {
         // Before the answer is read, or a change in between is told to nobody.
         def answer(
-            question: DraftQuestion,
+            fetch: EditorFetch,
             keys: Iterable[FetchKey]
-        ): IO[Answer] = question match {
-          case DraftQuestion.Card(file, line, column) =>
-            ofText(keys) *> of.card(CardPlaces.Item(file, line, column))
-          case DraftQuestion.Build => ofBuild(keys) *> build.get
+        ): IO[Answer] = fetch match {
+          case EditorFetch.Card(at) => ofText(keys) *> of.card(at)
+          case EditorFetch.Build    => ofBuild(keys) *> build.get
         }
       }
 
