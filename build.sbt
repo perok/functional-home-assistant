@@ -97,7 +97,19 @@ val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
     "org.typelevel" %% "cats-effect" % "3.7.1"
-  )
+  ),
+  // sbt packs everything that is in `resourceManaged`, and a run reads the
+  // jars: what a generator made before it moved or changed its name was served
+  // in place of what is made now.
+  Compile / packageBin / mappings := Def.uncached {
+    val conv = fileConverter.value
+    val managed = (Compile / resourceManaged).value.toPath
+    val made = (Compile / managedResources).value.map(_.toPath).toSet
+    (Compile / packageBin / mappings).value.filter { (file, _) =>
+      val path = conv.toPath(file)
+      !path.startsWith(managed) || made(path)
+    }
+  }
 )
 // Datastar dashboard: build phase (regenerate dashboard.json) and runtime
 // server. There is nothing to name — a workspace has ONE entrypoint,
