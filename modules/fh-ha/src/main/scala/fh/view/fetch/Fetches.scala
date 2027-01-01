@@ -72,21 +72,6 @@ final case class FetchRequest(provider: String, name: String, input: Json)
   // A key in every render, where hashing its JSON each time would show.
   override val hashCode: Int = (provider, name, input).hashCode
 
-  // With the decoder that read it. A race reads it twice.
-  @volatile private var read: (Decoder[?], Decoder.Result[Any]) | Null = null
-
-  /** `input` as `decoder` reads it, once: a warm chart is asked for again and
-    * again, by the same request.
-    */
-  private[fetch] def inputBy[I](decoder: Decoder[I]): Decoder.Result[I] =
-    read match {
-      case (by, was) if by eq decoder => was.asInstanceOf[Decoder.Result[I]]
-      case _                          =>
-        val now = decoder.decodeJson(input)
-        read = (decoder, now)
-        now
-    }
-
   override def toString: String =
     FetchRequest.text(provider, name, FetchRequest.inputText(input))
 }

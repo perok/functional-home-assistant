@@ -9,6 +9,8 @@ import io.circe.{Decoder, Encoder, Json}
 import org.http4s.HttpRoutes
 import org.http4s.server.websocket.WebSocketBuilder2
 
+import java.util.{Collections, WeakHashMap}
+
 /** What a page can ask besides live state (ADR 0031), declared as a plain
   * value: the build reads it with nothing running. `A` is what runs, and
   * `Needs` what that takes to start.
@@ -80,7 +82,12 @@ object Provider {
         name: String,
         gives: Gives,
         problem: I => Option[String] = (_: I) => None
-    )(answer: (A, I) => IO[Answer])(using input: Decoder[I]): Fetch[A] =
+    )(answer: (A, I) => IO[Answer])(using input: Decoder[I]): Fetch[A] = {
+      // A warm chart is asked for again and again by the same request, which its
+      // dashboard holds, and the entry goes with it.
+      val read = Collections.synchronizedMap(
+        new WeakHashMap[FetchRequest, Decoder.Result[I]]
+      )
       new Fetch(
         FetchDeclared(
           name,
@@ -93,12 +100,13 @@ object Provider {
             )
         ),
         (a, request) =>
-          request
-            .inputBy(input)
-            .leftMap(e => FHError.badCondition(e.getMessage))
-            .liftTo[IO]
+          IO(read.computeIfAbsent(request, r => input.decodeJson(r.input)))
+            .flatMap(
+              _.leftMap(e => FHError.badCondition(e.getMessage)).liftTo[IO]
+            )
             .flatMap(answer(a, _))
       )
+    }
   }
 
   /** A fetch as the build checks one that asks it. */

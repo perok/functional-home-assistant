@@ -110,4 +110,91 @@ class OwnFetchShapeSuite extends munit.FunSuite {
       List("the provider 'notes' has no command 'erase' — one of move")
     )
   }
+
+  /** One provider and its fetch, asked for by `Int`s under ten. */
+  private def small(lives: Lives, access: Access) =
+    Provider.Declared(
+      "notes",
+      access,
+      lives,
+      List(
+        Provider
+          .Fetch(
+            "read",
+            Gives.Series,
+            (n: Int) => Option.when(n >= 10)(s"asks for $n, over nine")
+          )((_: Unit, _: Int) => IO.never)
+          .declared
+      ),
+      Nil
+    )
+
+  private val everyone = small(Lives.WithServer, Access.Public)
+
+  private def reading(
+      input: Choice[Json],
+      gives: Gives = Gives.Series,
+      ofSession: Boolean = false
+  ) = Value.Fetch(FetchTemplate("notes", "read", input, gives, ofSession))
+
+  private val three: Choice[Json] = Choice.Fixed(Json.fromInt(3))
+
+  test("it is refused where it is written otherwise than declared") {
+    def errs(asked: Value) =
+      shown(ValueExpr(asked, List(Step.Json, Step.JsonText)))
+        .undeclared(List(everyone))
+    assertEquals(errs(reading(three)), Nil)
+    assert(
+      errs(reading(three, gives = Gives.Json))
+        .exists(_.contains("takes 'notes.read' for json, which it gives as"))
+    )
+    assert(
+      errs(reading(three, ofSession = true))
+        .exists(_.contains("for one page's own, which it is not"))
+    )
+  }
+
+  test("every input it could ask is the provider's to refuse, by its slot") {
+    def errs(input: Choice[Json]) =
+      shown(ValueExpr(reading(input), List(Step.Json, Step.JsonText)))
+        .undeclared(List(everyone))
+    val chosen = Choice.Chosen(
+      ValueExpr(Value.Var("x")),
+      List(
+        Case(Lit.Text("a"), Json.fromInt(3)),
+        Case(Lit.Text("b"), Json.fromInt(10))
+      )
+    )
+    errs(chosen) match
+      case List(one) =>
+        assert(one.endsWith("slot 'answer' asks for 10, over nine"), one)
+      case other => fail(other.toString)
+    assert(
+      errs(Choice.Fixed(Json.fromString("x")))
+        .exists(_.contains("asks read what it does not take"))
+    )
+  }
+
+  test("a decision does not read one that is not for everybody") {
+    val guard = ValueExpr(
+      Value.Cel("size(past) > 0", Map("past" -> ValueExpr(reading(three))))
+    )
+    val decides = Dashboard(
+      cards = shown(json).cards,
+      card = Sets.node(
+        candidates = List("light.a"),
+        members = Map(
+          "light.a" -> Sets.Member(
+            List(Sets.Clause(Some(guard), LayoutNode.Component("peek")))
+          )
+        )
+      )
+    )
+    assertEquals(decides.undeclared(List(everyone)), Nil)
+    assert(
+      decides
+        .undeclared(List(small(Lives.WithServer, Access.Admin)))
+        .exists(_.contains("which does not answer everyone"))
+    )
+  }
 }

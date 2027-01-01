@@ -8,6 +8,22 @@ A fetch is a source like any other on the live path: its key in the shared log, 
 source, a tick coarser than its answer — the architecture doc's
 [§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (1, 4, 6).
 
+## Principles
+
+1. **Declared apart from running.** What a provider offers is a plain value, read by the build, the tests and
+   the server with nothing started.
+2. **The engine knows no provider by name.** A new one is one Scala object, its Pkl module and a line in the list.
+3. **A provider knows its questions and its data**, never pages, sessions, cards or who asked.
+4. **All an instance holds is in its one `Resource`.** When it starts and ends is in the declaration, and its end
+   takes everything with it, its address too.
+5. **A fetch gets and can be asked again at any time; a command does, once, at a press.**
+6. **An answer says how long it holds**, a failed one too.
+7. **Every question is written down and checked at the build.** A viewer's value only picks among them.
+8. **Who may ask is declared with the provider and checked in one place.**
+
+Live state is no provider: Home Assistant pushes every entity's, and each render reads it from the
+store's index (`StateStore`), where a provider is asked a question and answers later.
+
 ## Context
 
 Every slot value was a transform over one entity's current state, free to read. History is not: it
@@ -57,10 +73,12 @@ the author (`p.history.raw(1.h)`, `p.history.statistics(7.d, "hour")`); the serv
   27 KB of 5-minute statistics in 43 ms — most of a cold popup open.
 - **The bucket is derived, not a knob**: the period for statistics, a fraction of the span for raw
   rows; the newest bucket is held up to now, as HA's own chart does.
-- **Typed on the wire, decoded straight into the request** — no string grammar parsed back out.
-- **A node variable picks a window by key** (ADR 0033): a choice over the windows the fetch lists,
+- **Typed on the wire** (`HistoryProvider.Question`), with no string grammar parsed back out. The engine
+  carries a question as JSON, and the provider reads it, once for each request.
+- **A node variable picks a window by key** (ADR 0033): a choice over the questions the fetch lists, as
+  any fetch's input can be,
   with a key no case takes refused, never hidden behind a fallback.
-- A period no shorter than its span is a build error: HA answers it with nothing, forever.
+- A period no shorter than its span is a build error, which the provider gives: HA answers it with nothing, forever.
 
 ## Decision 5 — a moved answer is a change to the fetch's key
 
@@ -69,12 +87,12 @@ takes the path every source takes (ADR 0011): a number, an entry in the shared l
 read the key, each session's pull. Nothing wakes a page by a path of the provider's own, so a new
 provider touches only itself and its keys.
 
-- **The key is the fetch as the dashboard declares it.** A window written down is **closed**: its
-  key is its one request. A chosen window is **open**: the declaration, with each variable it reads
+- **The key is the fetch as the dashboard declares it.** An input written down is **closed**: its
+  key is its one request. A chosen one is **open**: the declaration, with each variable it reads
   named by its declaration and its value left free; a reader's values close it into a request. Equal
   declarations are one key however many cards, sessions or dashboards read them, so a variable
-  cannot multiply keys, and the requests under one are bounded by its listed windows.
-- **The key is shared**, also when a variable picks the window: the variable is the slot's own read.
+  cannot multiply keys, and the requests under one are bounded by its listed inputs.
+- **The key is shared**, also when a variable picks the input: the variable is the slot's own read.
 - **An answer says how long it holds** (`Holds`): until an instant, as history's until its bucket rolls; while
   something has not ended, as the editor's until its next build; or always. The provider says that and no
   more: it is given no key, and has no clock to run. The engine keeps the keys (`Rolls`), one for what is
@@ -120,7 +138,8 @@ the browser ask on an interval** (a server decision moved into the page, contrad
 
 ## Decision 6 — a provider is shared, or one session's
 
-History answers everyone alike. The editor's answers are about text one viewer has not saved
+Its declaration says which (`Lives`): one instance for everyone, from server start to server stop, or one for each
+session. History answers everyone alike. The editor's answers are about text one viewer has not saved
 (ADR 0037), so its provider, `editor`, has an instance for each session that asks (`Instance.whileShown`), and what it
 has to remember between two questions is its own. A session knows nothing of that: its parts carry what
 answers them (`PagePart.fetches`), and the resolver sends each question to the shared provider or to
@@ -138,7 +157,8 @@ two admins have one role, and a draft each.
   again, and any other reads none of them.
 - **Its moved answers go into the session's own log**, as a variable's change does
   (`SessionSteps.rolled`), and reach no other page.
-- **A decision may not read one**, since it is made once for every viewer: a build error. Its drawn
+- **A decision may not read one**, nor one that is not for everybody, since it is made once for every viewer: a
+  build error. Its drawn
   answers are not kept in the stage cache either.
 - **A provider says who is answered** (`Provider.access`), whatever the island's `access`; one place asks it,
   for fetches and commands both (`Providers.instance`), before anything is opened. The editor's is an
@@ -189,32 +209,32 @@ nobody shows them, which a page swapped and back would do to unsaved text.
 
 ### It is declared apart from running
 
-A provider of a session's own is a value (`Provider`): its name, whom it is for, what it can be asked and do,
+A provider is a value (`Provider`): its name, whom it is for, when it lives, what it can be asked and do,
 what it serves, and how one is started, which is given everything it holds as one `Resource`. `ServerApp` lists
 them and starts them; the engine knows none by name, so a new one is an object, its Pkl module and a line there.
 
 - **The build reads the list with nothing started.** A dashboard that asks what none of them has is refused
   (`Dashboard.undeclared`), on every way in: the site, a push, a draft, `sbt dashboardBuild`.
-- **The decoder does not**: on the wire an ask is the provider's name and its own, and a wrong one decodes. Passing
-  the list to every decoder was rejected, since a fetch stands at any depth of an expression.
+- **The decoder does not**: a fetch on the wire is the provider's name, its own, what is asked (`input`), and, both
+  written by its class in Pkl, what it gives and whether its answer is one session's. So an expression is typed
+  by itself, and the build refuses a fetch that is written otherwise than declared. Passing the list to every
+  decoder was rejected, and a pass over the decoded expressions, since a fetch stands at any depth of one.
+- **The input is the provider's to judge**: the declaration reads it as the provider's own type and says what is
+  wrong with it, at the build.
 - **The names are written in Pkl too**, for who writes a card, and `ShippedProvidersSuite` holds the two to each
   other.
-
-History is not declared yet: it is shared, and its question has an input.
 
 ## Consequences
 
 - **The Pkl core names no provider and no drawing stage**: each provider's question is typed in its own module, the chart stage beside
   the cards that draw with it.
-- **A provider says what its answer is** (`FetchTemplate.output`): history's a series, which a chart
-  and an expression take, the editor's JSON, which only a slot of its own shows. A decision still reads
-  every answer as a series (issue #1047).
+- **A fetch says what its answer is** (`Gives`), and every reader reads it as that: history's a series, which a
+  chart and an expression take, the editor's JSON, which only a slot of its own shows.
 - **Decoding and validating are pure and separate from resolving**: a bad fetch or chart size fails
   wherever a dashboard is built, with no store or HA.
-- **Identity is the first component of every cache key**, before any per-user provider exists:
-  recorder data is permission-scoped, so a key without it is a permission leak. Reads use the
-  add-on's identity today; the person's token, as taps use (ADR 0023), would cost a connection per
-  user.
+- **Who asked is in no question**: what answers each person otherwise lives with the session. History reads with
+  the add-on's identity, which is in its own cache key, since recorder data is permission-scoped; the
+  person's token, as taps use (ADR 0023), would cost a connection per user.
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails or times out answers
   in its own slot, in the form the slot's step says: the dashboard's error label where a drawing
   would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear

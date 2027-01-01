@@ -642,8 +642,9 @@ step (its statistics period, or a 720th of a raw span), and is what makes a seri
 moving rather than by a timer; history's answer holds until it rolls. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
-**Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window, or
-what the `editor` says of why the text is not built.
+**Fetch** — a question to a **provider**: its name, which of its fetches, and what that is asked, its
+**input**, written down or chosen (`FetchTemplate`; closed, a `FetchRequest`). `history`'s of one entity over
+one window, or what the `editor` says of why the text is not built. It **gives** a series or JSON (`Gives`).
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
@@ -657,10 +658,9 @@ other half of `SlotShape`, opposite a state slot, and it has no `reads` and no s
 comes from and when it is read are not separate questions for one. Its one step, if any, is a
 chart. Only a component author writes a fetch slot.
 
-**Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It
-exists as a seam because HA scopes recorder data per user, so who is reading is a property of the
-request. `history` is shared by everyone; `editor`, for what a viewer has unsaved in the editor, is a
-**session's own** (an `Instance` of what a `Provider` declares): opened at its first question, closed by its own clock once it is
+**Provider** — the named thing that answers a fetch, and the read counterpart of `ServiceCalls`. It is
+declared as a value, apart from what runs, an `Instance` of it. `history`'s is shared by everyone;
+`editor`, for what a viewer has unsaved in the editor, has one of each **session's own** (`Lives`): opened at its first question, closed by its own clock once it is
 neither asked nor shown (ADR 0031). A provider FETCHES and answers with an **answer**; it has no
 opinion about presentation and no way to express one. It owns the fetch's caching: expiring by a
 **bucket** rolling works for recorder data because the past is immutable, and would be wrong for a
@@ -670,7 +670,7 @@ forecast or a camera.
 needs to: a kind of declared call (`CallDecl.Command`), with an input the page posts and an **output**
 in the answer to that press, which the card that pressed reads as a signal. ADR 0031.
 
-**Mount** — what a session's own provider serves that is no value, pages or a socket, at an address
+**Mount** — what a provider serves that is no value, pages or a socket, at an address
 that lives as long as its instance, `/provider/<id>/` (`Mounts`): the editor's preview and its language
 server. ADR 0031.
 
@@ -694,7 +694,7 @@ static input set stays enumerable before the walk.
 
 A **read** (`SlotRead`) is the same pair with every reference resolved — what this render actually
 asked for, and what the render key and both caches carry — beside the source key it was closed
-from, which only its provider reads. The pair rather than the fetch alone
+from, which the engine alone reads (`Rolls`). The pair rather than the fetch alone
 because the two deduplicate at different levels: two cards charting one sensor over one window at
 different sizes are ONE fetch and TWO drawings, so they share a version and must not share a cache
 entry.
