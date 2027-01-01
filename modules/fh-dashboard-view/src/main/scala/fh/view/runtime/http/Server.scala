@@ -222,6 +222,10 @@ class Server(
       AuthGate.orLogIn(req)
     )(gate.roleOf(req).flatMap(pages.pageResponse(path, _, req)))
 
+  /** Whether a page of this server's goes by `conn`. */
+  private[runtime] def has(conn: String): IO[Boolean] =
+    sessions.get(conn).map(_.isDefined)
+
   /** A server of another site, for admins alone: pages and sessions of its own,
     * over the same home.
     */

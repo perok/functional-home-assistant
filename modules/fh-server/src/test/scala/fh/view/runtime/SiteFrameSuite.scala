@@ -99,11 +99,11 @@ class SiteFrameSuite extends ServerHarness {
       """nav = c.row(new {
         |  c.button("Menu", c.view.popup("menu", c.column(new {
         |    c.button("Home", c.view.navigate("home"))
-        |    c.iff(c.viewer.isAdmin).then(c.button("Admin", c.view.navigate("admin")))
+        |    c.iff(c.viewer.isAdmin).then(c.button("Admin", c.view.navigate("manage")))
         |  }))).icon("mdi:menu")
         |})""".stripMargin
     val admin =
-      """  ["admin"] { access = c.access.admin; card = c.title("Admin") }"""
+      """  ["manage"] { access = c.access.admin; card = c.title("Admin") }"""
     booted(site(menu, home + "\n" + admin)).use { (_, ts) =>
       def links(as: String): IO[List[String]] =
         ts.run(
@@ -114,7 +114,7 @@ class SiteFrameSuite extends ServerHarness {
           as = Some(as)
         ).flatMap(_.bodyText.compile.string)
           .map(html =>
-            List("d/home", "d/admin")
+            List("d/home", "d/manage")
               .filter(to => html.contains(s"""href="$to""""))
           )
       for {
@@ -122,7 +122,7 @@ class SiteFrameSuite extends ServerHarness {
         forAdmin <- links(ts.auth.defaultSession)
         forUser <- links(user)
       } yield {
-        assertEquals(forAdmin, List("d/home", "d/admin"))
+        assertEquals(forAdmin, List("d/home", "d/manage"))
         assertEquals(forUser, List("d/home"))
       }
     }

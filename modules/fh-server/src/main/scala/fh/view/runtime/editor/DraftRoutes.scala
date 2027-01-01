@@ -15,9 +15,9 @@ import org.http4s.circe.*
 import org.http4s.dsl.io.*
 import org.typelevel.ci.CIString
 
-/** `/edit`'s preview: the site with what the author has not saved ([[Draft]]).
-  * One belongs to one page with the editor, and lasts as long as that page's
-  * provider keeps it ([[DraftProvider]]).
+/** The editor's preview: the site with what the author has not saved
+  * ([[Draft]]). One belongs to one page with the editor, and lasts as long as
+  * that page's provider keeps it ([[DraftProvider]]).
   */
 private[runtime] final class DraftRoutes(
     gate: AuthGate,

@@ -10,8 +10,8 @@ import io.circe.{ACursor, Json}
 
 import scala.concurrent.duration.*
 
-/** What `/edit` offers through the library: each case asks the language server,
-  * through [[fh.view.runtime.editor.LspBridge.session]] as the page's
+/** What the editor offers through the library: each case asks the language
+  * server, through [[fh.view.runtime.editor.LspBridge.session]] as the page's
   * `@codemirror/lsp-client` connects, about one cursor position (`‸`) in a
   * workspace the backend has prepared, and is either [[Status.Works]] or a
   * recorded [[Status.Gap]], of both servers or of pkl-lsp alone. A gap that
@@ -461,10 +461,10 @@ object PklEditorSupportSuite {
         case Status.PklLspGap(why) => ("works", s"not in pkl-lsp: $why")
       s"| ${k.name} | $ask | `${k.source.replace("|", "\\|").replace("\n", "⏎")}` | $status | $why |"
     }
-    ("| Case | Asks | Source (`‸` the cursor) | `/edit` | Why |" ::
+    ("| Case | Asks | Source (`‸` the cursor) | The editor | Why |" ::
       "|---|---|---|---|---|" :: rows).mkString("\n")
 
-  /** One server for the suite, as one `/edit` page holds one. */
+  /** One server for the suite, as one editor page holds one. */
   final class Session(lsp: LspClient, ws: os.Path) {
     private var n = 0
 

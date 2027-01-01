@@ -10,7 +10,7 @@ import scala.util.control.NonFatal
 import PklDraft.*
 
 /** Evaluates a workspace's modules with a text that is not on its disk, over
-  * and over, for `/edit`'s preview.
+  * and over, for the editor's preview.
   *
   * Pkl keeps a module by its URI for as long as an evaluator lives, so each
   * step is a copy of the sources in a directory of its own, and the evaluator
@@ -100,7 +100,7 @@ final class PklDraft(workspace: os.Path) {
 
 object PklDraft {
 
-  /** A workspace's own modules: their text, by name as `/edit` has it. */
+  /** A workspace's own modules: their text, by name as the editor has it. */
   type Sources = Map[String, String]
 
   final case class Step(

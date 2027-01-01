@@ -182,17 +182,20 @@ brings the new one without touching your files.
   nav = c.row(new {
     c.button("Menu", c.view.popup("menu", c.column(new {
       c.button("Home", c.view.navigate("home"))
-      c.iff(c.viewer.isAdmin).then(c.button("Admin", c.view.navigate("admin")))
+      c.iff(c.viewer.isAdmin).then(c.button("Edit", c.view.navigate("admin/edit")))
     }))).icon("mdi:menu")
   })
   ```
 
   It hides and does not protect. What only an admin may open or press goes on an
-  island with `access = c.access.admin`, as `admin` here: a switch hidden on a
+  island with `access = c.access.admin`: a switch hidden on a
   page others may open can still be worked by someone who knows how.
+- **`admin/edit` is the editor**, a page of the add-on's own, for admins. It is there
+  while your site does not compile too, at `/d/admin/edit`. No island among
+  your site's own can have the key `admin`.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
-- **The editor can stand on a page of yours**, with your bars around it:
+- **The editor can stand on a page of yours too**, with your bars around it:
 
   ```pkl
   amends "@fh-dashboard/entry.pkl"
@@ -204,22 +207,20 @@ brings the new one without touching your files.
 
   It fills what the page has left. What you have written and not saved is still there when you go to
   another page and back, but not after a reload.
-- **The editor is always at `/admin/edit`** too, for admins, also while your site does not compile.
-  `/edit` goes there.
-- **`/edit` previews what you have not saved**, once you click outside the text
+- **The editor previews what you have not saved**, once you click outside the text
   or, on a phone, go to another pane. Only you see it until you save. Its buttons
   do work your home. Text that does not compile leaves the preview as it was,
   with the error under its line. A page written inside `site.pkl` takes longer
   to show than one in a file of its own.
-- **`/edit` takes over what another program saves** to the file you have open,
-  when you come back to its window or pick a card. Unsaved text in `/edit`
+- **The editor takes over what another program saves** to the file you have open,
+  when you come back to its window or pick a card. Unsaved text in the editor
   stays, and the first save then only says that the file was changed elsewhere.
   Save again to replace what the other program wrote.
-- **`/edit` finds a card's line**: point at a card in its preview and press *go
+- **The editor finds a card's line**: point at a card in its preview and press *go
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
-- **`/edit` moves and removes a card**: press *Pick a card* and tap one in the preview.
+- **The editor moves and removes a card**: press *Pick a card* and tap one in the preview.
   The text goes to its line, and what can be done to it is above the text; on a phone,
   press *Edit* under the preview to get there. ↑ and ↓ move it past the card before or after it in the text, with the comments
   right above it. *Around it* picks the row or column it is in. Nothing is saved
@@ -249,7 +250,7 @@ brings the new one without touching your files.
   the status bar says *Refreshing cards…* until the new one is.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
-  the others too. If you are an admin, your open pages say so, `/edit` shows why
+  the others too. If you are an admin, your open pages say so, the editor shows why
   under the line at fault, and the add-on's log has the whole error.
 - After a restart there is no earlier version to show, so an island that does
   not compile serves an error page naming the problem, and recovers when you fix it.
@@ -311,7 +312,7 @@ area or floor is added, renamed or removed, or an integration is set up), the
 dump is rebuilt, every dashboard that builds today is checked against it, and
 only then is it swapped in. If the new dump *would* break a dashboard, the swap
 is skipped and a warning is logged; fix the dashboard and refresh again from
-the `/edit` editor.
+the editor.
 
 After a restart your pages start from the last dump, and what changed in the
 meantime comes in the same way once Home Assistant itself has started.

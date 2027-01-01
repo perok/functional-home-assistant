@@ -14,11 +14,11 @@ import org.http4s.*
 import org.http4s.circe.*
 import org.http4s.implicits.*
 
-/** What `/edit` offers to edit, plus the bundle it boots from. The bundle is a
-  * built, gitignored artifact, and when it is missing or not really bundled the
-  * failure is total and silent: the module import throws, so neither the file
-  * list nor the on-screen error handler ever exists, and the editor is blank. A
-  * text check off the classpath, so it runs in the normal suite.
+/** What the editor offers to edit, plus the bundle it boots from. The bundle is
+  * a built, gitignored artifact, and when it is missing or not really bundled
+  * the failure is total and silent: the module import throws, so neither the
+  * file list nor the on-screen error handler ever exists, and the editor is
+  * blank. A text check off the classpath, so it runs in the normal suite.
   *
   * A classic script picking up an `import` from a split chunk is not checked
   * here: `vite.config.ts`'s `fh-assert-self-contained` fails the build on it.

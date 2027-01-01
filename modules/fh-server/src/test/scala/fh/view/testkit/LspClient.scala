@@ -10,7 +10,7 @@ import io.circe.parser.parse
 
 import scala.concurrent.duration.*
 
-/** An LSP client on [[LspBridge.session]], the pipe `/edit`'s socket feeds:
+/** An LSP client on [[LspBridge.session]], the pipe the editor's socket feeds:
   * requests matched to replies by id, the server's own requests answered by
   * `answer`, and the last diagnostics per document kept.
   */

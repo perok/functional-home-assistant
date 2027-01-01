@@ -65,9 +65,9 @@ private[runtime] final class Draft private (
   def write(unsaved: PklDraft.Sources): IO[Unit] =
     asked.update(a => a.copy(unsaved = unsaved, writing = a.writing + 1))
 
-  /** The number of the text as it is, and of each it becomes. */
-  private[editor] def numbered: Stream[IO, Long] =
-    asked.discrete.map(_.numbered).changes
+  /** The number of the text as it is. */
+  private[editor] def numbered: Signal[IO, Long] =
+    Signal.mapped(asked)(_.numbered).changes
 
   /** What can be done to the card that stands at `item`, in the text as it is
     * ([[CardEdits.of]]).
@@ -199,9 +199,14 @@ private[runtime] final class Draft private (
       .concurrently(
         live.moves
           .debounce(Settled)
+          // It starts with what is served, which moved only if it differs.
           .evalMap(_ =>
-            baseOf(workspace, live).flatMap(base.set) *>
-              asked.update(a => a.copy(moves = a.moves + 1))
+            (baseOf(workspace, live), base.get).flatMapN((now, was) =>
+              IO.unlessA(now.served == was.served)(
+                base.set(now) *>
+                  asked.update(a => a.copy(moves = a.moves + 1))
+              )
+            )
           )
       )
       .drain
@@ -416,9 +421,11 @@ private[runtime] object Draft {
     * would have the served text pass for the saved one.
     */
   private final class Base(
-      val sources: PklDraft.Sources,
+      val served: LiveSite.Taken,
       workspace: os.Path
   ) {
+
+    def sources: PklDraft.Sources = served.sources
 
     /** Asked of the disk, so of a file saved since as it is now: that one is
       * among the changed, whatever it reads.
@@ -432,7 +439,7 @@ private[runtime] object Draft {
   }
 
   private def baseOf(workspace: os.Path, live: LiveSite): IO[Base] =
-    live.taken.map(now => Base(now.sources, workspace))
+    live.taken.map(Base(_, workspace))
 
   /** `from` and what it imports, not going on past `stops`. */
   private def reached(

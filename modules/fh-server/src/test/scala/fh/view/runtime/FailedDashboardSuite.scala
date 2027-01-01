@@ -59,7 +59,10 @@ class FailedDashboardSuite extends ServerHarness {
           clue = body
         )
         assert(body.contains(htmlEscape(boom)), clue = body)
-        assert(body.contains("admin/edit?file=site.pkl"), clue = body)
+        assert(
+          body.contains("href=\"d/admin/edit?file=site.pkl\""),
+          clue = body
+        )
       }
     }
   }

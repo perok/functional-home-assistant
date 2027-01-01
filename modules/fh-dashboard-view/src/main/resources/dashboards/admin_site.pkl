@@ -1,6 +1,7 @@
-/// The site at `/admin`, beside whatever the workspace serves, for admins alone
-/// (ADR 0037). It is evaluated when the add-on is built, so it reads nothing of a
-/// home and nothing of a workspace.
+/// The add-on's own site, beside whatever the workspace serves, for admins alone
+/// (ADR 0037). Its one key is no workspace's to use, so all of it is under that.
+/// It is evaluated when the add-on is built, so it reads nothing of a home and
+/// nothing of a workspace.
 amends "lib/site.pkl"
 
 import "lib/components.pkl" as c
@@ -20,9 +21,16 @@ theme = new themeMod.Theme {
 card = (c.frame) {
   main = (c.islands) {
     islands {
-      ["edit"] {
-        title = "Dashboard editor"
-        card = c.admin.editor
+      ["admin"] {
+        card = (c.islands) {
+          default = "edit"
+          islands {
+            ["edit"] {
+              title = "Dashboard editor"
+              card = c.admin.editor
+            }
+          }
+        }
       }
     }
   }

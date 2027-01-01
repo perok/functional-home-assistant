@@ -787,7 +787,7 @@ badly wherever the name is used.
 ## Checking your work
 
 Put the card on a dashboard and save. The server builds it at once: a mistake
-is shown in `/edit`, under the line at fault, and in the add-on's log, and the
+is shown in the editor, under the line at fault, and in the add-on's log, and the
 page keeps its last working version until it is fixed. Then look at the page, in light and in dark, and on a
 phone.
 

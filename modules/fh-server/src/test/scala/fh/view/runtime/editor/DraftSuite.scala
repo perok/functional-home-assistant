@@ -21,7 +21,7 @@ class DraftSuite extends CatsEffectSuite {
 
   private def page(name: String) = PagePath(List(name))
 
-  /** A draft, asked as `/edit` asks one. */
+  /** A draft, asked as the editor asks one. */
   private final class Editor(
       val draft: Draft,
       val reads: SignallingRef[IO, Map[String, Set[String]]]

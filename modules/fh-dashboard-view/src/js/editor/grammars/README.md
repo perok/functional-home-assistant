@@ -1,6 +1,6 @@
 # The editor's grammars
 
-`/edit` colours Pkl, and the CEL in a string given to `c.expr` and its like, with
+The editor colours Pkl, and the CEL in a string given to `c.expr` and its like, with
 [tree-sitter](https://tree-sitter.github.io) in the browser (`../highlight.ts`).
 
 | File | From | Licence |

@@ -20,8 +20,8 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
-/** Where the author wrote each card of an evaluated site, for `/edit`, by the
-  * card's path in the site's JSON (`islands/home/root/…`), and by
+/** Where the author wrote each card of an evaluated site, for the editor, by
+  * the card's path in the site's JSON (`islands/home/root/…`), and by
   * `islands/home` the file that island is, where it is one. A card not in it
   * was made by the one around it: a slider's head, a set's member.
   *
@@ -32,7 +32,7 @@ import scala.util.control.NonFatal
   */
 object CardPlaces {
 
-  /** `file` as `/edit` lists it. `text` is its line as it was evaluated,
+  /** `file` as the editor lists it. `text` is its line as it was evaluated,
     * unindented, for finding it again in a text edited since. `item` is where
     * it stands in a list the author wrote, which for one given a name first is
     * not where it is made; none where that is no list, or several.

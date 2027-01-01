@@ -334,6 +334,13 @@ private[runtime] object PageWire {
       .orElse(req.uri.query.params.get(ConnSignal))
       .filter(_.nonEmpty)
 
+  /** That of a post, which is in its body. */
+  def connIn(body: String): Option[String] =
+    io.circe.parser
+      .parse(body)
+      .toOption
+      .flatMap(_.hcursor.get[String](ConnSignal).toOption)
+
   /** [[PathHeader]]; none on a post a script made. */
   def pathOfPost(req: Request[IO]): Option[String] =
     req.headers.get(PathHeader).map(_.head.value)

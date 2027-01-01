@@ -6,7 +6,7 @@ import io.circe.{Codec, Json, parser}
 import scala.io.Source
 import scala.util.{Try, Using}
 
-/** What `/edit` can add to a page (ADR 0037): the library's functions that
+/** What the editor can add to a page (ADR 0037): the library's functions that
   * return a card, those of the workspace's own files, and the home's entities,
   * areas and floors.
   */

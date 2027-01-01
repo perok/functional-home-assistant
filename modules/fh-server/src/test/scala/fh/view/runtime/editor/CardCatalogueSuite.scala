@@ -7,8 +7,8 @@ import fh.view.testkit.HouseFixture
 import io.circe.Json
 import munit.CatsEffectSuite
 
-/** What `/edit` offers to add, read off the library, a file of the author's and
-  * the home.
+/** What the editor offers to add, read off the library, a file of the author's
+  * and the home.
   */
 class CardCatalogueSuite extends CatsEffectSuite {
 

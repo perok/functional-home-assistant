@@ -4,8 +4,8 @@ import java.security.MessageDigest
 import sbt.*
 import scala.sys.process.*
 
-/** pkls, the language server behind `/edit` (ADR 0010): one native binary per
-  * platform from its GitHub release, checked against the sums here. A bump
+/** pkls, the language server behind the editor (ADR 0010): one native binary
+  * per platform from its GitHub release, checked against the sums here. A bump
   * takes the version and the release's `SHA256SUMS`.
   */
 object Pkls {

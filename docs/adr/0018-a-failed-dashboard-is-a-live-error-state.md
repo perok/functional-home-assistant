@@ -19,7 +19,7 @@ always one version of the site.
 - **It is said, since what is served looks right and is not the site on disk**: the log has the whole
   error, and an open page of an admin a toast with its first line, again on each stream it opens
   while the edit is held. Only an admin's: the message quotes the source, and nobody else can act.
-- **`/edit` shows it under the line at fault**, a broken boot's too (`LiveSite.problem`). The place is
+- **The editor shows it under the line at fault**, a broken boot's too (`LiveSite.problem`). The place is
   read out of the message (`BuildError`), so the log, the page and the editor have one text. These are
   not pkl-lsp's marks: it checks types as they are written, and evaluates nothing.
 - **The fix is the next save**: every source edit evaluates the site again, and the files the held

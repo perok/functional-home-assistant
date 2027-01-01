@@ -6,7 +6,7 @@ import fs2.io.process.ProcessBuilder
 import io.circe.Json
 import io.circe.parser.parse
 
-/** The program that answers `/edit` about Pkl, one process per page
+/** The program that answers the editor about Pkl, one process per page
   * ([[LspBridge]]).
   */
 private[view] enum LanguageServer {

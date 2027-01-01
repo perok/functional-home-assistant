@@ -245,7 +245,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           )
           assert(
             why.contains(
-              s"the pages are ${(names ++ List("up", "up/room")).mkString(", ")}"
+              s"the pages are ${(names ++ List("up", "up/room") ++ AdminSite.pages.map(_.text)).mkString(", ")}"
             ),
             clue = (where, why)
           )
@@ -471,5 +471,39 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           clue = r
         )
       )
+  }
+
+  test("a link may go to the add-on's own pages, and no island has their key") {
+    val linking =
+      s"""["home"] { card = c.button("Edit", c.view.navigate("${AdminSite.editor.text}")) }"""
+    val key = AdminSite.editor.keys.head
+    def refused(islands: String): IO[String] =
+      decoded(islands).attempt.map(
+        _.fold(_.getMessage, d => fail(s"not refused: ${d.paths}"))
+      )
+    for {
+      linked <- decoded(linking)
+      _ = assertEquals(failures(linked), Map.empty)
+      why <- refused(s"""["$key"] { card = c.title("Mine") }""")
+      _ = assert(
+        why.contains(s"the key '$key' is the add-on's own"),
+        clue = why
+      )
+      // It is the site's own keys that are taken, not an island's further in.
+      deeper <- decoded(
+        s"""["up"] { card = (c.islands) { islands { ["$key"] { card = c.title("Mine") } } } }"""
+      )
+      _ = assertEquals(failures(deeper), Map.empty)
+      pushed = PlacedIslands(
+        linked.islands
+          .map((name, d) => name -> d.map(_.dashboard))
+          .toMap
+          .updated(key, deeper.islands.toMap.apply(key).map(_.dashboard)),
+        linked.paths.of(linked.slugs.toSet + key)
+      ).alone(key)
+    } yield assert(
+      pushed.left.exists(_.contains(s"the key '$key' is the add-on's own")),
+      clue = pushed
+    )
   }
 }

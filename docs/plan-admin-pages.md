@@ -7,7 +7,7 @@
 
 - A bar of the author's own can have links that only admins see.
 - The editor is a card on an island with `access = c.access.admin`, in the author's site or not.
-- `/admin/edit` is always there: a plain page the add-on brings, also when `site.pkl` is broken.
+- `/d/admin/edit` is always there: a plain page the add-on brings, also when `site.pkl` is broken.
 - The editor's questions to the server go through the fetch model, as the test of whether that is
   flexible enough for advanced cards.
 
@@ -19,7 +19,7 @@
    nothing checks it.
 2. **The editor's own principles stand** (ADR 0037). The text is in the browser's editor and the server
    answers with changes of it.
-3. **`/edit` works after every step.**
+3. **The editor works after every step.**
 
 ## Steps, a PR each
 
@@ -51,7 +51,8 @@ on the draft.
 ### 4. The built-in site: built
 
 `dashboards/admin_site.pkl`, evaluated at build time and served by `AdminPages` for admins (ADR 0037).
-`/edit` and `/admin/edit` redirect to its page, `/admin/d/edit`. `edit/file/…`, which `fh` uses, stays.
+Its page is `/d/admin/edit`, under a key no other site can use, and nothing leads there but links.
+`edit/file/…`, which `fh` uses, stays.
 
 ### 5. The editor's answers come on the page's stream
 
@@ -64,25 +65,24 @@ that waits is said in a toast (ADR 0011).
 
 **A save of a file changed elsewhere, built:** it is refused once (ADR 0037).
 
-**Left, for the maintainer to decide.** None of these holds a connection: each is a short request.
+**Left: what the editor still asks by requests of its own.** They go the way every card's do, on the page's
+stream, so what is said of a slow or lost connection is said of these too.
 
-1. *What can be done to the picked card, and the changes themselves* (move, add, set, option). An answer is
-   of one exact text, and the change it gives fits no other. As a request, the text goes with the question.
-   As `p.draft.card` the browser sends the text to the draft, posts the pick, and waits for the stream to
-   say an answer it then has to match to its text: three steps for one. **Proposed: they stay requests.**
-   Then nothing in the add-on asks `p.draft.card`; it is there for an author's card, or goes.
-2. *The cards there are to add.* The list is 110 kB of JSON for the library alone, some 160 kB as an
-   attribute, in every page with the editor and again at each reconnect that repaints. **Proposed: the page
-   is told that the list moved, and the editor asks for it.** An open *Add…* then follows a change of the
-   home, which today takes a reload unless the editor's own button made it.
-3. *The workspace's files.* A file made by another program is listed only after a reload. Telling of it takes
-   a watch on the directory, since a file nothing imports starts no build. **Proposed: read the list again
-   where an open file is read again**, as the window gets focus.
+1. *What can be done to the picked card, and the changes themselves* (move, add, set, option). A pick is one
+   press, where it is five or six requests today. The browser numbers the texts it sends, so an answer says
+   which one it is of.
+2. *The cards there are to add*, asked for while *Add…* is open, and given again when the home or a file they
+   are read from changes.
+3. *The workspace's files, and the text of the open one*, given again when one changes on the disk, which the
+   server watches already. What is unsaved is not replaced; the refused save is for that.
+
+Saving, and sending the unsaved text, are writes. A fetch cannot be one: the server decides when it is
+asked, and asks again after a reconnect. **Under discussion:** what a provider takes from a press, and what
+that and a fetch are called.
 
 ## Settled elsewhere
 
-- "Fetch" is to be renamed, later.
-- `/admin` is the built-in site's. An author's pages are under `/d/…`, so no dashboard loses its address.
+- `admin` is the built-in site's key, for good: the add-on always brings it.
 
 ## Not in this plan
 

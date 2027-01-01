@@ -71,7 +71,7 @@ static node parameters, never a live value (phase discipline, ADR 0001).
   cache (ADR 0010) answers an unchanged restart.
 - **Generated code is safe by construction**: identifiers backticked where Pkl's lexer requires,
   strings escaped backslash first (which also neutralises `\(` interpolation).
-- **Where a card was written is read out of Pkl's internals** (`CardPlaces`), for `/edit`'s *go to
+- **Where a card was written is read out of Pkl's internals** (`CardPlaces`), for the editor's *go to
   line* and its moves. Pkl keeps the source of every member for its error messages and offers it to nobody: its
   `Evaluator` returns values without it, `pkl:reflect` has it for classes only, and a parser knows
   the text but not which of it made a card. So one private method is called by reflection, on the

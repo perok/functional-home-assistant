@@ -30,7 +30,7 @@ once that a preview could hang. The reason is quality and not time; a whole serv
 | what a site serves, or a draft of it shows | a `LiveSite` |
 | what one group of routes answers | those routes as an `HttpApp`, over stubs of what they call |
 | what a page is, what a session is sent, what a press does | `TestDashboard`: the `Server` over a `StateStore` and a `LiveSite` |
-| the feed, a reload, login, `/edit`, the order of the routes | `TestServer`: that inside `ServerApp` |
+| the feed, a reload, login, the editor, the order of the routes | `TestServer`: that inside `ServerApp` |
 | what only a browser does | `smoke` |
 
 **The parts taken are production's own**, put together as production does, never a hand-assembled copy of
