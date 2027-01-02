@@ -72,7 +72,7 @@ link to the dashboard already open is marked current, off the page's own path (b
 ### Navigation repaints; a page load is the fallback
 
 Going to another dashboard **is one step of the page's session** (`POST sse/navigate`,
-`Server.swap`), which starts its state over on the target and repaints the page in place. What it sends is
+`PageStreams.swap`), which starts its state over on the target and repaints the page in place. What it sends is
 an ordinary send (ADR 0017): the values the new HTML reads, the page's path among them; the HTML, the old
 dashboard's root replaced by the target's together with the head elements that changed, in one Datastar
 event under its view transition (`Patches.landing`); the receipt. So the screen never goes blank and never

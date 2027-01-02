@@ -56,8 +56,8 @@ object TestAuth {
     * declare their requirements, only every dashboard reads as `Public`.
     *
     * A `def`, so each server gets its own `AuthSessions`: every live stream
-    * subscribes to it ([[fh.view.runtime.http.Server.untilRevoked]]), and one
-    * `SignallingRef` shared across parallel suites is the wrong default.
+    * subscribes to it ([[fh.view.runtime.http.PageStreams.untilRevoked]]), and
+    * one `SignallingRef` shared across parallel suites is the wrong default.
     */
   def openGate: AuthGate =
     new AuthGate(

@@ -454,7 +454,7 @@ private[runtime] object Patches {
     * would hand one island's focus, input value or scroll to what stands in its
     * place. In `hole`, the node they stand in, where the page keeps the parts
     * around them; without one by the outermost root's id, which both pages have
-    * ([[Server.swap]]).
+    * ([[PageStreams.swap]]).
     */
   private[runtime] def landing(
       parts: List[Painting],

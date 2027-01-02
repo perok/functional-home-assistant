@@ -21,8 +21,8 @@ import scala.concurrent.duration.*
 import org.http4s.syntax.literals.*
 
 /** A page has one session and one stream, whichever dashboard it shows:
-  * [[Server.swap]] is a step that moves both to another, and nothing about the
-  * first reaches the page after it.
+  * [[PageStreams.swap]] is a step that moves both to another, and nothing about
+  * the first reaches the page after it.
   */
 class PageStreamSuite extends ServerHarness {
 

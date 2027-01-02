@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.http.Server
+import fh.view.runtime.http.PageStreams
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -10,7 +10,7 @@ import fs2.concurrent.SignallingRef
 
 import scala.concurrent.duration.*
 
-/** Step 9's send pacing ([[Server.paced]]), on a fake clock. */
+/** Step 9's send pacing ([[PageStreams.paced]]), on a fake clock. */
 class PacedSuite extends DumpOnTimeout {
 
   private val gap = 100.millis
@@ -29,8 +29,8 @@ class PacedSuite extends DumpOnTimeout {
         times <- Ref[IO].of(Vector.empty[FiniteDuration])
         pull = IO.monotonic
           .flatMap(t => times.update(_ :+ t))
-          .as(if (sends) List(Server.keepAliveComment) else Nil)
-        _ <- Server
+          .as(if (sends) List(PageStreams.keepAliveComment) else Nil)
+        _ <- PageStreams
           .paced(rings.discrete.changes, gap)(pull, IO.unit)
           .compile
           .drain

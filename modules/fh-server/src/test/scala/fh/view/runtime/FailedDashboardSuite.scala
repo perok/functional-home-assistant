@@ -918,8 +918,8 @@ class FailedDashboardSuite extends ServerHarness {
       .drain
       .timeout(60.seconds)
 
-  /** [[Server.recoverOpenMarker]], a comment the browser's EventSource drops
-    * before Datastar, so awaiting it proves the open without anything
+  /** [[PageStreams.recoverOpenMarker]], a comment the browser's EventSource
+    * drops before Datastar, so awaiting it proves the open without anything
     * reload-triggering.
     */
   private def awaitMarker(

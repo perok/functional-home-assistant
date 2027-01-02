@@ -50,8 +50,8 @@ private[runtime] final class SessionSteps(
     * The versions are awaited before the step, not in it: a press must not wait
     * for them. Nothing when the page has left `page`.
     *
-    * Answers the frames it queued: [[Server.paced]] waits after a pull that
-    * sent something.
+    * Answers the frames it queued: [[PageStreams.paced]] waits after a pull
+    * that sent something.
     */
   def pull(page: LivePage, session: Session): IO[List[SseFrame]] =
     snapshots

@@ -554,7 +554,7 @@ means only **HA's recorder**.
 page's session, and follows the doorbells and the access of the islands the session shows.
 
 **Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another page **starts its state over** on the
-target, but for the outermost parts both are in (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
+target, but for the outermost parts both are in (`PageStreams.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
 "per connection" or "per client": a session outlives its stream (linger) and is resumed by the
 next one.
 

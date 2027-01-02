@@ -383,7 +383,7 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 
 `POST /sse/navigate`, when both pages share a `reloadHash`; anything else is a page load (ADR
 0002). The page keeps its stream, `conn` and session; the navigation is one step of that session
-(`Server.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
+(`PageStreams.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
 parts up to the first that differs stay: they keep their state, and `page_path`, a variable the
 session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
 target and opens as a page load would, never resumed (`Opening.ofNavigation`). The same step points the
@@ -809,7 +809,7 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | its steps: pull, opening, choice, navigation | `runtime/session/SessionSteps.scala`; the narrowest opening, `Opening.scala` |
 | what its screen is owed | `runtime/decide/Decisions.scala` · `owedBy`; `runtime/render/Patches.scala` · `resume` |
 | one send, and its bytes | `runtime/render/Send.scala`, `Datastar.scala` · `SseFrame` |
-| its stream, and what the page and the server tell each other | `runtime/http/Server.scala` · `sseStream`; `runtime/session/PageWire.scala` |
+| its stream, and what the page and the server tell each other | `runtime/http/PageStreams.scala` · `sseStream`; `runtime/session/PageWire.scala` |
 | what a page posts | `runtime/http/PageActions.scala`; the calls it may name, `model/Permission.scala`; whether a choice is taken, `runtime/decide/Choices.scala`; a call as pressed, `Pressed.scala` |
 | **Rendering** | |
 | the walk, a node's plan, its two forms | `runtime/render/Renderer.scala`, `NodePaint.scala`, `Templates.scala` |
@@ -819,7 +819,7 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | **Fetches** | |
 | what a provider is: asked, pressed, served, and for how long it lives | `fetch/Provider.scala`, `Instance.scala`; the two there are, `history/HistoryProvider.scala` and `runtime/editor/EditorProvider.scala`, listed in `ShippedProviders.listed` |
 | asking, the stage cache, when a key rolls | `fetch/Fetches.scala` · `Providers`, `Rolls.scala`; for one render, `FetchSnapshot.scala` |
-| who gets which instance | `runtime/http/Server.scala` · `fetchesOf`, `fetchesFor`; what it serves, `runtime/Mounts.scala` |
+| who gets which instance | `runtime/http/SessionFetches.scala`; what it serves, `runtime/Mounts.scala` |
 | **Who may** | |
 | a route's rule, and a stream that stops being allowed | `auth/AuthGate.scala`, `model/Access.scala` (ADR 0023) |
 | who a request is, and the login | `auth/AuthGate.scala` · `Identity`, `Ingress.scala`, `BearerUsers.scala`; `AuthSessions.scala`, `HaOAuth.scala`, `AuthRoutes.scala` |

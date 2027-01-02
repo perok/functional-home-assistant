@@ -115,7 +115,7 @@ private[runtime] object PageShell {
   }
 
   /** A self-contained page for a slug whose build failed: no theme, session or
-    * cursor. It reloads when [[Server.recoverStream]] says the fix landed.
+    * cursor. It reloads when [[PageStreams.recoverStream]] says the fix landed.
     */
   def errorPage(
       slug: String,
