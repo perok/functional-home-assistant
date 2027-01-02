@@ -4,15 +4,15 @@
 import { type BuildError } from "./build"
 import { catalogue, type Kept, type Looks } from "./catalogue"
 import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
-import { part, tree } from "./dom"
+import { el, part, tree } from "./dom"
 import { draft as serversDraft, type Told as DraftTold } from "./draft"
 import type { FhEditor } from "./element"
 import { fileUri, languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
 import { type Openable, type Saved, texts as openTexts } from "./texts"
 
-/** A file of the workspace, and when it was last saved. */
-type Source = { name: string; path: string; kind: string; changed: number }
+/** A file of the workspace, when it was last saved, and whether the site reads it, once that is known. */
+type Source = { name: string; path: string; kind: string; changed: number; used: boolean | null }
 
 /** What there is to edit and to look at (`p.editor.files`). */
 type Listing = { files: Source[]; home: string; pages: string[]; languageServer: string | null }
@@ -317,7 +317,7 @@ const library: Openable[] = []
 
 function fileItem(file: Openable, text: string) {
   const li = document.createElement("li")
-  li.textContent = text
+  li.append(el("span", {}, text))
   li.title = li.dataset.name = file.name
   li.addEventListener("click", async () => { show("text"); await card.asText(); void texts.open(file) })
   return li
@@ -343,16 +343,32 @@ async function tellFiles(told: Listing | { error: string }) {
 }
 
 function list() {
-  const list = part("fh-file-list")
-  list.innerHTML = ""
-  for (const f of files) {
+  part("fh-file-list").replaceChildren(...files.map((f) => {
     const li = fileItem(own(f), f.name)
-    // Dim what is not the entrypoint: the lib sources, PklProject, and the
-    // modules the entrypoint imports.
-    if (f.kind !== "entry") li.classList.add("aux")
-    list.appendChild(li)
-  }
+    if (f.used === false) {
+      li.classList.add("unused")
+      li.title += ": nothing in site.pkl reads it"
+      li.append(el("small", {}, "not used"))
+    }
+    if (f.kind === "module" || f.kind === "lib") {
+      const gone = el("button", { title: "Delete " + f.name, ariaLabel: "Delete " + f.name })
+      gone.addEventListener("click", (e) => { e.stopPropagation(); void remove(f) })
+      li.append(gone)
+    }
+    return li
+  }))
   tellTexts()
+}
+
+async function remove({ name, used }: Source) {
+  const unsaved = texts.isUnsaved(name) ? " What is not saved of it is lost." : ""
+  if (!confirm((used === false ? `Delete ${name}?` : `Delete ${name}? site.pkl reads it, and may not compile without it.`) + unsaved)) return
+  const gone = await command<{ kept: string }>("delete", { file: name })
+  if (!gone) { setMsg("could not delete " + name); return }
+  if (texts.shown === name) await texts.open(own(files.find((f) => f.kind === "entry") ?? files[0]))
+  texts.forget(name)
+  void draft.send()
+  setMsg(`deleted ✓ (kept as ${gone.kept})`)
 }
 
 /** The pages being SERVED: keys in the entrypoint, not files. */
@@ -390,6 +406,12 @@ export function tell(root: ShadowRoot, told: string | null, listed: string | nul
 }
 let heard: { told: string | null; listed: string | null } = { told: null, listed: null }
 
+/** A phone's keyboard makes the page smaller, or it would lie over Save and the panes' names. */
+function keyboardTakesRoom(on: boolean) {
+  const viewport = document.querySelector<HTMLMetaElement>("meta[name=viewport]")
+  if (viewport) viewport.content = viewport.content.replace(/, interactive-widget=.*|$/, on ? ", interactive-widget=resizes-content" : "")
+}
+
 /** Shows the editor in `root`: from another, where a page shows two. */
 export function on(root: ShadowRoot) {
   root.replaceChildren(tree)
@@ -397,6 +419,7 @@ export function on(root: ShadowRoot) {
   if (shown) return
   shown = true
   help.open()
+  keyboardTakesRoom(true)
   if (begun) void texts.refresh()
 }
 
@@ -405,4 +428,5 @@ export function off(root: ShadowRoot) {
   if (!root.contains(tree)) return
   shown = false
   help.close()
+  keyboardTakesRoom(false)
 }

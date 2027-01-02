@@ -248,6 +248,13 @@ The build stages both, and with neither the editor still serves, with no complet
 told to ask at the start of every session. It gets none of the server's environment, where Home
 Assistant's token is.
 
+**A deleted file is moved to `.fh/deleted`**, which nothing reads, since a phone is an easy place to
+press the wrong thing and a workspace has no history of its own. `site.pkl` and `PklProject` cannot go.
+
+**On a touch screen the editor never takes the focus by itself**: it would bring up the keyboard over what
+the author came to read. While the editor is shown the keyboard makes the page smaller, so Save and the
+panes' names stay above it.
+
 **Where a name is written is shown in the same editor**, the library's files and the dump as well: F12, Ctrl
 or Cmd and a click, or the button *Definition*, since a phone has neither; and the links in a hint. The language server answers with an address, and
 the page shows the file if it is one of the workspace's or of its two packages (`EditorFiles`).

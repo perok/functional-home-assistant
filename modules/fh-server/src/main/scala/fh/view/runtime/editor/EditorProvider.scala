@@ -5,7 +5,7 @@ import fh.view.build.{CardPlaces, PklDraft}
 import fh.view.model.{Access, Gives, NodeId}
 import fh.view.fetch.{Answer, Lives, Provider}
 import fs2.Stream
-import fs2.concurrent.Signal
+import fs2.concurrent.{Signal, SignallingRef}
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.runtime.session.LiveSite
@@ -43,6 +43,7 @@ private[view] object EditorProvider
       val texts: EditorCommands,
       val build: Signal[IO, (Json, Long)],
       val listed: Signal[IO, (Json, Long)],
+      val relist: IO[Unit],
       // Once: the page tries again for as long as it is open.
       val tellBlocked: IO[Unit]
   )
@@ -59,8 +60,10 @@ private[view] object EditorProvider
       draft <- needs.draft
       pages <- needs.pagesOf(draft)
       build <- draft.build
+      deleted <- SignallingRef[IO].of(0).toResource
       listed <- listing(
         files,
+        deleted.discrete.void,
         needs.site,
         needs.languageServer.as(s"$address/$Lsp")
       )
@@ -78,6 +81,7 @@ private[view] object EditorProvider
       EditorCommands(needs.workspace),
       build,
       listed,
+      deleted.update(_ + 1),
       tellBlocked
     )
   }
@@ -112,6 +116,14 @@ private[view] object EditorProvider
           _.liftTo[IO](FHError(403, "that is no file the editor may write"))
         )
         .map(_.fold(now => Json.obj("now" -> now.asJson), _.asJson))
+    ),
+    Provider.Command("delete")((e: Opened, f: Named) =>
+      e.files
+        .delete(f.segments)
+        .flatMap(
+          _.liftTo[IO](FHError(403, "that is no file the editor may delete"))
+        )
+        .flatMap(kept => e.relist.as(Json.obj("kept" -> kept.asJson)))
     ),
     Provider.Command("cards")((e: Opened, _: Json) => e.draft.cards),
     Provider.Command("write")((e: Opened, w: Written) =>
@@ -163,15 +175,26 @@ private[view] object EditorProvider
   private val Lsp = "lsp"
 
   /** Again once what is served has moved, which a save or another program's
-    * does.
+    * does, and as `deleted` says. Which files are read comes after the files:
+    * it waits for a build under way.
     */
   private def listing(
       files: EditorFiles,
+      deleted: Stream[IO, Unit],
       site: LiveSite,
       languageServer: Option[String]
   ): Resource[IO, Signal[IO, (Json, Long)]] =
-    (Stream.unit ++ site.moves.debounce(Settled))
-      .evalMap(_ => (files.list, site.defaultPath, site.paths).tupled)
+    Stream
+      .eval(IO.ref(Option.empty[Set[os.Path]]))
+      .flatMap(read =>
+        deleted
+          .merge(site.moves.debounce(Settled))
+          .flatMap(_ =>
+            Stream.eval(read.get) ++
+              Stream.eval(files.read.map(_.some).flatTap(read.set))
+          )
+      )
+      .evalMap(read => (files.list(read), site.defaultPath, site.paths).tupled)
       .map((sources, home, pages) =>
         Json.obj(
           "files" -> sources.asJson,

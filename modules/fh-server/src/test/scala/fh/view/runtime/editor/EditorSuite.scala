@@ -92,7 +92,7 @@ class EditorSuite extends munit.FunSuite {
   test("the file list carries the sources, each with its kind") {
     workspace { ws =>
       val entries =
-        EditorFiles(ws).list.unsafeRunSync().map(f => f.name -> f.kind)
+        EditorFiles(ws).list(None).unsafeRunSync().map(f => f.name -> f.kind)
       // Exactly one entrypoint; everything else is an ordinary source, dimmed
       // in the list (ADR 0021).
       assertEquals(

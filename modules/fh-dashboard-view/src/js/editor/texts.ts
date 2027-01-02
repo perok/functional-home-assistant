@@ -46,6 +46,9 @@ function difference(from: Text, to: Text) {
   return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) }
 }
 
+/** Not where that would bring up a keyboard: there the author taps the text to write in it. */
+export const focus = (view: EditorView) => { if (!matchMedia("(pointer: coarse)").matches) view.focus() }
+
 /** Nothing changes the text, a command of the language server's neither. It has a cursor, to ask about what is
  *  there, which would bring up a phone's keyboard. */
 const READ_ONLY = [
@@ -154,7 +157,14 @@ export function texts(page: Page) {
       }
       mark(file)
       page.opened()
-      view.focus()
+      focus(view)
+    },
+
+    /** What is unsaved of a file that is gone, and is not the one shown. */
+    forget(name: string) {
+      unsaved.delete(name)
+      places.delete(name)
+      page.marked()
     },
 
     /** Takes what was saved elsewhere since, unless what is here is unsaved. */

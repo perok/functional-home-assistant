@@ -35,6 +35,9 @@ const hidden `open`: slotMod.Command = command("open")
 /// site reads the file, and whether it was another text. Or `{"now": …}`, the
 /// text that is there, where that is another than it `replaces`.
 const hidden save: slotMod.Command = command("save")
+/// `{"file": …}`; puts it away, and gives back `{"kept": …}`, where. Not the
+/// entrypoint or the `PklProject`, which a site cannot be without.
+const hidden `delete`: slotMod.Command = command("delete")
 /// Anything; gives back what can be added, `{"catalogue": …, "holds": …, "looks":
 /// n}`, at once. Where that no longer holds it is looked up again, and [[build]]
 /// has a higher number of `looks` once it has been.
@@ -70,5 +73,6 @@ const hidden option: slotMod.Command = command("option")
 const hidden build: BuildFetch = new {}
 
 /// `{"files": …, "home": …, "pages": …, "languageServer": …}`. Given again when
-/// what is served has moved.
+/// what is served has moved. Each file has whether the site reads it, `used`,
+/// `null` until that is known.
 const hidden files: FilesFetch = new {}

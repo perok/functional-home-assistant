@@ -28,6 +28,7 @@ const local function answer(f: slotMod.Fetch): slotMod.Reading = new {
 const local commands: Map<String, slotMod.Command> = Map(
   "open", editorMod.`open`,
   "save", editorMod.save,
+  "delete", editorMod.`delete`,
   "cards", editorMod.cards,
   "write", editorMod.write,
   "pick", editorMod.pick,
@@ -56,9 +57,10 @@ class Editor extends nodeMod.Node {
     jsModules { "classpath:/web/editor.js" }
     template = #"<fh-editor told="\#(told)" files="\#(files)" data-signals:\#(tapMod.outputSig)="''" data-attr:output="$\#(tapMod.outputSig)"\#(presses)></fh-editor>"#
     css = """
-      .fh-editor-card{position:relative;min-block-size:28rem}
+      .fh-editor-card{position:relative;min-block-size:min(28rem,100dvh)}
       .fh-editor-card>fh-editor{position:absolute;inset:0}
       .fh-frame>.fh-main:has(fh-editor){max-inline-size:none;margin:0;padding:0}
+      .fh-frame-top:empty+.fh-main:has(+.fh-frame-bottom:empty) fh-editor{position:fixed}
       """
   }
   slots {

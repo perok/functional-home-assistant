@@ -224,6 +224,9 @@ brings the new one without touching your files.
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
+- **The editor's file list says which files are not used**, those that `site.pkl` does
+  not read, and the ✕ on a file deletes it. It is kept in `.fh/deleted` in your
+  dashboards' folder, so you can take it back.
 - **The editor goes to where a name is written**: put the cursor on `c.entityCard` or
   `dump.entities.light_kitchen` and press F12 or *Definition*, or hold Ctrl (Cmd on a
   Mac) and click it. The links in the hint over a name go there too. That opens the library's own files too, and the list of what your home has.

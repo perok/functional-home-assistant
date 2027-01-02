@@ -300,6 +300,53 @@ class EditorProviderSuite extends CatsEffectSuite {
     }
   }
 
+  test("a file is put away, and which the site reads is told") {
+    asking { a =>
+      def used: IO[Map[String, Option[Boolean]]] =
+        a.answer("files")
+          .map(
+            _.hcursor
+              .get[List[Json]]("files")
+              .toOption
+              .get
+              .map(f =>
+                f.hcursor.get[String]("name").toOption.get ->
+                  f.hcursor.get[Option[Boolean]]("used").toOption.get
+              )
+              .toMap
+          )
+      def told(as: Map[String, Option[Boolean]] => Boolean) =
+        (used <* IO.sleep(20.millis)).iterateUntil(as)
+      def delete(file: String) =
+        a.run("delete", "file" -> file.asJson)
+      for {
+        _ <- IO.blocking(os.write(a.ws.dir / "draft.pkl", "x = 1"))
+        _ <- a.ws.reload
+        known <- told(_.get("draft.pkl").flatten.isDefined)
+        kept <- delete("draft.pkl").map(_.hcursor.get[String]("kept"))
+        _ <- told(!_.contains("draft.pkl"))
+        text <- IO.blocking(os.read(a.ws.dir / os.SubPath(kept.toOption.get)))
+        refused <- List(
+          "site.pkl",
+          "PklProject",
+          "draft.pkl",
+          "../beside.pkl",
+          "@fh-dashboard/components.pkl"
+        ).traverse(delete(_).attempt)
+      } yield {
+        assertEquals(known("draft.pkl"), Some(false))
+        assertEquals(
+          List("site.pkl", "home.pkl", "helper.pkl", "PklProject")
+            .flatMap(known(_)),
+          List(true, true, true, true)
+        )
+        assertEquals(text, "x = 1")
+        assert(refused.forall(_.isLeft), clue = refused)
+        assert(os.exists(a.ws.dir / "site.pkl"))
+      }
+    }
+  }
+
   test("a file is read, and saved over the text the editor had") {
     asking { a =>
       def save(text: String, replaces: String) =
