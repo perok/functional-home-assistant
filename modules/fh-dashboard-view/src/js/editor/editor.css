@@ -37,6 +37,9 @@
 .hl-comment { color: #6a9955 }
 #fh-status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 10px; font-size: 12px; color: #bbb; background: #252526; border-top: 1px solid #333 }
 #fh-status-build { padding: 0 8px; font: inherit; color: #fff; background: #a1260d; border: 0; border-radius: 3px; cursor: pointer }
+/* A quick build says nothing. */
+#fh-status-draft { animation: fh-late 0s .3s both }
+@keyframes fh-late { from { visibility: hidden } }
 .fh-build-at { background: #a1260d80 }
 .fh-build-message { margin: 2px 0 6px 6px; padding: 4px 8px; max-height: 10em; overflow: auto; white-space: pre-wrap; color: #f4c7c0; background: #3a1d1a; border-left: 3px solid #a1260d }
 #fh-preview { grid-area: preview; border-left: 1px solid #333; display: flex; flex-direction: column; min-width: 0 }
