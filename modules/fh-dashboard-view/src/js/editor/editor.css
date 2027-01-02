@@ -29,7 +29,7 @@
 #fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-editor-host { visibility: hidden }
 #fh-add:not([hidden]) ~ * { display: none }
 #fh-read-only { flex: none; padding: 3px 8px; color: #e8d9a0; background: #4a3f12; border-radius: 3px }
-[data-view=form] #fh-definition { display: none }
+[data-view=form] :is(#fh-definition, #fh-format) { display: none }
 #fh-form-none { margin: 15vh auto 0; text-align: center; color: #aaa }
 #fh-editor-host .cm-editor { height: 100% }
 .cm-tooltip a { color: #4daafc }

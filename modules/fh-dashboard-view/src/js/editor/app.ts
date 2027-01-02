@@ -55,10 +55,14 @@ const LSP_SAYS: Record<LspState, string> = {
   none: "no Pkl help on this server",
 }
 const definitionButton = part<HTMLButtonElement>("fh-definition")
+const formatButton = part<HTMLButtonElement>("fh-format")
+let formats = false
 const help = languageServer(
   (state) => {
     statusLsp.textContent = LSP_SAYS[state]
     definitionButton.hidden = state !== "ready"
+    formats = state === "ready" && help.formats
+    tellTexts()
   },
   { display, say: setMsg },
 )
@@ -89,12 +93,14 @@ function tellTexts() {
   saveButton.disabled = !unsaved
   undoButton.disabled = !texts.canUndo
   part("fh-read-only").hidden = !texts.readOnly
+  formatButton.hidden = !formats || texts.readOnly
 }
 
 addEventListener("beforeunload", (e) => { if (texts.anyUnsaved) e.preventDefault() })
 addEventListener("focus", () => { if (tree.isConnected) void texts.refresh() })
 undoButton.addEventListener("click", () => { if (texts.undo()) void draft.send() })
 definitionButton.addEventListener("click", () => { if (texts.view) help.toDefinition(texts.view) })
+formatButton.addEventListener("click", () => { if (texts.view) help.format(texts.view) })
 
 /** To `text` in the file `name`, or to where it was; false where it is none of the files. */
 async function goToPlace(name: string, line: number, text?: string) {

@@ -224,6 +224,8 @@ brings the new one without touching your files.
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
+- **The editor formats a file** as Pkl files are written, with *Format* or Shift+Alt+F. Undo takes
+  it back.
 - **The editor's file list says which files are not used**, those that `site.pkl` does
   not read, and the ✕ on a file deletes it. It is kept in `.fh/deleted` in your
   dashboards' folder, so you can take it back.

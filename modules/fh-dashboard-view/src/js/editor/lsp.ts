@@ -66,8 +66,30 @@ export function languageServer(on: (state: LspState) => void, { display, say }: 
     focus(target)
   }
   const asks = (view: EditorView) => { toDefinition(view).catch((e) => say("could not ask where that is written: " + e.message)); return true }
-  const definitions = [
-    Prec.high(keymap.of([{ key: "F12", run: asks, preventDefault: true }])),
+  /** As Pkl files are written. Not the client's own, which is silent where there is nothing to do and why. */
+  async function format(view: EditorView) {
+    const plugin = LSPPlugin.get(view)
+    if (!plugin) return
+    client.sync()
+    const { doc } = view.state
+    const found = await client.request<object, { range: { start: Position; end: Position }; newText: string }[] | null>(
+      "textDocument/formatting", { textDocument: { uri: plugin.uri }, options: { tabSize: 2, insertSpaces: true } })
+    if (!found) { say("not formatted: there is a mistake in the text"); return }
+    if (!found.length) { say("already formatted"); return }
+    // Written in meanwhile, or another file is shown.
+    if (view.state.doc !== doc) return
+    view.dispatch({
+      changes: found.map(({ range, newText }) => ({ from: plugin.fromPosition(range.start), to: plugin.fromPosition(range.end), insert: newText })),
+      userEvent: "format",
+    })
+    say("formatted")
+  }
+  const formats = (view: EditorView) => { format(view).catch((e) => say("could not format: " + e.message)); return true }
+  const ours = [
+    Prec.high(keymap.of([
+      { key: "F12", run: asks, preventDefault: true },
+      { key: "Shift-Alt-f", run: formats, preventDefault: true },
+    ])),
     EditorView.domEventHandlers({
       click(e, view) {
         const at = e.ctrlKey || e.metaKey ? view.posAtCoords({ x: e.clientX, y: e.clientY }) : null
@@ -140,8 +162,10 @@ export function languageServer(on: (state: LspState) => void, { display, say }: 
   }
   return {
     /** Its part in the editor of a file, none where there is no server. */
-    plugin: (uri: string): Extension => (url ? [client.plugin(uri, "pkl"), definitions] : []),
+    plugin: (uri: string): Extension => (url ? [client.plugin(uri, "pkl"), ours] : []),
     toDefinition: asks,
+    format: formats,
+    get formats() { return !!client.serverCapabilities?.documentFormattingProvider },
     /** Null where the server has none to tell of. */
     at(address: string | null) {
       const first = !url
