@@ -10,7 +10,7 @@ import PklTree.*
 
 /** A card yet to be written, as an author chose it from [[CardCatalogue]]:
   * `from` is the library's module or a file of the workspace, and `name` is
-  * `climate.thermostat` where that has it in a module of its own.
+  * `domain.climate.thermostat` where that has it in a module of its own.
   */
 final case class NewCard(
     from: String,

@@ -5,8 +5,8 @@ import io.circe.Json
 
 /** The dashboard the browser suites drive: the real `theme-beer.pkl`, since
   * these exist to exercise real CSS and JS, plus one of each interaction class
-  * (a popup trigger, a tab bar, a brightness slider, `c.lock.controls`) over
-  * the [[HouseFixture]] entities. The text font is pinned
+  * (a popup trigger, a tab bar, a brightness slider, `c.domain.lock.controls`)
+  * over the [[HouseFixture]] entities. The text font is pinned
   * ([[fontPinnedTheme]]), test-only, so the visual baselines are portable.
   */
 object SmokeDashboard {
@@ -69,7 +69,7 @@ object SmokeDashboard {
        |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction((c.tap.popup("detail", detail)) { title = "Kitchen Detail" })
        |    c.button("Toggle Kitchen", c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey}))
        |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
-       |    c.lock.controls(dump.entities.${HouseFixture.frontLock.dumpKey})
+       |    c.domain.lock.controls(dump.entities.${HouseFixture.frontLock.dumpKey})
        |    (c.tabs) {
        |      tabs {
        |        ["Lights"] { c.entityCard(dump.entities.${HouseFixture.livingRoomLight.dumpKey}) }

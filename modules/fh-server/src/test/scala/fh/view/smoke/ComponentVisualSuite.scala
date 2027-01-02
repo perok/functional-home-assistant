@@ -109,7 +109,7 @@ class ComponentVisualSuite extends SmokeSuite {
         settle(page)
         // Every node is a cell (ADR 0008), so every container holding the
         // button matches `.fh-cell` too; the tile is the article that is itself
-        // a cell, which pins `c.lock.controls`'s card.
+        // a cell, which pins `c.domain.lock.controls`'s card.
         val lockCard = page
           .locator("article.fh-entity.fh-cell")
           .filter(

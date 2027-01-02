@@ -92,7 +92,7 @@ object FixtureEntries {
         |    end { c.its.toggle }
         |    bottom { c.entitySlider(kitchen).value(c.its.percent); c.entityCard(temp) }
         |  }
-        |  (c.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
+        |  (c.domain.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
         |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
         |  c.card(new { (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) } } })
         |  (c.toggle(lamp)) { secondary = "By the sofa"; bottom { c.thinSlider(lamp) } }
@@ -131,7 +131,7 @@ object FixtureEntries {
         |        c.button("Close", c.tap.closePopup())
         |      }
         |    }))
-        |    c.lock.controls(dump.entities.lock_front_door)
+        |    c.domain.lock.controls(dump.entities.lock_front_door)
         |    c.button("Home", c.tap.navigate("home"))
         |    c.button("Match outside", (c.tap.call("input_number/set_value", temp)) {
         |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
@@ -466,7 +466,7 @@ object FixtureEntries {
         |    (c.entityCard(dump.entities.media_player_speaker)) { bottom { c.thinSlider(dump.entities.media_player_speaker); c.select(dump.entities.media_player_speaker.sources).style("dropdown") } }
         |    (c.entityCard(kitchen)) { end { c.stepper(kitchen) }; bottom { c.thinSlider(kitchen) } }
         |    c.stepper(dump.entities.number_pump_delay)
-        |    c.climate.controls(heater)
+        |    c.domain.climate.controls(heater)
         |  }
         |}
         |""".stripMargin,
@@ -482,7 +482,7 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    c.climate.thermostat(dump.climates.heater)
+        |    c.domain.climate.thermostat(dump.climates.heater)
         |    c.gauge(guests, 0, 20).colour(c.expr("num(value.state) > 10.0 ? 'var(--fh-error)' : 'var(--fh-accent)'"))
         |  }
         |}

@@ -592,8 +592,8 @@ class CardEditsSuite extends munit.FunSuite {
     assertEquals(named("c.row(1)!!"), Some((Library, "row", List("1"))))
     assertEquals(named("mine(1, 2)"), Some(("a.pkl", "mine", List("1", "2"))))
     assertEquals(
-      named("c.climate.thermostat(1)"),
-      Some((Library, "climate.thermostat", List("1")))
+      named("c.domain.climate.thermostat(1)"),
+      Some((Library, "domain.climate.thermostat", List("1")))
     )
     // Above the workspace.
     assertEquals(named("own.f()"), None)

@@ -1,6 +1,6 @@
 /// A ring open at the bottom, filled to a reading, with cards in its middle.
 /// Knows nothing of Home Assistant: `components/gauge.pkl` fills it from an
-/// entity, and `c.climate.thermostat` is one made of it.
+/// entity, and `c.domain.climate.thermostat` is one made of it.
 module components.base.gauge
 
 import "../../core/node.pkl" as nodeMod

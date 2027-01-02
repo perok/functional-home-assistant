@@ -103,7 +103,7 @@ class CardCatalogueSuite extends CatsEffectSuite {
         List("entity" -> List("SensorEntity"))
       )
       assertEquals(
-        kinds(card(all, "climate.thermostat")),
+        kinds(card(all, "domain.climate.thermostat")),
         List("entity" -> List("ClimateEntity"))
       )
       assertEquals(unasked(card(all, "iff")), Some(List("p")))
@@ -111,7 +111,13 @@ class CardCatalogueSuite extends CatsEffectSuite {
       // Amended, not called.
       assertEquals(unasked(card(all, "tabs")), None)
       // They return no card.
-      List("expr", "variable", "climate.tint", "tap.toggle", "row.columns")
+      List(
+        "expr",
+        "variable",
+        "domain.climate.tint",
+        "tap.toggle",
+        "row.columns"
+      )
         .foreach(n => assertEquals(card(all, n), None))
       val light = all.hcursor
         .get[List[Json]]("entities")

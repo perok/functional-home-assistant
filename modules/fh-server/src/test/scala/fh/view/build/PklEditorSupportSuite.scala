@@ -288,6 +288,20 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       )
     ),
     Case(
+      "the domains with cards of their own",
+      "card = c.domain.‸",
+      "light.controls(light)",
+      Ask.Completion(Set("light", "lock", "climate")),
+      Status.Works
+    ),
+    Case(
+      "a domain's cards",
+      "card = c.domain.light.‸",
+      "controls(light)",
+      Ask.Completion(Set("controls")),
+      Status.Works
+    ),
+    Case(
       "a service as text, with Home Assistant's dot, flagged before the build",
       """card = c.button("On", c.tap.call("light.turn‸_on", light))""",
       "",

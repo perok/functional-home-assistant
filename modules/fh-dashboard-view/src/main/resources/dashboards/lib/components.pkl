@@ -45,12 +45,10 @@ import "components/base/iff.pkl" as iffMod
 import "components/base/popup.pkl" as popupBase
 import "components/base/frame.pkl" as frameMod
 import "components/base/menu.pkl" as menuMod
+import "components/domain.pkl" as domainMod
 import "components/history.pkl" as historyMod
 import "components/islands.pkl" as islandsMod
 import "components/its.pkl" as itsMod
-import "components/light.pkl" as lightMod
-import "components/lock.pkl" as lockMod
-import "components/climate.pkl" as climateMod
 import "components/moreinfo.pkl" as moreinfo
 import "components/progress.pkl" as progressMod
 import "components/tap.pkl" as tapVerbs
@@ -85,15 +83,11 @@ function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
 /// reads are [[state]] and [[attr]], and an expression is [[expr]].
 hidden value: simpleMod = simpleMod
 
-/// `c.light.controls(l)`.
-hidden light: lightMod = lightMod
-
-/// `c.lock.controls(l)`, `c.lock.openDoorButton(l)`.
-hidden lock: lockMod = lockMod
-
-/// A heater or a thermostat: `c.climate.controls(h)`, and `c.climate.tint(h)`
-/// for a card of your own. `c.climate.thermostat(h)` is the round one.
-hidden climate: climateMod = climateMod
+/// Cards of one kind of entity, by Home Assistant's name for the kind:
+/// `c.domain.light.controls(l)`, `c.domain.lock.controls(l)`,
+/// `c.domain.climate.thermostat(h)`. What a press does to one is a tap:
+/// `c.tap.locks.lock(l)`.
+hidden domain: domainMod = domainMod
 
 /// Progress bars, for a card's `bottom`: `c.bar.percent(e)`,
 /// `c.bar.remaining(left, total)`.
