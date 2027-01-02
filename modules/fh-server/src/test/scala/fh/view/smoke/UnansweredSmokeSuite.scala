@@ -3,7 +3,9 @@ package fh.view.smoke
 import cats.effect.IO
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.{Page, Route}
-import fh.view.testkit.{FixtureEntries, Scene, SmokeDashboard}
+import fh.view.testkit.{FixtureEntries, HouseFixture, Scene, SmokeDashboard}
+
+import scala.concurrent.duration.*
 
 /** A request that waits, as one does with no connection left for it: it neither
   * fails nor ends.
@@ -42,6 +44,39 @@ class UnansweredSmokeSuite extends SmokeSuite {
         release()
         assertThat(banner).isHidden()
       }
+    }
+  }
+
+  test("the banner goes as the stream is back, in a house that never rests") {
+    withPage(Scene.of(SmokeDashboard.dashboard)) { (page, ts) =>
+      val banner = page.locator(".fh-offline-sse")
+      val changes = fs2.Stream
+        .iterate(0)(_ + 1)
+        .covary[IO]
+        .metered(150.millis)
+        .evalMap(n =>
+          ts.record(HouseFixture.outsideTemp.copy(state = n.toString))
+        )
+        .compile
+        .drain
+      for {
+        release <- IO.blocking {
+          page.clock().install()
+          val release = held(page, "**/sse/dashboard/**")
+          val _ =
+            page.waitForRequest(
+              "**/sse/dashboard/**",
+              () => { page.reload(); () }
+            )
+          page.clock().fastForward(6000)
+          assertThat(banner).isVisible()
+          release
+        }
+        _ <- changes.background.surround(IO.blocking {
+          release()
+          assertThat(banner).isHidden()
+        })
+      } yield ()
     }
   }
 
