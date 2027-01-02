@@ -106,8 +106,8 @@ A component developer's cards exist only on their laptop, so the instance cannot
 entry. They evaluate locally and push the **result** (`POST /system/push/:slug`): the wire model is
 self-contained, so it needs nothing on the server, is validated exactly as an evaluated entry is,
 and is ephemeral. `fh push --write` is the persistent counterpart: it sends the **source** — the
-entry and its whole local import set — through the editor's own file route, so the instance owns
-and re-derives it, and a file that does not build locally is never written.
+entry and its whole local import set, in one request, since each file written by itself would be a
+change the site is evaluated for — so the instance owns and re-derives it, and a file that does not build locally is never written.
 
 ### The add-on workspace
 

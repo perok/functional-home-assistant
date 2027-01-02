@@ -3,7 +3,7 @@ package fh.view.runtime.editor
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.build.{DumpPackage, LibPackage, PackageRef, PklBuild, Site}
-import io.circe.Encoder
+import io.circe.{Decoder, Encoder}
 
 /** The files of a workspace the editor offers, which are all it writes: a file
   * is named by its segments, and any other name is none. It reads those of the
@@ -80,11 +80,19 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
         )
     }
 
-  /** Over whatever is there. None where it may not be written. */
-  def put(file: List[String], text: String): IO[Option[Saved]] =
-    editable(file).traverse(p =>
-      IO.blocking(write(p, text)).flatMap(saved(p, _))
+  /** Over whatever is there, in this order, and close enough together to be
+    * taken up as one change. None is written where one may not be: those.
+    */
+  def put(files: List[Sent]): IO[Either[List[String], List[Saved]]] = {
+    val (refused, sent) = files.partitionMap(f =>
+      editable(f.file.split("/", -1).toList).map(_ -> f.text).toRight(f.file)
     )
+    if (refused.nonEmpty) IO.pure(Left(refused))
+    else
+      IO.blocking(sent.map((p, text) => p -> write(p, text)))
+        .flatMap(written => read.map(r => written.map(saved(r, _, _))))
+        .map(Right(_))
+  }
 
   /** Over the text the editor had; or else what is there now. */
   def save(
@@ -100,7 +108,7 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
           write(p, text),
           now
         )
-      }.flatMap(_.traverse(saved(p, _)))
+      }.flatMap(_.traverse(changed => read.map(saved(_, p, changed))))
     )
 
   /** Whether it was another text. Identical bytes are skipped: touching the
@@ -112,13 +120,15 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
     !same
   }
 
-  private def saved(path: os.Path, changed: Boolean): IO[Saved] =
-    read.map(reads =>
-      Saved(
-        path.relativeTo(dashboardsDir).toString,
-        path == dashboardsDir / Site.EntryFile || reads.contains(path),
-        changed
-      )
+  private def saved(
+      reads: Set[os.Path],
+      path: os.Path,
+      changed: Boolean
+  ): Saved =
+    Saved(
+      path.relativeTo(dashboardsDir).toString,
+      path == dashboardsDir / Site.EntryFile || reads.contains(path),
+      changed
     )
 
   // Blocking.
@@ -174,6 +184,9 @@ private[runtime] object EditorFiles {
       changed: Long,
       used: Option[Boolean]
   ) derives Encoder.AsObject
+
+  /** A file's whole text, by its path in the workspace. */
+  final case class Sent(file: String, text: String) derives Decoder
 
   /** `used`: whether the entrypoint reads this file. A note, not a gate: a gate
     * would refuse the first half of every two-file change. `changed`: so

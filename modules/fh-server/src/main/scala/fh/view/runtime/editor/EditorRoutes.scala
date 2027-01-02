@@ -2,9 +2,11 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
+import io.circe.Json
 import io.circe.syntax.*
 import org.http4s.*
 import org.http4s.circe.*
+import org.http4s.circe.CirceEntityDecoder.circeEntityDecoder
 import org.http4s.dsl.io.*
 
 /** What of the editor is not its provider's ([[EditorProvider]]):
@@ -22,14 +24,22 @@ final class EditorRoutes(
     */
   val routes: HttpRoutes[IO] =
     AuthGate.require(gate, Requirement.Admin) {
-      // Whatever is there: `fh push --write` sends what is on another disk.
-      case req @ PUT -> "edit" /: "file" /: rest =>
-        req.bodyText.compile.string
-          .flatMap(files.put(rest.segments.map(_.decoded()).toList, _))
+      // Over whatever is there, as it is from another disk. All that one push
+      // reads at once, so that the site is evaluated once.
+      case req @ POST -> Root / "edit" / "files" =>
+        req
+          .as[List[EditorFiles.Sent]]
+          .flatMap(files.put)
           .flatMap(
             _.fold(
-              Forbidden("""{"error":"not an editable dashboard source"}""")
-            )(saved => Ok(saved.asJson))
+              refused =>
+                Forbidden(
+                  Json.obj(
+                    "error" -> s"not an editable dashboard source: ${refused.mkString(", ")}".asJson
+                  )
+                ),
+              saved => Ok(saved.asJson)
+            )
           )
     }
 }
