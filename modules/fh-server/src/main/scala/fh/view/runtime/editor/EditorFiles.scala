@@ -13,9 +13,6 @@ import io.circe.Encoder
 private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
   import EditorFiles.*
 
-  // Once, as it waits for an evaluation under way.
-  private lazy val cache = PklBuild.workspaceCacheDir(dashboardsDir)
-
   def list: IO[List[Source]] =
     IO.blocking {
       val (top, lib, project) = scanSources
@@ -38,11 +35,12 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
   def text(file: List[String]): IO[Option[String]] =
     file match {
       case s"@$name" :: inside if Packages.contains(name) =>
-        IO.blocking(
-          PackageRef
-            .locked(dashboardsDir, name)
-            .flatMap(_.text(cache, inside.mkString("/")))
-        )
+        PackageRef
+          .locked(dashboardsDir, name)
+          .flatMap(_.flatTraverse { ref =>
+            IO.blocking(PklBuild.workspaceCacheDir(dashboardsDir))
+              .flatMap(ref.text(_, inside.mkString("/")))
+          })
       case _ =>
         editable(file).flatTraverse(p =>
           IO.blocking(Option.when(os.exists(p))(os.read(p)))

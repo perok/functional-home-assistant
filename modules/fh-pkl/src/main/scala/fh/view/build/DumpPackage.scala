@@ -1,8 +1,8 @@
 package fh.view.build
 
+import cats.effect.IO
+import cats.syntax.all.*
 import io.circe.Json
-
-import scala.util.Try
 
 /** The dump as a content-versioned package, `fh-home@1.0.0-g<hash>`, and the
   * only form it takes (ADR 0010). The hash covers the zip and the declared lib
@@ -89,22 +89,28 @@ object DumpPackage {
     }
 
   /** The dump dashboards evaluate against now, if its package is cached. */
-  def pinnedText(dashboardsDir: os.Path): Option[String] =
-    for {
-      version <- Pins.homeVersion(dashboardsDir)
-      text <- PackageRef(Name, version)
-        .text(PklBuild.workspaceCacheDir(dashboardsDir), DumpFile)
-    } yield text
+  def pinnedText(dashboardsDir: os.Path): IO[Option[String]] =
+    IO.blocking(
+      Pins
+        .homeVersion(dashboardsDir)
+        .tupleRight(PklBuild.workspaceCacheDir(dashboardsDir))
+    ).flatMap(_.flatTraverse { (version, cache) =>
+      PackageRef(Name, version).text(cache, DumpFile)
+    })
 
   /** Whether the pinned dump can be served as it is: cached, and packaged
     * against the library in use, which an upgrade replaces.
     */
-  def isCurrent(dashboardsDir: os.Path): Boolean =
-    Try(
-      pinnedText(dashboardsDir)
-        .flatMap(versionFor(dashboardsDir, _))
-        .exists(Pins.homeVersion(dashboardsDir).contains)
-    ).getOrElse(false)
+  def isCurrent(dashboardsDir: os.Path): IO[Boolean] =
+    pinnedText(dashboardsDir)
+      .flatMap(text =>
+        IO.blocking(
+          text
+            .flatMap(versionFor(dashboardsDir, _))
+            .exists(Pins.homeVersion(dashboardsDir).contains)
+        )
+      )
+      .handleError(_ => false)
 
   /** `None` without a pin, or before its metadata is cached. */
   private def libPin(dashboardsDir: os.Path): Option[LibPin] =

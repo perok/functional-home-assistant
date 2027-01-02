@@ -583,6 +583,19 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(shown).hasText("@fh-home/dump.pkl")
       assertThat(line).containsText("light_kitchen")
 
+      // By a link in a hint, which says what it is of.
+      page.locator("#fh-file-list li[data-name='home-entry.pkl']").click()
+      word("entityCard").hover()
+      page
+        .locator(
+          ".cm-tooltip a",
+          Page.LocatorOptions().setHasText("components")
+        )
+        .first()
+        .click()
+      assertThat(shown).hasText("@fh-dashboard/components.pkl")
+      assertThat(page.locator(".cm-tooltip")).hasCount(0)
+
       // One of the author's own can be written in.
       page.locator("#fh-file-list li[data-name='site.pkl']").click()
       word("home-entry.pkl").click()
