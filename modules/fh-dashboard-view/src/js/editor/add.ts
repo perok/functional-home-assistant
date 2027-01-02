@@ -102,6 +102,7 @@ export function addForm(on: {
         if (!chosen) browse()
       }
     },
+    get shown() { return !form.hidden },
     close: () => { form.hidden = true },
     /** Where the card picked now can have another put. */
     allow(now: { after: boolean; inside: boolean }) {

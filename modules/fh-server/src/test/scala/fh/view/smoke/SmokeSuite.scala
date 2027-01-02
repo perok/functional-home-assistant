@@ -129,6 +129,14 @@ abstract class SmokeSuite extends BrowserSuite {
     origin
   }
 
+  /** Where the editor's card posts its provider's command `name`. */
+  def command(page: Page, name: String): String =
+    """sse/call/[^/']+/[0-9a-f]+""".r
+      .findFirstIn(
+        page.locator("fh-editor").getAttribute(s"data-on:fh-$name")
+      )
+      .fold(sys.error(s"no command $name"))(url => s"**/$url*")
+
   /** For what is not a DOM state, such as a recorded service call. */
   def eventually[A](
       io: IO[A],
