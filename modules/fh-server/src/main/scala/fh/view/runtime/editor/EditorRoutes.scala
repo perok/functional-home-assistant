@@ -24,41 +24,24 @@ final class EditorRoutes(
     */
   val routes: HttpRoutes[IO] =
     AuthGate.require(gate, Requirement.Admin) {
-      // Whatever is there: `fh push --write` sends what is on another disk.
-      case req @ PUT -> "edit" /: "file" /: rest =>
-        req.bodyText.compile.string
-          .flatMap(text =>
-            write(
-              List(
-                EditorFiles
-                  .Sent(rest.segments.map(_.decoded()).mkString("/"), text)
-              )
-            )(
-              _.head.asJson
+      // Over whatever is there, as it is from another disk. All that one push
+      // reads at once, so that the site is evaluated once.
+      case req @ POST -> Root / "edit" / "files" =>
+        req
+          .as[List[EditorFiles.Sent]]
+          .flatMap(files.put)
+          .flatMap(
+            _.fold(
+              refused =>
+                Forbidden(
+                  Json.obj(
+                    "error" -> s"not an editable dashboard source: ${refused.mkString(", ")}".asJson
+                  )
+                ),
+              saved => Ok(saved.asJson)
             )
           )
-
-      // All that one push reads, so that the site is evaluated once.
-      case req @ POST -> Root / "edit" / "files" =>
-        req.as[List[EditorFiles.Sent]].flatMap(write(_)(_.asJson))
     }
-
-  private def write(sent: List[EditorFiles.Sent])(
-      answer: List[EditorFiles.Saved] => Json
-  ): IO[Response[IO]] =
-    files
-      .put(sent)
-      .flatMap(
-        _.fold(
-          refused =>
-            Forbidden(
-              Json.obj(
-                "error" -> s"not an editable dashboard source: ${refused.mkString(", ")}".asJson
-              )
-            ),
-          saved => Ok(answer(saved))
-        )
-      )
 }
 
 object EditorRoutes {
