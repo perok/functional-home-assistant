@@ -5,8 +5,8 @@ import sbt.*
 import scala.sys.process.*
 
 /** pkls, the language server behind the editor (ADR 0010): one native binary
-  * per platform from its GitHub release, checked against the sums here. A bump
-  * takes the version and the release's `SHA256SUMS`.
+  * per platform from its GitHub release, checked against the sums here.
+  * `pkls-update.sh` takes a newer one, which the workflow of that name runs.
   */
 object Pkls {
 
