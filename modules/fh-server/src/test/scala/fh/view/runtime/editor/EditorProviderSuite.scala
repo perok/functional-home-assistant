@@ -70,7 +70,14 @@ class EditorProviderSuite extends CatsEffectSuite {
       Instance.whileShown(
         EditorProvider.instance(
           EditorProvider
-            .Needs(Resource.pure(draft), noPages, ws.dir, ws.site, None),
+            .Needs(
+              Resource.pure(draft),
+              noPages,
+              ws.dir,
+              ws.site,
+              None,
+              Logging.console
+            ),
           at
         ),
         rolled,

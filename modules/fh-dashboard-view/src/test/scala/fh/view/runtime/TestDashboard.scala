@@ -11,7 +11,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.fetch.Provider
 import fh.view.auth.{AuthGate, AuthSessions, SessionStore}
-import fh.view.build.{DashboardBuild, Site, SystemPkl}
+import fh.view.build.{DashboardBuild, Minifier, Site, SystemPkl}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
 import fh.view.runtime.decide.{Reached, VarKey}
 import fh.view.runtime.homeassistant.{ServiceCalls, StateChange, StateStore}
@@ -532,7 +532,8 @@ object TestDashboard {
         .evalSite(
           dir,
           Logging.console.getLoggerFromName("test"),
-          providers = HistoryProvider :: providers.map(_.provider)
+          providers = HistoryProvider :: providers.map(_.provider),
+          minifier = Minifier.none
         )
         .toResource
       site <- siteOf(
@@ -594,7 +595,8 @@ object TestDashboard {
           assetsDir,
           built
             .flatMap(r => r.stylesheets ++ r.deferredStylesheets ++ r.scripts),
-          NoCdn
+          NoCdn,
+          Logging.console
         )
         .toResource
       all = Histories.over(SeriesSource.fromApi(api), historyClock) :: providers
@@ -618,7 +620,8 @@ object TestDashboard {
         Logging.console,
         Meters.noop,
         Some(fetches),
-        providers = all
+        providers = all,
+        minifier = Minifier.none
       )
       auth <- TestAuth.admitted(logins).toResource
       // Acquired after the server, so the connect fibers are gone before it

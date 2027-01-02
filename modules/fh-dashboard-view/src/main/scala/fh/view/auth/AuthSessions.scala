@@ -167,7 +167,7 @@ object AuthSessions {
   */
 final class SessionStore(
     path: os.Path,
-    loggerFactory: LoggerFactory[IO] = Logging.console
+    loggerFactory: LoggerFactory[IO]
 ) {
 
   private val log = loggerFactory.getLoggerFromClass(classOf[SessionStore])
@@ -241,12 +241,13 @@ object SessionStore {
 
   def inWorkspace(
       dashboardsDir: os.Path,
-      loggerFactory: LoggerFactory[IO] = Logging.console
+      loggerFactory: LoggerFactory[IO]
   ): SessionStore =
     new SessionStore(dashboardsDir / ".fh" / "sessions.json", loggerFactory)
 
   /** A throwaway temp file, for tests and boots that should not persist. */
   def ephemeral: SessionStore = new SessionStore(
-    os.temp.dir() / "sessions.json"
+    os.temp.dir() / "sessions.json",
+    Logging.console
   )
 }

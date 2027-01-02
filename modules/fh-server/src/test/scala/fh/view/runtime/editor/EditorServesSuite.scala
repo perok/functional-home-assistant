@@ -95,7 +95,8 @@ class EditorServesSuite extends CatsEffectSuite {
               ),
             ws.dir,
             ws.site,
-            None
+            None,
+            Logging.console
           )
         )
         .open

@@ -3,8 +3,6 @@ package fh.view.auth
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.runtime.ServerApp
-import fh.view.telemetry.Logging
 import fs2.Stream
 import org.typelevel.log4cats.SelfAwareStructuredLogger
 
@@ -30,8 +28,7 @@ private[view] object Revalidation {
       identify: String => IO[HaUser],
       pause: FiniteDuration = 5.minutes,
       after: FiniteDuration = RevalidateAfter,
-      log: SelfAwareStructuredLogger[IO] =
-        Logging.console.getLoggerFromName(ServerApp.LoggerName)
+      log: SelfAwareStructuredLogger[IO]
   ): Stream[IO, Unit] = {
     val pass = once(sessions, oauth, identify, after, log)
     Stream.eval(pass) ++ Stream.awakeEvery[IO](pause).evalMap(_ => pass)
@@ -42,8 +39,7 @@ private[view] object Revalidation {
       oauth: HaOAuth,
       identify: String => IO[HaUser],
       after: FiniteDuration = RevalidateAfter,
-      log: SelfAwareStructuredLogger[IO] =
-        Logging.console.getLoggerFromName(ServerApp.LoggerName)
+      log: SelfAwareStructuredLogger[IO]
   ): IO[Unit] =
     IO.realTimeInstant
       .map(_.minusSeconds(after.toSeconds))

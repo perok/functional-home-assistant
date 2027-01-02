@@ -7,6 +7,7 @@ import fh.view.build.{AdminSite, Minifier, Site}
 import fh.view.model.PagePath
 import fh.view.runtime.session.{LiveSite, PageWire}
 import org.http4s.*
+import org.typelevel.log4cats.Logger
 
 /** The add-on's own pages: a site beside the workspace's, under its addresses,
   * served whatever that one is (ADR 0037). A page of it has all the requests of
@@ -68,10 +69,11 @@ private[runtime] object AdminPages {
     }
 
   /** At the first request and not at boot, which few need it after. */
-  def load(into: LiveSite, minifier: Minifier): IO[Unit] =
+  def load(into: LiveSite, minifier: Minifier, log: Logger[IO]): IO[Unit] =
     for {
       site <- Site.decode(
         AdminSite.json,
+        log = log,
         minifier = minifier,
         beside = Nil,
         providers = ShippedProviders.all

@@ -1,6 +1,5 @@
 package fh.view.runtime.editor
 
-import fh.view.telemetry.Logging
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*
@@ -35,7 +34,7 @@ object LspBridge {
       wsb: WebSocketBuilder2[IO],
       server: LanguageServer,
       workspace: os.Path,
-      loggerFactory: LoggerFactory[IO] = Logging.console,
+      loggerFactory: LoggerFactory[IO],
       heartbeat: FiniteDuration = Heartbeat
   ): IO[Response[IO]] =
     Queue.unbounded[IO, WebSocketFrame].flatMap { fromClient =>

@@ -4,7 +4,7 @@ import api.homeassistant.HomeAssistantApi
 import api.homeassistant.ws.HAWSApiLowLevel
 import api.homeassistant.ws.protocol.client.{CommandPhase, CommandResponse}
 import api.homeassistant.ws.domain.EntitiesEvent
-import fh.view.telemetry.{Logging, Meters}
+import fh.view.telemetry.Meters
 import fh.view.FHError
 import cats.effect.{Deferred, IO, Resource}
 import fs2.Stream
@@ -52,9 +52,9 @@ object HaFeed {
   def resource(
       connect: Connect,
       wanted: Signal[IO, Option[Set[String]]] = Signal.constant(None),
-      tracer: Tracer[IO] = Tracer.noop,
-      loggerFactory: LoggerFactory[IO] = Logging.console,
-      meters: Meters = Meters.noop
+      tracer: Tracer[IO],
+      loggerFactory: LoggerFactory[IO],
+      meters: Meters
   ): Resource[IO, HaFeed] =
     for {
       // `.isDefined` IS the `healthy` banner — one toggle, not a second flag.

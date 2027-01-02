@@ -1,9 +1,12 @@
 package fh.view.runtime
 
+import org.typelevel.otel4s.trace.Tracer
+import fh.view.build.{Minifier, SystemPkl}
+import fh.view.telemetry.{Logging, Meters}
 import fh.view.runtime.decide.Reached
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{ServiceCalls, StateStore}
-import fh.view.runtime.http.{PageActions, Server}
+import fh.view.runtime.http.{AssetCache, PageActions, Server}
 import fh.view.runtime.render.{PageHead, SseFrame}
 import fh.view.runtime.session.{LiveSite, PageWire, RendererState, Sessions}
 import fh.view.testkit.Sets
@@ -29,7 +32,7 @@ import fh.view.model.{
   Theme
 }
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture, TestAuth}
-import fs2.concurrent.SignallingRef
+import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.Json
 import org.http4s.*
 import org.http4s.implicits.*
@@ -214,7 +217,17 @@ class ResumeSuite extends ServerHarness {
           site,
           sessions,
           TestAuth.openGate,
-          supervisor
+          supervisor,
+          AssetCache.empty,
+          Signal.constant(true),
+          SystemPkl.empty,
+          dumpRefresh = None,
+          Server.SessionWindows.default,
+          Tracer.noop,
+          Logging.console,
+          Meters.noop,
+          fetches = None,
+          Minifier.none
         )
         // A page reads the snapshot the slug's step published.
         server.dashboardSteps.compile.drain.background.use { _ =>

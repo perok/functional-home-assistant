@@ -3,7 +3,7 @@ package fh.view.build
 import fh.view.history.HistoryProvider
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import fh.view.testkit.{HouseFixture, PklWorkspace}
+import fh.view.testkit.{HouseFixture, PklWorkspace, TestLog}
 
 /** The places in a refused site's message: from Pkl itself and from our own
   * checks, so a Pkl that words its errors differently shows here.
@@ -36,7 +36,12 @@ class BuildErrorSuite extends munit.FunSuite {
          |""".stripMargin
     )
     DashboardBuild
-      .evalSite(ws, providers = List(HistoryProvider))
+      .evalSite(
+        ws,
+        providers = List(HistoryProvider),
+        log = TestLog.log,
+        minifier = Minifier.none
+      )
       .flatMap((site, _) =>
         IO.fromOption(site.islands.collectFirst { case (_, Left(why)) => why })(
           AssertionError("the site compiles")

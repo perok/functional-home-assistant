@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.testkit.DumpOnTimeout
+import fh.view.testkit.{DumpOnTimeout, TestLog}
 
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
@@ -90,7 +90,8 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
         sessions,
         oauth,
         identify,
-        after = after
+        after = after,
+        log = TestLog.log
       )
     } yield (sessions, id)
 
@@ -215,7 +216,8 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
         sessions,
         oauth,
         _ => IO.pure(user),
-        after = (-1).seconds
+        after = (-1).seconds,
+        log = TestLog.log
       )
       grants <- seen.get
       kept <- sessions.get(sid)
@@ -293,7 +295,8 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
           haStub(revoked),
           _ => IO.pure(user),
           pause = 1.hour,
-          after = 0.seconds
+          after = 0.seconds,
+          log = TestLog.log
         )
         .head
         .compile

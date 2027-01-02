@@ -25,7 +25,7 @@ import fh.view.runtime.session.{
   Snapshots,
   Tenure
 }
-import fh.view.telemetry.{Logging, Meters}
+import fh.view.telemetry.Meters
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.fetch.{Instance, Lives, Provider, Providers}
@@ -70,18 +70,18 @@ class Server(
     sessions: Sessions,
     gate: AuthGate,
     supervisor: Supervisor[IO],
-    assets: AssetCache = AssetCache.empty,
+    assets: AssetCache,
     // The heartbeat beats only while this is true, so the disconnect banner
     // also shows an upstream freeze, not only a browser-side drop.
-    healthy: Signal[IO, Boolean] = Signal.constant(true),
-    systemPkl: SystemPkl = SystemPkl.empty,
-    dumpRefresh: Option[IO[DumpRefresh.Result]] = None,
-    windows: Server.SessionWindows = Server.SessionWindows.default,
-    tracer: Tracer[IO] = Tracer.noop,
-    loggerFactory: LoggerFactory[IO] = Logging.console,
-    meters: Meters = Meters.noop,
-    fetches: Option[Providers] = None,
-    minifier: Minifier = Minifier.none,
+    healthy: Signal[IO, Boolean],
+    systemPkl: SystemPkl,
+    dumpRefresh: Option[IO[DumpRefresh.Result]],
+    windows: Server.SessionWindows,
+    tracer: Tracer[IO],
+    loggerFactory: LoggerFactory[IO],
+    meters: Meters,
+    fetches: Option[Providers],
+    minifier: Minifier,
     // What its site goes by, where that is not the workspace's ([[beside]]).
     besideAs: Option[String] = None,
     // What each session has an instance of; one of a site beside has none.
@@ -798,7 +798,7 @@ object Server {
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
       fetches: Option[Providers],
-      minifier: Minifier = Minifier.none,
+      minifier: Minifier,
       besideAs: Option[String] = None,
       providers: List[Provider.Placed] = Nil
   ): Resource[IO, Server] =

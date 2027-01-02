@@ -10,7 +10,7 @@ import fh.view.testkit.Slots
 import fh.view.testkit.TestCard
 import fh.view.testkit.Conds
 
-import fh.view.build.{DashboardBuild, Site}
+import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.model.{
   Access,
   CardDef,
@@ -158,7 +158,12 @@ class TransformsSuite extends DumpOnTimeout {
       )
     )
     DashboardBuild
-      .decode(simpleWire, site, providers = List(HistoryProvider))
+      .decode(
+        simpleWire,
+        site,
+        providers = List(HistoryProvider),
+        minifier = Minifier.none
+      )
       .map { validated =>
         validated.dashboard.card match {
           case c: LayoutNode.Component =>
@@ -365,7 +370,8 @@ class TransformsSuite extends DumpOnTimeout {
         wire("as-authored"),
         site,
         slug = Some("renamed"),
-        providers = List(HistoryProvider)
+        providers = List(HistoryProvider),
+        minifier = Minifier.none
       )
       .map(v => assertEquals(v.dashboard.slug, "renamed"))
   }
@@ -375,7 +381,8 @@ class TransformsSuite extends DumpOnTimeout {
       .decode(
         wire("as-authored"),
         site,
-        providers = List(HistoryProvider)
+        providers = List(HistoryProvider),
+        minifier = Minifier.none
       )
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }

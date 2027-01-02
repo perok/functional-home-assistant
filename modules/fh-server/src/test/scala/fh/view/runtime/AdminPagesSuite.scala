@@ -1,9 +1,10 @@
 package fh.view.runtime
 
+import fh.view.testkit.TestLog
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.build.{AdminSite, Site}
+import fh.view.build.{AdminSite, Minifier, Site}
 import fh.view.model.{Access, PagePath}
 import munit.CatsEffectSuite
 import org.http4s.*
@@ -99,7 +100,13 @@ class AdminPagesSuite extends CatsEffectSuite {
 
   test("the site in the jar compiles, for admins, and opens on the editor") {
     Site
-      .decode(AdminSite.json, beside = Nil, providers = ShippedProviders.all)
+      .decode(
+        AdminSite.json,
+        beside = Nil,
+        providers = ShippedProviders.all,
+        log = TestLog.log,
+        minifier = Minifier.none
+      )
       .map { site =>
         assertEquals(
           site.islands.collect { case (name, Left(why)) => name -> why },

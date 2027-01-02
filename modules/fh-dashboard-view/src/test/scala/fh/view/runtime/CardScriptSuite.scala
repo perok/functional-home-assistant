@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.history.HistoryProvider
 import fh.view.runtime.http.PageShell
 import fh.view.runtime.render.SiteFiles
-import fh.view.testkit.DumpOnTimeout
+import fh.view.testkit.{DumpOnTimeout, TestLog}
 
 import cats.effect.IO
 import io.circe.Json
@@ -41,12 +41,17 @@ class CardScriptSuite extends DumpOnTimeout {
 
   private val written: IO[List[CardScript]] =
     DashboardBuild
-      .decode(wire, site(), providers = List(HistoryProvider))
+      .decode(
+        wire,
+        site(),
+        providers = List(HistoryProvider),
+        minifier = Minifier.none
+      )
       .map(v => scriptsOf(InlinePieces.of(v)))
 
   private val minified: IO[List[CardScript]] =
     Minifier
-      .stored(os.temp.dir())
+      .stored(os.temp.dir(), TestLog.log)
       .flatMap(m =>
         DashboardBuild.decode(
           wire,
@@ -134,7 +139,7 @@ class CardScriptSuite extends DumpOnTimeout {
         |document.addEventListener('keydown', f);
         |return () => document.removeEventListener('keydown', f);""".stripMargin
     Minifier
-      .stored(os.temp.dir())
+      .stored(os.temp.dir(), TestLog.log)
       .flatMap(m =>
         DashboardBuild.decode(
           wire,

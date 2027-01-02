@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.telemetry.Logging
 import fh.view.runtime.http.AssetCache
 import fh.view.testkit.DumpOnTimeout
 
@@ -47,7 +48,7 @@ class AssetCacheSuite extends DumpOnTimeout {
       urls: List[String],
       client: Client[IO]
   ): IO[AssetCache] =
-    AssetCache.build(dir, urls, client)
+    AssetCache.build(dir, urls, client, Logging.console)
 
   test("caches urls, rewrites the page urls, passes unknown urls through") {
     val dir = os.temp.dir()

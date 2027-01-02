@@ -2,10 +2,10 @@ package fh.view.runtime.editor
 
 import fh.view.runtime.SiteUpkeep
 import cats.effect.{IO, Resource}
-import fh.view.build.Site
+import fh.view.build.{Minifier, Site}
 import fh.view.model.SitePaths
 import fh.view.runtime.session.LiveSite
-import fh.view.testkit.{HouseFixture, PklWorkspace}
+import fh.view.testkit.{HouseFixture, PklWorkspace, TestLog}
 import fs2.concurrent.SignallingRef
 import fs2.io.file.Path
 
@@ -45,7 +45,15 @@ private[editor] object DraftFixture {
     val reload: IO[Unit] =
       SignallingRef[IO]
         .of(Set.empty[Path])
-        .flatMap(SiteUpkeep.reloadSite(dir, site, _))
+        .flatMap(
+          SiteUpkeep.reloadSite(
+            dir,
+            site,
+            _,
+            log = TestLog.log,
+            minifier = Minifier.none
+          )
+        )
   }
 
   val workspace: Resource[IO, Workspace] =

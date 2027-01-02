@@ -1,5 +1,6 @@
 package fh.view.auth
 
+import fh.view.telemetry.Logging
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -121,7 +122,7 @@ class AuthSessionsSuite extends DumpOnTimeout {
   ) {
     val dir = os.temp.dir(prefix = "fh-sessions")
     val path = dir / "sessions.json"
-    val store = new SessionStore(path)
+    val store = new SessionStore(path, Logging.console)
     for {
       before <- AuthSessions.create(store)
       id <- before.create(admin, "r1", clientId)
@@ -141,7 +142,7 @@ class AuthSessionsSuite extends DumpOnTimeout {
   test("concurrent writes leave a file holding every session") {
     import cats.syntax.all.*
     val dir = os.temp.dir(prefix = "fh-sessions")
-    val store = new SessionStore(dir / "sessions.json")
+    val store = new SessionStore(dir / "sessions.json", Logging.console)
     for {
       before <- AuthSessions.create(store)
       ids <- (1 to 50).toList.parTraverse(i =>
@@ -171,7 +172,7 @@ class AuthSessionsSuite extends DumpOnTimeout {
         """"clientId":"http://192.168.1.50:8080"}}"""
     )
     for {
-      restored <- AuthSessions.create(new SessionStore(path))
+      restored <- AuthSessions.create(new SessionStore(path, Logging.console))
       found <- restored.get("abc")
       _ <- restored.renew("abc", found.get.user, "r1")
       onDisk <- IO.blocking(os.read(path))
@@ -204,7 +205,9 @@ class AuthSessionsSuite extends DumpOnTimeout {
       _ <- IO.blocking(
         os.write(dir / "sessions.json", "{not json")
       )
-      corrupt = AuthSessions.create(new SessionStore(dir / "sessions.json"))
+      corrupt = AuthSessions.create(
+        new SessionStore(dir / "sessions.json", Logging.console)
+      )
       _ <- interceptIO[io.circe.Error](corrupt)
       _ <- IO.blocking(
         os.write.over(
@@ -214,7 +217,9 @@ class AuthSessionsSuite extends DumpOnTimeout {
             """"verifiedAt":"2026-08-20T10:00:00Z"}}"""
         )
       )
-      preClientId = AuthSessions.create(new SessionStore(dir / "sessions.json"))
+      preClientId = AuthSessions.create(
+        new SessionStore(dir / "sessions.json", Logging.console)
+      )
       _ <- interceptIO[io.circe.Error](preClientId)
     } yield ()
   }
@@ -223,7 +228,7 @@ class AuthSessionsSuite extends DumpOnTimeout {
     "verifiedAt round-trips through the file as an instant, not a string that reparses to now"
   ) {
     val dir = os.temp.dir(prefix = "fh-sessions")
-    val store = new SessionStore(dir / "sessions.json")
+    val store = new SessionStore(dir / "sessions.json", Logging.console)
     for {
       before <- AuthSessions.create(store)
       id <- before.create(admin, "r1", clientId)
