@@ -111,7 +111,7 @@ class Locks {
   /// keyword. Refused in HA's `canOpen` states (`hass/lock.pkl`) by every card
   /// that sends it.
   @editorMod.InEditor { title = "Open the door" }
-  function openLatch(l: hass.LockEntity): core.Call =
+  function openDoor(l: hass.LockEntity): core.Call =
     (core.call("lock/open", l)) { disabledWhile = hassLock.CANNOT_OPEN.toListing(); icon = "mdi:door-open"; label = "Open" }
 }
 

@@ -259,7 +259,7 @@ class CardCatalogueSuite extends CatsEffectSuite {
           "tap.lights.toggle" -> List(light),
           "tap.locks.lock" -> List(lock),
           "tap.locks.unlock" -> List(lock),
-          "tap.locks.openLatch" -> List(lock),
+          "tap.locks.openDoor" -> List(lock),
           "tap.moreInfo" -> List("entity" -> List("Entity")),
           "tap.navigate" -> List("page" -> Nil),
           "tap.link" -> List("text" -> Nil),
