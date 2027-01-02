@@ -56,7 +56,9 @@ object PklWorkspace {
       dumpText: String = "// no entities\n"
   ): os.Path = {
     os.makeDir.all(tmp)
-    val cache = os.temp.dir()
+    // Not right in the temporary folder, as what a language server keeps is put
+    // beside it, and another suite's would be the same (`cacheHome`).
+    val cache = os.temp.dir() / "pkl-cache"
     // The server streams the same bytes from the jar via BundledLib.
     val bundled = LibPackage.build(resourcesLib)
     val _ = PklWorkspace.bootstrapInto(tmp, bundled, cache)
