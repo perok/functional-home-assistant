@@ -1,5 +1,3 @@
-import smithy4s.codegen.Smithy4sCodegenPlugin
-
 val http4sVersion = "0.23.37"
 // log4cats already arrives transitively (http4s logs through it); named here
 // so the version the app logs on is chosen rather than inherited.
@@ -186,20 +184,9 @@ def runWithFlag(flag: String, command: String, state: State): State = {
 
 lazy val `ha-api` = project // todo add api layer here as well
   .in(file("modules/ha-api"))
-  .enablePlugins(Smithy4sCodegenPlugin)
   .settings(
     commonSettings,
-    // smithy4s spells a union's discriminator `$ordinal`, mirroring the name the
-    // compiler itself generates for a sealed hierarchy — and Scala 3.9 started
-    // warning (E230) that `$` is reserved for exactly that internal use. 14 of
-    // them, in `src_managed` only, and `-Werror` makes them a build failure.
-    // Scoped to the generated tree rather than excluding `warnError` for the
-    // module: the hand-written WebSocket client lives here too and is the half
-    // of this project the gate is for.
-    scalacOptions += "-Wconf:src=.*src_managed.*&id=E230:s",
     libraryDependencies ++= Seq(
-      "com.disneystreaming.smithy4s" %% "smithy4s-core" % smithy4sVersion.value,
-      "com.disneystreaming.smithy4s" %% "smithy4s-http4s" % smithy4sVersion.value,
       "org.typelevel" %% "cats-effect" % "3.7.2"
     ),
     libraryDependencies ++= Seq(
@@ -469,8 +456,6 @@ lazy val `fh-server` = project
       case "module-info.class" => MergeStrategy.discard
       case PathList("META-INF", "versions", _, "module-info.class") =>
         MergeStrategy.discard
-      // smithy4s ships duplicate smithy manifests; unused at runtime.
-      case PathList("META-INF", "smithy", _*) => MergeStrategy.first
       // Each Endive jar's list of what it bundles.
       case "THIRD-PARTY.txt" => MergeStrategy.concat
       // OSGi bundle metadata (okhttp, jspecify, the otel exporters) — read by
