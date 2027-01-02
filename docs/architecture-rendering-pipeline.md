@@ -128,7 +128,7 @@ flowchart TB
 
   subgraph SHARED["PER SLUG — one step fiber each, however many viewers"]
     direction TB
-    SYNC["Renderer.step<br/>the last version's decisions, less what the frame DIRTIES<br/>no screens, no plan, no rendering"]
+    SYNC["Decisions.step<br/>the last version's decisions, less what the frame DIRTIES<br/>no screens, no plan, no rendering"]
     BELL["doorbell · a ring count<br/>rings when a key this dashboard reads changed, or a swap<br/>rings during a render collapse into one pull"]
   end
 
@@ -136,7 +136,7 @@ flowchart TB
     direction TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>the narrowest that is still correct"]
     BEAT["keepAliveComments · every 25s"]
-    PULL["SessionSteps.pull<br/>both logs' keys after position ▸ source index ▸<br/>what is on THIS screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, at this session's values"]
+    PULL["SessionSteps.pull<br/>both logs' keys after position ▸ source index ▸<br/>what is on THIS screen (Decisions.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, at this session's values"]
     SIGS["Send: signals ▸ HTML ▸ receipt<br/>a signal's value is never in the HTML too"]
     MERGE["the session's owner: one step at a time<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM and re-evaluates the bindings"]
@@ -151,7 +151,7 @@ flowchart TB
   end
 
   GATE["AuthGate (ADR 0023)<br/>a route, or a group, declares its Requirement<br/>a running stream is cut when the rule stops holding"]
-  VAR["node variable (ADR 0033)<br/>a press, a URL's v., or Back<br/>ONE check, Renderer.refusals<br/>logged in the session's own log, then an unpaced pull;<br/>commits LAST"]
+  VAR["node variable (ADR 0033)<br/>a press, a URL's v., or Back<br/>ONE check, Choices.refusals<br/>logged in the session's own log, then an unpaced pull;<br/>commits LAST"]
   SESS["Sessions registry<br/>conn → SessionState: a PagePart per part of the page,<br/>each with its log, position, sent and values"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
@@ -265,7 +265,7 @@ The rules that keep the layers apart, and new work cheap:
   read at two versions, the walk could need a fetch the pre-read did not ask. A new per-update
   decision joins `Shared` with its dirty edges; it does not get a record of its own.
 - **A decision that reads a fetch is the step's while the store holds the answer.** With one missing
-  the step leaves it unmade, and each page makes it for itself in **rounds** (`Renderer.decide`): a
+  the step leaves it unmade, and each page makes it for itself in **rounds** (`Decisions.decide`): a
   walk that lacks answers notes them, reads the decision as not shown, and walks again once one
   batch has answered (ADR 0034).
 
@@ -444,7 +444,7 @@ StateStore.update(frame)                    // ONE Ref.modify for the whole fram
     snapshot's log is complete up to its own version
   publish Frame(changes, state, keys)
 
-every slug's step wakes (Renderer.step)
+every slug's step wakes (Decisions.step)
   a frame whose keys nothing here reads wakes nobody
   the next Shared: the last one's decisions less what the keys dirty, those worked out again, and
     each that differs logged in the snapshot's derived log at the frame's number
@@ -453,7 +453,7 @@ every slug's step wakes (Renderer.step)
 each session wakes and PULLS (SessionSteps.pull, one owner step for every part of its page)
   keys = what the store's, the derived and its own log name after its position
   its own dirtied decisions, where shown, worked out the same way
-  what the keys reach on ITS screen (Renderer.owedBy) -> patches (Patches.resume)
+  what the keys reach on ITS screen (Decisions.owedBy) -> patches (Patches.resume)
   position = the snapshot's version, always; bytes, ending with that number, only if there are any
 ```
 
@@ -565,7 +565,7 @@ node is in the innermost one holding it, and is shown while every case up its ch
 **`PickGraph` decides, `Renderer` paints**: `PickGraph.visibleNode` is the one test of shown, for a
 pull, a write and a page open alike. A session's open set is worked out at each step from its values
 and the state, and nothing spelled as a container is kept on it, so only `VarKey`s cross a renderer
-swap (`Renderer.recheck` checks those).
+swap (`Choices.recheck` checks those).
 
 ### A set's members ARE nodes
 
@@ -629,7 +629,7 @@ The same call serves a live tick, a variable's change and a reconnect.
 flowchart LR
   RC["a pull: the doorbell rang,<br/>a variable changed,<br/>or a client reconnected echoing a number"] --> Q{"a session painted under this renderer,<br/>same reload hash, the echoed number<br/>since its painting?"}
   Q -->|no| REPAINT["full body repaint, and the open popup,<br/>from the current snapshot<br/>— and it CLAIMS what it painted"]
-  Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
+  Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Decisions.owedBy)"]
   SINCE --> N["nodes reading a key:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
   SINCE --> M["hosts a key names:<br/>a pick's or a set's own key, a fill;<br/>a member's, a leave then a place"]
   N --> BYTES{"does a key name a read<br/>of its byte slots?"}
@@ -683,7 +683,7 @@ answering a fetch is `IO`. What the answer becomes is the slot's step. A fetch c
 state slot's CEL, or be read by a decision (ADR 0034, §1a).
 
 ```
-which fetches   Renderer.fetchesForPage / readsForPull: walked over the INDEX, only what will show,
+which fetches   Decisions.fetchesForPage / readsForPull: walked over the INDEX, only what will show,
                 a slot's only while its `valueWhile` holds, a chosen input at the viewer's values
 the answers     FetchSnapshot.resolve -> Providers.answer -> the provider's instance, the session's own or the shared
                 one call per question, one stage (a drawing, its JSON) per (question, stage, version)
@@ -725,7 +725,7 @@ reasons that have to stay true:
 A node declares it, a descendant reads it, a viewer's choice is kept per session, by declarer (ADR
 0033), in the part of the island that declares it. It arrives as a press of a declared `SetVar`, as
 `v.<declarer>.<name>` on a URL (a page load, or Back), or in what a reconnect carries, and passes one
-check, `Renderer.refusals`: every reader in the declaring island must be able to take it, and read only
+check, `Choices.refusals`: every reader in the declaring island must be able to take it, and read only
 what the dashboard already shows. The BUILD checks only what the dashboard declares; a viewer's value is
 untrusted, and the write is where it is stopped.
 
@@ -800,17 +800,17 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | **From HA to a doorbell** | |
 | feed, store, its log and the frames | `runtime/homeassistant/HaFeed.scala`, `StateStore.scala` |
 | what is logged, and read by whom | `runtime/decide/SourceKey.scala`, `SourceLog.scala`, `SourceIndex.scala` |
-| a slug's step | `runtime/session/Snapshots.scala` · `stepFor`; `runtime/render/Renderer.scala` · `step`; started and stopped by `runtime/http/Server.scala` · `dashboardSteps` |
-| what a snapshot decides | `runtime/decide/Shared.scala`; sets, `MemberGraph.scala` and `SetChanges.scala`; picks, `PickGraph.scala`; counts and `first()`, `AggregateGraph.scala`; variables, `VarGraph.scala` |
+| a slug's step | `runtime/session/Snapshots.scala` · `stepFor`; `runtime/decide/Decisions.scala` · `step`; started and stopped by `runtime/http/Server.scala` · `dashboardSteps` |
+| what a snapshot decides | `runtime/decide/Shared.scala`; over one dashboard, `Decisions.scala`, which holds the graphs: sets, `MemberGraph.scala` and `SetChanges.scala`; picks, `PickGraph.scala`; counts and `first()`, `AggregateGraph.scala`; variables, `VarGraph.scala` |
 | evaluating any expression | `runtime/decide/Evaluator.scala`, `Steps.scala` (ADR 0035) |
 | the islands served, where each came from, the doorbells | `runtime/session/LiveSite.scala`; re-evaluated by `runtime/SiteUpkeep.scala` · `reloadSite` |
 | **A session** | |
 | what it holds, and its lifetime | `runtime/session/Sessions.scala` · `SessionState`, `Tenure`; per island, `runtime/decide/PagePart.scala` |
 | its steps: pull, opening, choice, navigation | `runtime/session/SessionSteps.scala`; the narrowest opening, `Opening.scala` |
-| what its screen is owed | `runtime/render/Renderer.scala` · `owedBy`; `runtime/render/Patches.scala` · `resume` |
+| what its screen is owed | `runtime/decide/Decisions.scala` · `owedBy`; `runtime/render/Patches.scala` · `resume` |
 | one send, and its bytes | `runtime/render/Send.scala`, `Datastar.scala` · `SseFrame` |
 | its stream, and what the page and the server tell each other | `runtime/http/Server.scala` · `sseStream`; `runtime/session/PageWire.scala` |
-| what a page posts | `runtime/http/PageActions.scala`; the calls it may name, `model/Permission.scala` |
+| what a page posts | `runtime/http/PageActions.scala`; the calls it may name, `model/Permission.scala`; whether a choice is taken, `runtime/decide/Choices.scala`; a call as pressed, `Pressed.scala` |
 | **Rendering** | |
 | the walk, a node's plan, its two forms | `runtime/render/Renderer.scala`, `NodePaint.scala`, `Templates.scala` |
 | a page's document | `runtime/http/Pages.scala`, `PageShell.scala`; `runtime/render/Sink.scala`, `PageHead.scala` |

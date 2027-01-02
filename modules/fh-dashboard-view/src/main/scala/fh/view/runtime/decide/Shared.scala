@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
   *
   * One reading a fetch is made from the answers the store holds. With one
   * missing it is nobody's to keep, and made only inside a run
-  * ([[Renderer.decide]]), from the run's answers; read [[asking]] one.
+  * ([[Decisions.decide]]), from the run's answers; read [[asking]] one.
   */
 private[runtime] final class Shared private[runtime] (
     val states: Map[String, EntityState],
@@ -49,7 +49,7 @@ private[runtime] final class Shared private[runtime] (
   def log: SourceLog = here.store.log
 
   /** What the step logged of the dashboard's picks and gates changing, up to
-    * [[version]] ([[Renderer.step]]).
+    * [[version]] ([[Decisions.step]]).
     */
   def derived: SourceLog = here.derived
 
@@ -466,7 +466,7 @@ private[runtime] enum Scope {
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
   * any. `dirty`: those dropped as dirty since a pull last worked them out again
-  * where shown ([[Renderer.deriveSession]]).
+  * where shown ([[Decisions.deriveSession]]).
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,

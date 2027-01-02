@@ -114,7 +114,7 @@ provider touches only itself and its keys.
 - **A roll a decision reads is fetched first, while a page shows a reader of it.** The step works a
   set, a `valueWhile` or an aggregate out from the held answer (ADR 0034) and logs only a change, so
   no pull is left to ask again. The server asks instead, after checking each open page
-  (`Renderer.showsReader`): who reads the key is known from the build, not from who asked, since a
+  (`Decisions.showsReader`): who reads the key is known from the build, not from who asked, since a
   second reader is served by the held answer and never asks. Nothing is recorded when a node leaves
   a page, so no count can drift. The reader is what stays on the page: a card hidden by its own
   fetch condition is read by its set's host, so it can come back. A page counts until its session is

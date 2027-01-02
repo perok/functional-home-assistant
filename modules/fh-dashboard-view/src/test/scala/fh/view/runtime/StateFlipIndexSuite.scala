@@ -10,11 +10,11 @@ import io.circe.parser.parse
 import scala.collection.immutable.BitSet
 import scala.util.Random
 
-/** A pull finds flips from the changed keys alone ([[Renderer.owedBy]], through
-  * the source index). The reference here walks every group down from the page
-  * instead, through branches that are shown and did not move and into the
-  * visible cases they hold: for random frames, every pick it finds flipped must
-  * have its host among the pull's candidates.
+/** A pull finds flips from the changed keys alone ([[Decisions.owedBy]],
+  * through the source index). The reference here walks every group down from
+  * the page instead, through branches that are shown and did not move and into
+  * the visible cases they hold: for random frames, every pick it finds flipped
+  * must have its host among the pull's candidates.
   */
 class StateFlipIndexSuite extends munit.FunSuite {
 

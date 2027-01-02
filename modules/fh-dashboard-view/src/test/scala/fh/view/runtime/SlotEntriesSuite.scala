@@ -1,7 +1,14 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Field, Shared, SourceKey, SourceLog, VarKey}
+import fh.view.runtime.decide.{
+  Decisions,
+  Field,
+  Shared,
+  SourceKey,
+  SourceLog,
+  VarKey
+}
 import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.render.Renderer
 import fh.view.history.Windows
@@ -35,7 +42,7 @@ class SlotEntriesSuite extends munit.FunSuite {
       child
     )
 
-  private def owe(r: Renderer, key: SourceKey): Renderer.Owed =
+  private def owe(r: Renderer, key: SourceKey): Decisions.Owed =
     r.owedBy(List(key), BitSet.empty, Shared.of(Map.empty))
 
   private def state(id: String) = SourceKey.Field(id, Field.State)

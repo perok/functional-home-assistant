@@ -5,6 +5,7 @@ import cats.effect.IO
 import cats.syntax.traverse.*
 import cats.syntax.traverseFilter.*
 import fh.view.runtime.decide.{
+  Decisions,
   HostStep,
   Reached,
   Shared,
@@ -73,14 +74,15 @@ private[runtime] object Patches {
     * 0011).
     *
     * Candidates are what `keys` reach on this viewer's screen
-    * ([[Renderer.owedBy]]), with what the session's owner logs of its own sets,
-    * picks and gates as it works them out first ([[Renderer.deriveSession]]). A
-    * signal is sent when a key names a read of its own, a node's HTML when one
-    * names a read of its byte slots, compared with nothing; a slot under a
-    * `valueWhile` is reached by the gate's key. A host whose pick or set key a
-    * key names is filled; a member key is placed before its successor, or left,
-    * back to front ([[MemberGraph.steps]]), as a page at `from` holds it.
-    * Nothing inside a range sent whole or leaving is patched as well.
+    * ([[Decisions.owedBy]]), with what the session's owner logs of its own
+    * sets, picks and gates as it works them out first
+    * ([[Decisions.deriveSession]]). A signal is sent when a key names a read of
+    * its own, a node's HTML when one names a read of its byte slots, compared
+    * with nothing; a slot under a `valueWhile` is reached by the gate's key. A
+    * host whose pick or set key a key names is filled; a member key is placed
+    * before its successor, or left, back to front ([[MemberGraph.steps]]), as a
+    * page at `from` holds it. Nothing inside a range sent whole or leaving is
+    * patched as well.
     *
     * `lost`: some of what was sent for `keys` never arrived, so a set's host is
     * filled rather than placed into: a place is not safe to repeat.
@@ -135,7 +137,7 @@ private[runtime] object Patches {
       // Members placed this pull: their patch-form bytes carry no seed.
       placed: List[NodeId],
       // Which signal slots of each card a key reached; a placed node sends all.
-      owed: Renderer.Owed,
+      owed: Decisions.Owed,
       // Those a page may show as failed ([[Renderer.failed]]), sent whole.
       again: List[NodeId]
   )

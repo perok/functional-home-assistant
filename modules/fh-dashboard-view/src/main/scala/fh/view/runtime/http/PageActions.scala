@@ -5,7 +5,7 @@ import cats.data.EitherT
 import cats.effect.{Deferred, IO, Ref, Unique}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
-import fh.view.runtime.decide.{PagePart, Shared, Steps, VarKey}
+import fh.view.runtime.decide.{Pressed, PagePart, Shared, Steps, VarKey}
 import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.runtime.render.{Datastar, Renderer, Send}
 import fh.view.runtime.session.{
@@ -129,7 +129,7 @@ private[runtime] final class PageActions(
     call.steps
       .traverse {
         case s: Ready.ServiceCall =>
-          renderer.press(s, at, posted).map(PageActions.Asked.Service(_))
+          Pressed.of(s, at, posted).map(PageActions.Asked.Service(_))
         case Ready.SetVarCall(d) =>
           (
             renderer.vars
@@ -283,7 +283,7 @@ private[runtime] final class PageActions(
       req: Request[IO],
       slug: String,
       conn: Option[String],
-      p: Renderer.Pressed
+      p: Pressed
   ): IO[StepEnd] =
     p.service.split('/') match {
       case Array(domain, service) =>
@@ -621,7 +621,7 @@ private[runtime] object PageActions {
 
   /** One step of a press, as the press found it. */
   enum Asked:
-    case Service(call: Renderer.Pressed)
+    case Service(call: Pressed)
     case Choice(key: VarKey, value: Option[VarValue], conn: String)
     case Command(command: ProviderCommand, input: Json, conn: String)
 

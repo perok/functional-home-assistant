@@ -57,7 +57,7 @@ def viewerOf(env: VarEnv): Viewer =
 extension (s: Shared)
   /** Read as a session holding `env`'s values and no decisions yet: a test's
     * one-off viewer, where production's comes from its session
-    * ([[Renderer.viewer]]).
+    * ([[Decisions.viewer]]).
     */
   def viewing(env: VarEnv): Shared =
     s.viewing(viewerOf(env))
