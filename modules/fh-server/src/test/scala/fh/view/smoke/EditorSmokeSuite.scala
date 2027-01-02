@@ -605,6 +605,83 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a file is deleted once that is confirmed, and one not used says so") {
+    editing() { page =>
+      val asked = scala.collection.mutable.Buffer.empty[String]
+      var yes = false
+      page.onDialog { d =>
+        asked += d.message
+        if (yes) d.accept() else d.dismiss()
+      }
+      def item(file: String) =
+        page.locator(s"#fh-file-list li[data-name='$file']")
+      def delete(file: String): Unit =
+        item(file).getByRole(AriaRole.BUTTON).click()
+      assertThat(item("components.pkl")).containsText("not used")
+      assertThat(item("home-entry.pkl")).not().containsText("not used")
+      List("site.pkl", "PklProject").foreach(f =>
+        assertThat(item(f).getByRole(AriaRole.BUTTON)).hasCount(0)
+      )
+
+      delete("home-entry.pkl")
+      assertEquals(asked.size, 1)
+      assert(asked.last.contains("site.pkl reads it"), clue = asked)
+      assertThat(item("home-entry.pkl")).isVisible()
+
+      yes = true
+      item("components.pkl").click()
+      page.locator(".cm-content").click()
+      page.keyboard().`type`("// mine")
+      delete("components.pkl")
+      assert(asked.last.contains("not saved"), clue = asked)
+      assertThat(page.locator("#fh-status-msg")).containsText("kept as")
+      assertThat(item("components.pkl")).hasCount(0)
+      assertThat(page.locator("#fh-status-file")).hasText("site.pkl")
+      assertThat(page.locator("#fh-file-list li.unsaved")).hasCount(0)
+    }
+  }
+
+  test("the editor fills the screen, however low that is") {
+    editing() { page =>
+      // The last two as with a keyboard up, and a phone on its side.
+      List(1200 -> 700, 390 -> 700, 390 -> 380, 700 -> 340).foreach { (w, h) =>
+        page.setViewportSize(w, h)
+        val low = page.evaluate(
+          """() => {
+            |  const page = document.scrollingElement
+            |  const bar = document.querySelector("fh-editor").shadowRoot.querySelector("#fh-bar").getBoundingClientRect()
+            |  return [page.scrollHeight - innerHeight, Math.round(bar.bottom) - innerHeight].join()
+            |}""".stripMargin
+        )
+        assertEquals(low.toString, "0,0", clue = s"$w x $h")
+      }
+    }
+  }
+
+  test("a file opened on a touch screen does not bring up the keyboard") {
+    editing() { page =>
+      def focused =
+        page
+          .evaluate(
+            "() => document.querySelector('fh-editor').shadowRoot.activeElement?.className ?? ''"
+          )
+          .toString
+      def open(file: String): Unit = {
+        page.locator(s"#fh-file-list li[data-name='$file']").click()
+        assertThat(page.locator("#fh-status-file")).hasText(file)
+      }
+      open("site.pkl")
+      assert(focused.contains("cm-content"), clue = focused)
+      val _ = page.evaluate(
+        "() => { window.matchMedia = q => ({ matches: q.includes('coarse') }); document.querySelector('fh-editor').shadowRoot.activeElement.blur() }"
+      )
+      open("home-entry.pkl")
+      assertEquals(focused, "")
+      page.locator(".cm-content").click()
+      assert(focused.contains("cm-content"), clue = focused)
+    }
+  }
+
   test("a long file scrolls in the editor, not the page") {
     editing() { page =>
       page.locator(".cm-content").click()

@@ -7,11 +7,16 @@
 #fh-files { grid-area: files; border-right: 1px solid #333; overflow: auto }
 .fh-hd { padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; border-bottom: 1px solid #333 }
 #fh-files ul { list-style: none; margin: 0; padding: 0 }
-#fh-files li { padding: 6px 10px; cursor: pointer; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#fh-files li { display: flex; align-items: center; gap: 6px; min-height: 30px; padding-left: 10px; cursor: pointer; font-size: 13px }
+#fh-files li span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#fh-files li small { color: #aaa }
+#fh-files li button { align-self: stretch; width: 30px; padding: 0; font: inherit; font-size: 11px; color: #999; background: none; border: 0; cursor: pointer }
+#fh-files li button::before { content: "✕" / "" }
+#fh-files li button:is(:hover, :focus-visible) { color: #fff; background: #a1260d }
 #fh-files li:hover { background: #2a2d2e }
 #fh-files li.active { background: #37373d; color: #fff }
-#fh-files li.aux { color: #9aa; padding-left: 20px }
-.unsaved::after { content: " ●" / " unsaved" }
+#fh-files li.unused { color: #aaa }
+:is(li.unsaved span, span.unsaved)::after { content: " ●" / " unsaved" }
 #fh-dump-refresh { display: block; width: calc(100% - 20px); margin: 10px; padding: 5px 8px; font-size: 12px; color: #ccc; background: #2a2d2e; border: 1px solid #444; border-radius: 3px; cursor: pointer }
 #fh-dump-refresh:hover { background: #37373d }
 #fh-dump-refresh:disabled { opacity: .5; cursor: default }
@@ -124,7 +129,8 @@
   #fh-editor { grid-template: "pane" minmax(0, 1fr) "status" auto "bar" auto / minmax(0, 1fr) }
   #fh-files, #fh-main, #fh-preview { grid-area: pane; border: 0; visibility: hidden }
   [data-shows=files] #fh-files, [data-shows=text] #fh-main, [data-shows=preview] #fh-preview { visibility: visible }
-  #fh-files li { padding-block: 12px }
+  #fh-files li { min-height: 44px }
+  #fh-files li button { width: 48px; font-size: 14px }
   #fh-bar { border: 0 }
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
   #fh-home { flex: 1; padding: 2px 0 0; font-size: 14px }

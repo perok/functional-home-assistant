@@ -13,11 +13,18 @@ import io.circe.Encoder
 private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
   import EditorFiles.*
 
-  def list: IO[List[Source]] =
+  /** `read` is [[read]]'s, where that is known. */
+  def list(read: Option[Set[os.Path]]): IO[List[Source]] =
     IO.blocking {
       val (top, lib, project) = scanSources
       def source(name: String, p: os.Path, kind: String) =
-        Source(name, p.toString, kind, os.mtime(p))
+        Source(
+          name,
+          p.toString,
+          kind,
+          os.mtime(p),
+          read.map(r => !deletable(p) || r.contains(p))
+        )
       top
         .map(p =>
           source(
@@ -29,6 +36,32 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
         .sortBy(_.name) ++
         lib.map(p => source(s"lib/${p.last}", p, "lib")).sortBy(_.name) ++
         project.map(source(EditorRoutes.Manifest, _, "manifest"))
+    }
+
+  /** The files the entrypoint reads, from disk now, not the running site. A
+    * failed analysis gives more than those.
+    */
+  def read: IO[Set[os.Path]] =
+    IO.blocking(PklBuild.fileImports(dashboardsDir, Site.EntryFile))
+
+  /** Not what a site cannot be without. */
+  private def deletable(p: os.Path): Boolean =
+    p != dashboardsDir / Site.EntryFile &&
+      p != dashboardsDir / EditorRoutes.Manifest
+
+  /** Puts it away, and says where. None where there is no such file, or it may
+    * not go.
+    */
+  def delete(file: List[String]): IO[Option[String]] =
+    editable(file).filter(deletable).flatTraverse { p =>
+      IO.realTimeInstant.flatMap(now =>
+        IO.blocking(Option.when(os.exists(p)) {
+          val kept = os.sub / ".fh" / "deleted" /
+            s"${p.last}.${now.toString.replace(':', '-')}"
+          os.move(p, dashboardsDir / kept, createFolders = true)
+          kept.toString
+        })
+      )
     }
 
   /** None where there is no such file. */
@@ -80,14 +113,13 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
   }
 
   private def saved(path: os.Path, changed: Boolean): IO[Saved] =
-    IO.blocking(PklBuild.fileImports(dashboardsDir, Site.EntryFile))
-      .map(reads =>
-        Saved(
-          path.relativeTo(dashboardsDir).toString,
-          path == dashboardsDir / Site.EntryFile || reads.contains(path),
-          changed
-        )
+    read.map(reads =>
+      Saved(
+        path.relativeTo(dashboardsDir).toString,
+        path == dashboardsDir / Site.EntryFile || reads.contains(path),
+        changed
       )
+    )
 
   // Blocking.
   private def scanSources: (List[os.Path], List[os.Path], Option[os.Path]) = {
@@ -133,19 +165,18 @@ private[runtime] object EditorFiles {
   private val Packages = Set(LibPackage.Name, DumpPackage.Name)
 
   /** `path` is the document's for the language server, `changed` when it was
-    * last written.
+    * last written, `used` whether the entrypoint reads it, once that is known.
     */
   final case class Source(
       name: String,
       path: String,
       kind: String,
-      changed: Long
+      changed: Long,
+      used: Option[Boolean]
   ) derives Encoder.AsObject
 
-  /** `used`: whether the entrypoint reads this file ([[PklBuild.fileImports]],
-    * from disk now, not the running site). A note, not a gate: a gate would
-    * refuse the first half of every two-file change. A failed analysis answers
-    * a superset, so `false` is never confidently wrong. `changed`: so
+  /** `used`: whether the entrypoint reads this file. A note, not a gate: a gate
+    * would refuse the first half of every two-file change. `changed`: so
     * `fh write` does not report work it did not do.
     */
   final case class Saved(written: String, used: Boolean, changed: Boolean)

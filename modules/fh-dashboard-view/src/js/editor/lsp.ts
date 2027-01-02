@@ -1,6 +1,7 @@
 import { type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, ViewPlugin } from "@codemirror/view"
 import { LSPClient, LSPPlugin, languageServerExtensions } from "@codemirror/lsp-client"
+import { focus } from "./texts"
 
 /** What the page says of its language server. */
 export type LspState = "starting" | "ready" | "lost" | "blocked" | "none"
@@ -62,7 +63,7 @@ export function languageServer(on: (state: LspState) => void, { display, say }: 
     const { doc } = target.state
     const at = Math.min(doc.line(Math.min(line + 1, doc.lines)).from + character, doc.length)
     target.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
-    target.focus()
+    focus(target)
   }
   const asks = (view: EditorView) => { toDefinition(view).catch((e) => say("could not ask where that is written: " + e.message)); return true }
   const definitions = [

@@ -256,6 +256,7 @@ class GallerySuite extends SmokeSuite {
             .first
         ).isVisible()
         assertThat(page.locator(".cm-line .hl-keyword").first).isVisible()
+        assertThat(page.getByText("not used")).isVisible()
         settle(page)
         f(page)
       }
