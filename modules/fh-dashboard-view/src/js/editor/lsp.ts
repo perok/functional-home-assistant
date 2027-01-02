@@ -1,5 +1,5 @@
 import { type Extension, Prec } from "@codemirror/state"
-import { EditorView, keymap } from "@codemirror/view"
+import { EditorView, keymap, ViewPlugin } from "@codemirror/view"
 import { LSPClient, LSPPlugin, languageServerExtensions } from "@codemirror/lsp-client"
 
 /** What the page says of its language server. */
@@ -54,9 +54,11 @@ export function languageServer(on: (state: LspState) => void, { display, say }: 
     const found = await client.request<object, Found | Found[] | null>("textDocument/definition", { textDocument: { uri: plugin.uri }, position })
     const place = Array.isArray(found) ? found[0] : found
     if (!place) { say("nothing is known of where that is written"); return }
-    const target = place.uri === plugin.uri ? view : await display(place.uri)
+    await goTo(view, place.uri, place.range.start)
+  }
+  async function goTo(view: EditorView, uri: string, { line, character }: Position) {
+    const target = uri === LSPPlugin.get(view)?.uri ? view : await display(uri)
     if (!target) return
-    const { line, character } = place.range.start
     const { doc } = target.state
     const at = Math.min(doc.line(Math.min(line + 1, doc.lines)).from + character, doc.length)
     target.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
@@ -72,6 +74,22 @@ export function languageServer(on: (state: LspState) => void, { display, say }: 
         view.dispatch({ selection: { anchor: at } })
         return asks(view)
       },
+    }),
+    // A hint's links, of where its names are written: `file:///…/nav.pkl#L12,C3`. Hints are outside the
+    // text, whose handlers do not hear them.
+    ViewPlugin.define((view) => {
+      const onClick = (e: MouseEvent) => {
+        const link = (e.target as Element).closest<HTMLAnchorElement>(".cm-tooltip a[href]")
+        if (!link) return
+        const [uri, place = ""] = link.getAttribute("href")!.split("#")
+        // Not in place of the editor, and what is unsaved in it.
+        if (/^https?:/.test(uri)) { link.target = "_blank"; return }
+        e.preventDefault()
+        const [, line = 1, column = 1] = place.match(/^L(\d+)(?:,?C(\d+))?/) ?? []
+        goTo(view, uri, { line: +line - 1, character: +column - 1 }).catch((e) => say("could not go there: " + e.message))
+      }
+      view.dom.addEventListener("click", onClick)
+      return { destroy: () => view.dom.removeEventListener("click", onClick) }
     }),
   ]
   let retry = RETRY_MIN

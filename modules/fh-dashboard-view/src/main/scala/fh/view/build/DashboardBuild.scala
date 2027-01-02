@@ -32,7 +32,8 @@ object DashboardBuild {
       loggerFactory: LoggerFactory[IO]
   ): IO[Boolean] = {
     val log = loggerFactory.getLoggerFromName(LoggerName)
-    IO.blocking(DumpPackage.isCurrent(dashboardsDir))
+    DumpPackage
+      .isCurrent(dashboardsDir)
       .flatTap(
         if (_)
           log.info(

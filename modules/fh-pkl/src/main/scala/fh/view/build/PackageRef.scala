@@ -1,5 +1,6 @@
 package fh.view.build
 
+import cats.effect.IO
 import io.circe.Json
 import io.circe.parser.parse as parseJson
 
@@ -24,19 +25,20 @@ case class PackageRef(name: String, version: String) {
     PackageRef.entryDir(cacheDir, base)
 
   /** The text of its file `name`, where the cache has the package and that has
-    * the file. Blocking.
+    * the file.
     */
-  def text(cacheDir: os.Path, name: String): Option[String] = {
-    val zip = entryDir(cacheDir) / zipName
-    Option
-      .when(os.exists(zip))(
-        Using.resource(new ZipFile(zip.toIO))(z =>
-          Option(z.getEntry(name))
-            .map(e => new String(z.getInputStream(e).readAllBytes(), "UTF-8"))
+  def text(cacheDir: os.Path, name: String): IO[Option[String]] =
+    IO.blocking {
+      val zip = entryDir(cacheDir) / zipName
+      Option
+        .when(os.exists(zip))(
+          Using.resource(new ZipFile(zip.toIO))(z =>
+            Option(z.getEntry(name))
+              .map(e => new String(z.getInputStream(e).readAllBytes(), "UTF-8"))
+          )
         )
-      )
-      .flatten
-  }
+        .flatten
+    }
 }
 
 object PackageRef {
@@ -53,21 +55,22 @@ object PackageRef {
     UriRe.findFirstMatchIn(uri).map(m => PackageRef(m.group(1), m.group(2)))
 
   /** The package called `name` that the workspace's lockfile resolves to, which
-    * is the one its dashboards and a language server read. Blocking.
+    * is the one its dashboards and a language server read.
     */
-  def locked(dashboardsDir: os.Path, name: String): Option[PackageRef] = {
+  def locked(dashboardsDir: os.Path, name: String): IO[Option[PackageRef]] = {
     val lockfile = dashboardsDir / "PklProject.deps.json"
-    Option
-      .when(os.exists(lockfile))(os.read(lockfile))
-      .flatMap(parseJson(_).toOption)
-      .flatMap(
-        _.hcursor.get[Map[String, Json]]("resolvedDependencies").toOption
-      )
-      .flatMap(
-        _.values
-          .flatMap(_.hcursor.get[String]("uri").toOption)
-          .flatMap(parse)
-          .find(_.name == name)
+    IO.blocking(Option.when(os.exists(lockfile))(os.read(lockfile)))
+      .map(
+        _.flatMap(parseJson(_).toOption)
+          .flatMap(
+            _.hcursor.get[Map[String, Json]]("resolvedDependencies").toOption
+          )
+          .flatMap(
+            _.values
+              .flatMap(_.hcursor.get[String]("uri").toOption)
+              .flatMap(parse)
+              .find(_.name == name)
+          )
       )
   }
 

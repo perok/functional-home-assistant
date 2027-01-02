@@ -1,5 +1,6 @@
 package fh.view.build
 
+import cats.effect.unsafe.implicits.global
 import fh.view.testkit.{HouseFixture, PklWorkspace}
 import io.circe.parser.parse
 
@@ -72,16 +73,19 @@ class DumpPackageSuite extends munit.FunSuite {
 
   test("the pinned dump can be served until the library is another") {
     val (ws, cache) = stage()
-    assert(!DumpPackage.isCurrent(ws), "no dump yet")
+    assert(!DumpPackage.isCurrent(ws).unsafeRunSync(), "no dump yet")
     val _ = DumpPackage.seedFromText(ws, dump, Some(bundled))
-    assert(DumpPackage.isCurrent(ws))
+    assert(DumpPackage.isCurrent(ws).unsafeRunSync())
 
     val upgraded = os.temp.dir() / "lib"
     os.copy(bundledLib, upgraded)
     os.write.append(upgraded / "tokens.pkl", "\n// a newer library\n")
     val _ =
       PklWorkspace.bootstrapInto(ws, LibPackage.build(upgraded), cache)
-    assert(!DumpPackage.isCurrent(ws), "packaged against the old library")
+    assert(
+      !DumpPackage.isCurrent(ws).unsafeRunSync(),
+      "packaged against the old library"
+    )
   }
 
   test("a changed dump mints a NEW version; the old snapshot stays") {

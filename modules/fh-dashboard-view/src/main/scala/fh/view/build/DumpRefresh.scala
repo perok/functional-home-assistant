@@ -45,7 +45,7 @@ object DumpRefresh {
       case (Some(nv), Some(pv)) if nv == pv => IO.pure(Unchanged)
       case (newVersion, _)                  =>
         newlyBroken(newDump, dashboardsDir, log, minifier, providers).flatMap {
-          case Nil    => IO.blocking(swap(newDump, dashboardsDir, newVersion))
+          case Nil    => swap(newDump, dashboardsDir, newVersion)
           case errors => IO.pure(Rejected(errors))
         }
     }
@@ -119,11 +119,13 @@ object DumpRefresh {
       newDump: String,
       dashboardsDir: os.Path,
       version: Option[String]
-  ): Result = {
-    val moved = DumpPackage
-      .pinnedText(dashboardsDir)
-      .fold(Nil)(DumpDiff.moved(_, newDump))
-    val seedLog = DumpPackage.seedFromText(dashboardsDir, newDump)
-    Swapped(version.getOrElse("?"), seedLog, moved)
-  }
+  ): IO[Result] =
+    for {
+      before <- DumpPackage.pinnedText(dashboardsDir)
+      seedLog <- IO.blocking(DumpPackage.seedFromText(dashboardsDir, newDump))
+    } yield Swapped(
+      version.getOrElse("?"),
+      seedLog,
+      before.fold(Nil)(DumpDiff.moved(_, newDump))
+    )
 }

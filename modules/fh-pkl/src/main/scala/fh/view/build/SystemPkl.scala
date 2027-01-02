@@ -48,15 +48,15 @@ object SystemPkl {
                 .notFound("no dump yet — this home has not been built")
                 .raiseError[IO, String]
             case Some(version) =>
-              IO.blocking(
-                PackageRef(DumpPackage.Name, version).text(cache, "dump.pkl")
-              ).flatMap(
-                _.liftTo[IO](
-                  FHError.notFound(
-                    s"dump package $version is not in the cache"
+              PackageRef(DumpPackage.Name, version)
+                .text(cache, "dump.pkl")
+                .flatMap(
+                  _.liftTo[IO](
+                    FHError.notFound(
+                      s"dump package $version is not in the cache"
+                    )
                   )
                 )
-              )
           }
         case "hass.pkl" =>
           FHError

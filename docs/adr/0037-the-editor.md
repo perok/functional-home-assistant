@@ -249,7 +249,7 @@ told to ask at the start of every session. It gets none of the server's environm
 Assistant's token is.
 
 **Where a name is written is shown in the same editor**, the library's files and the dump as well: F12, Ctrl
-or Cmd and a click, or the button *Definition*, since a phone has neither. The language server answers with an address, and
+or Cmd and a click, or the button *Definition*, since a phone has neither; and the links in a hint. The language server answers with an address, and
 the page shows the file if it is one of the workspace's or of its two packages (`EditorFiles`).
 
 - **The library's are read from the package the lockfile names**, not from the add-on's own copy: a workspace
