@@ -118,9 +118,14 @@ scripts and the banners are the site's (ADR 0020), so more goes only where an ed
 site's theme since the page loaded can change. A stylesheet such an edit adds goes in beside the old
 ones, which go once it loads;
 anything else — other module scripts, a dashboard not served, a refusal, a new tab, a
-modifier click, no JS — is a document load of `d/<path>`. A navigate's `.pageLoad()` always
-loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
+modifier click, no JS — is a document load of `d/<path>`. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
+
+**A navigate is a link, and nothing else**: `<a href="d/<path>">`, with no handler of its own. One
+listener on the document (`fhFollow`, `PageShell.followCall`) takes over a plain click on any such link,
+so one in a card somebody wrote repaints too, and the browser follows every other. Only a card whose
+root cannot be an `<a>`, since it holds controls, calls the same code from its own click. The browser's
+Navigation API would catch these clicks as well, but the tablets on people's walls are too old for it.
 
 **A press shows at once, as a tab's does** (ADR 0025): the click sets `page_path`'s ask to the path it
 goes to, so the pressed button lights and the old one goes dark before any answer. Past 300 ms its glyph

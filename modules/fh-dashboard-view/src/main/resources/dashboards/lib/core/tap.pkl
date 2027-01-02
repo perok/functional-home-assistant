@@ -45,9 +45,6 @@ const navPath: slotMod.Slot = slotMod.slot("navPath")
 /// a navigate real link behaviour (middle-click, open-in-new-tab, no JS).
 abstract class TapAction {
   href: String? = null
-  /// The page a navigate goes to, so a card can mark the one already open
-  /// ([[currentSlots]]).
-  hidden page: String? = null
   /// Nodes this tap brings onto the page from elsewhere: the popup it opens.
   /// [[tapRoute]] puts them on the call it declares ([[slotMod.CallSlot.carries]]).
   hidden carries: List<nodeMod.Node> = List()
@@ -408,8 +405,8 @@ const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
 
 /// The path `t` goes to, for the build to check. Its card need not place it.
 const local function linkSlots(t: TapAction): Listing<slotMod.Slot> = new {
-  when (t.page != null) {
-    navPath.of(t.page!!)
+  when (t is Navigate) {
+    navPath.of(t.page)
   }
 }
 
@@ -495,30 +492,26 @@ const function byDomain(e: hass.Entity): Call? =
     else if (action is hassActions.Call) call(action.action, e)
     else stateService(e, action as hassActions.CallByState)
 
-/// Go to the page at `path`, the keys of its islands. On a page with JS it
-/// repaints what differs over the stream it has, when the target loads the same
-/// theme scripts; else, and for a new tab, a modifier click or no JS, it loads
-/// `d/<path>` (ADR 0002).
-function navigate(path: PagePath): Navigate = new {
-  href = "d/\(path)"
-  page = path
-}
+/// Go to the page at `path`, the keys of its islands: a link to `d/<path>`. On a
+/// page with JS it repaints what differs over the stream it has, when the target
+/// loads the same theme scripts; else, and for a new tab, a modifier click or no
+/// JS, it loads (ADR 0002).
+function navigate(path: PagePath): Navigate = new { page = path }
 
-/// A [[navigate]]: its `onclick` is what a card whose root cannot be an `<a>`
-/// places, and an anchor places it beside its `href` ([[anchorSlots]]).
+/// A [[navigate]]. An anchor's `href` is all it needs: the page follows its links
+/// itself (`fhFollow`, `shell.ts`). A card whose root cannot be an `<a>` places
+/// the `onclick`.
 class Navigate extends Click {
-  /// Always a page load of the target, never a repaint in place.
-  hidden byPageLoad: Boolean = false
-  /// This navigate, always loading the target as a new document.
-  function pageLoad(): this = (this) { byPageLoad = true }
-  // `location.assign` ignores <base href>, so the URL is built here. The ask
-  // ([[navAskSig]]) is set only when `fhNavigate` takes the click: a modifier
-  // click opens a tab and this page stays where it is.
-  onclick =
-    let (path = jsString("d/" + page!!))
-    let (ask = "$\(navAskSig) = " + jsString(page!!))
-      if (byPageLoad) "\(ask); window.location.assign(new URL(\(path),document.baseURI))"
-      else "fhNavigate(\(path), evt, $conn, $_nav) && (\(ask))"
+  hidden page: PagePath
+  /// Whether its button stays as it is while its page is the one open, instead
+  /// of being lit ([[currentSlots]]).
+  hidden unlit: Boolean = false
+  /// This navigate, whose button is not lit while its page is the one open.
+  function unlit(): this = (this) { unlit = true }
+  // Relative, so it resolves against `<base href>`, the ingress's path.
+  href = "d/\(page)"
+  // The ask ([[navAskSig]]) is set only when `fhNavigate` takes the click.
+  onclick = "fhNavigate(\(jsString("d/" + page)), evt, $conn, $_nav) && ($\(navAskSig) = \(jsString(page)))"
 }
 
 /// An address outside the dashboard: a web page, another app. No quotes or
@@ -546,30 +539,26 @@ const local navAskSig: String = "_var_page__page_path__pending"
 const local function jsString(s: String): String =
   "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
 
-/// What a card's anchor arm places beside its `href`: [[currentSlots]], and a
-/// navigate's repaint click unless it is a page load.
+/// What a card's anchor arm places beside its `href`.
 const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
   ...currentSlots(t)
   newTab.setIf(t is Link)
-  when (t is Navigate && !t.byPageLoad) {
-    onclick.of(t.onclick)
-  }
 }
 
-/// What an anchor writes for [[anchorSlots]]'s click.
-const anchorClick: String =
-  onclick.ifSet(#" data-on:click="\#(onclick.raw)""#) + newTab.ifSet(#" target="_blank" rel="noopener""#)
+/// What an anchor writes for a [[link]].
+const anchorTarget: String = newTab.ifSet(#" target="_blank" rel="noopener""#)
 
-/// `current`, true while the page is at the path a navigate goes to or inside it.
+/// `current`, true while the page is at the path a navigate goes to or inside it,
+/// unless it is [[Navigate.unlit]].
 /// The browser follows it off the path's own signals, the ask first, as a tab
 /// follows its variable (ADR 0025), so a navigation sends nothing for a link.
 const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
   ...linkSlots(t)
-  when (t.page != null) {
+  when (t is Navigate && !t.unlit) {
     (current) {
       value = new slotMod.Reading {
         source = new slotMod.VarRead { name = "page_path" }
-        steps { new simpleMod.InsideStep { path = t.page!! } }
+        steps { new simpleMod.InsideStep { path = (t as Navigate).page } }
       }
       signal = slotMod.asClass("fh-current-dashboard")
     }

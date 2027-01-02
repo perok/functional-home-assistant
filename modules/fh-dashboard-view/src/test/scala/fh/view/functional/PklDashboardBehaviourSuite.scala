@@ -105,7 +105,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .use(_.page())
         .timeout(60.seconds)
         .map { html =>
-          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
+          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*">""".r
             .findAllMatchIn(html)
             .map(_.group(1))
             .toList
@@ -119,13 +119,12 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
   test("a navigating button reaches the browser as a real link") {
     withServer(_.page()).map { html =>
       // ADR 0002 end to end: c.navigate ships as an anchor with a relative href
-      // against <base href>, which works before Datastar loads, and a click
-      // that repaints in place once it has. Its size is BeerCSS's own class,
+      // against <base href>, which works before Datastar loads; the page's own
+      // listener repaints in place once it has. Its size is BeerCSS's own class,
       // through the theme's class rules.
       assert(
         ("""<a class="fh-cell fh-button button fh-press large  " id="[^"]+" href="d/other" """ +
-          """data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*" """ +
-          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\) && \(\$_var_page__page_path__pending = 'other'\)">""" +
+          """data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*">""" +
           """<span class="fh-text"><span class="fh-text-run">Elsewhere</span></span></a>""").r
           .findFirstIn(html)
           .nonEmpty,

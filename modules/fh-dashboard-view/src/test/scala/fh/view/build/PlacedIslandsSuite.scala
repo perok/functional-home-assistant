@@ -213,7 +213,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
   test("a link goes to a page the site has, wherever it is written") {
     val links = List[(String, String => String)](
       "a button" -> (to => s"""c.button("Go", $to)"""),
-      "loading the page" -> (to => s"""c.button("Go", $to.pageLoad())"""),
+      "never lit" -> (to => s"""c.button("Go", $to.unlit())"""),
       "a pill" -> (to => s"""c.pill($to).label("Go")"""),
       "a card that is no anchor" -> (to =>
         s"""c.entityCard(dump.lights.all.first).tapAction($to)"""

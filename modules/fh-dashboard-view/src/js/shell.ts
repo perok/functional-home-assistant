@@ -28,6 +28,7 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => boolean
+    fhFollow: (evt: MouseEvent, conn: unknown, nav: unknown) => string
     fhLanded: () => void
     fhDragged: () => void
     fhPressed: () => void
@@ -180,11 +181,33 @@ window.fhScroll = () => {
 window.fhPath = () =>
   location.pathname.slice(new URL(document.baseURI).pathname.length)
 
+/** Left to the browser: a new tab, or what another handler has taken. */
+const notPlain = (evt: MouseEvent) =>
+  evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey
+
+const canRepaint = (path: string, conn: unknown, nav: unknown): boolean =>
+  typeof conn === "string" && !!conn && Array.isArray(nav) && nav.includes(path)
+
 /**
- * A navigate intent's click (`core/tap.pkl`): repaint this page as `path` over
- * the stream it has, when the server said it can (`nav`, `PageWire.NavSignal`);
- * else, or when the server says no, load it. A click the browser should handle
- * itself (a modifier, a middle button) is left to it, so a new tab still opens.
+ * Every click on the page (`PageShell`): one on a link to a page of the site,
+ * `<a href="d/…">`, whoever wrote it, is a navigation in place where that can be.
+ * The browser follows any other link. What it answers is the page's ask, as for
+ * `fhNavigate`: empty where the click goes to no page of the site in this tab.
+ */
+window.fhFollow = (evt, conn, nav) => {
+  const link = (evt.target as Element).closest?.("a[href]")
+  const path = link?.getAttribute("href") ?? ""
+  if (!path.startsWith("d/") || link!.hasAttribute("target") || link!.hasAttribute("download") || notPlain(evt)) return ""
+  if (canRepaint(path, conn, nav)) return window.fhNavigate(path, evt, conn, nav) ? path.slice(2) : ""
+  haptic()
+  return path.slice(2).split(/[?#]/)[0]
+}
+
+/**
+ * To the page at `path`: repaint this one over the stream it has, when the
+ * server said it can (`nav`, `PageWire.NavSignal`); else, or when the server says
+ * no, load it. Called for a link (`fhFollow`), and by the click of a card that
+ * cannot be one (`core/tap.pkl`).
  * `back` is Back or Forward to another dashboard: the URL already moved, so
  * nothing is pushed and the load is a reload.
  *
@@ -196,12 +219,7 @@ window.fhPath = () =>
  * browser and one during another navigation.
  */
 window.fhNavigate = (path, evt, conn, nav, back = false) => {
-  if (
-    evt &&
-    (evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey ||
-      evt.shiftKey || evt.altKey)
-  )
-    return false
+  if (evt && notPlain(evt)) return false
   evt?.preventDefault()
   if (evt) haptic()
   const query = back ? location.search : ""
@@ -215,7 +233,7 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     if (back) load()
     return back
   }
-  if (typeof conn !== "string" || !conn || !Array.isArray(nav) || !nav.includes(path)) {
+  if (!canRepaint(path, conn, nav)) {
     load()
     return true
   }

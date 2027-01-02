@@ -54,6 +54,8 @@ class NavigateSmokeSuite extends SmokeSuite {
   // One state, as a signal and as an element.
   private val watching = entry(
     s"""    c.title("Watching page")
+       |    c.button("Lit", c.view.navigate("watching"))
+       |    c.button("Unlit", c.view.navigate("watching").unlit())
        |    (c.button("Home", c.view.navigate("home"))) {
        |      secondary = c.exprOf(dump.entities.${HouseFixture.kitchenLight.dumpKey}, "'is ' + value.state")
        |    }
@@ -174,6 +176,62 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   // As a Back and a Forward in one go do.
+  test("any link to a page of the site repaints, and no other link is taken") {
+    onHome { (page, _) =>
+      def add(href: String, text: String, attrs: String = ""): IO[Unit] =
+        IO.blocking(
+          page.evaluate(
+            s"""() => document.querySelector('.fh-cell').insertAdjacentHTML('beforebegin', `<a href="$href" $attrs><b>$text</b></a>`)"""
+          )
+        ).void
+      for {
+        _ <- mark(page)
+        _ <- add("d/away", "Written")
+        _ <- navigate(page, "Written")
+        _ <- at(page, "/d/away", "Away page")
+        same <- sameDocument(page)
+        _ <- add("d/home", "Another window", "target=_blank")
+        tab <- IO.blocking(
+          page.waitForPopup(() =>
+            page.getByText("Another window", exactText).click()
+          )
+        )
+        _ <- IO.blocking(
+          assertThat(tab.getByText("Home page", exactText)).isVisible()
+        )
+        stays <- href(page)
+        _ <- add("manifest.webmanifest", "A file")
+        _ <- IO.blocking(page.getByText("A file", exactText).click())
+        _ <- eventually(href(page))(_.endsWith("manifest.webmanifest"))
+      } yield {
+        assert(same, clue = "the page was loaded")
+        assert(stays.endsWith("/d/away"), clue = stays)
+      }
+    }
+  }
+
+  test("an unlit link stays as it is on its own page") {
+    onHome { (page, _) =>
+      def lit(text: String): IO[Boolean] =
+        IO.blocking(
+          page
+            .getByText(text, exactText)
+            .evaluate("e => !!e.closest('.fh-current-dashboard')")
+            .toString
+            .toBoolean
+        )
+      for {
+        _ <- navigate(page, "Watching")
+        _ <- at(page, "/d/watching", "Watching page")
+        here <- lit("Lit")
+        unlit <- lit("Unlit")
+      } yield {
+        assert(here)
+        assert(!unlit)
+      }
+    }
+  }
+
   test("a landing cut short by the next one is no error") {
     onHome { (page, _) =>
       IO.blocking(page.evaluate("""() => {

@@ -92,7 +92,7 @@ const local function face(spinner: String): String =
 const local buttonLinkDef: nodeMod.CardDef = new {
   tag = "a"
   classes = chipSlot.ifSetElse(pill, "fh-button " + roundSlot.ifSetElse("fh-circle", press)) + " " + tapMod.currentClass
-  attrs = #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick + nameAttrs
+  attrs = #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorTarget + nameAttrs
   template = face(tapMod.navSpinner)
   css = buttonCss
 }

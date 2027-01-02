@@ -2,7 +2,7 @@ package fh.view.runtime.http
 
 import fh.view.runtime.session.PageWire
 import cats.effect.IO
-import fh.view.model.{JsModule, PagePath}
+import fh.view.model.{Dashboard, JsModule, PagePath}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Escape, PageHead, Sink}
 import fh.view.build.{AdminSite, Site}
@@ -38,6 +38,14 @@ private[runtime] object PageShell {
   val backAcrossCall: String =
     s"fhPath() === $$$PathSignal || " +
       s"fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
+
+  /** A click on a link to a page of the site, whichever link it is: the page's
+    * ask is set, which lights it, when the click is such a one.
+    */
+  val followCall: String = {
+    val ask = Dashboard.PathKey.pendingSignal
+    s"$$$ask = fhFollow(evt, $$$ConnSignal, $$$NavSignal) || $$$ask"
+  }
 
   /** Back and Forward within the dashboard, which `datastar.ts` calls: the
     * entry's query is posted with the token the answer echoes.
@@ -237,7 +245,8 @@ private[runtime] object PageShell {
     val fromHistory =
       s"""
          |     data-on:popstate__window="${PageShell.backAcrossCall}"
-         |     data-on:fh-back__window="${PageShell.backCall}"""".stripMargin
+         |     data-on:fh-back__window="${PageShell.backCall}"
+         |     data-on:click__document="${PageShell.followCall}"""".stripMargin
     val varSeed = committed.toList
       .sortBy(_._1.committedSignal)
       .map { (key, v) =>
