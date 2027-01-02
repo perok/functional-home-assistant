@@ -28,15 +28,16 @@ case class ServiceCall(
 )
 
 /** `callDelay` holds the response open, the window a busy-guard test clicks
-  * inside; `failCalls` makes every `call_service` raise `failure`, which the
-  * server answers as a refusal (the toast test's trigger), after `callDelay`.
-  * Both default off. `recorder` answers history per entity in place of the
-  * synthetic line, for a test about what was asked for or how a failure lands.
-  * `coreState` is what HA first says of itself
-  * ([[FakeHomeAssistant.coreState]]).
+  * inside, and `untilAnswer` holds it for as long as the test says; `failCalls`
+  * makes every `call_service` raise `failure`, which the server answers as a
+  * refusal (the toast test's trigger), after `callDelay`. Both default off.
+  * `recorder` answers history per entity in place of the synthetic line, for a
+  * test about what was asked for or how a failure lands. `coreState` is what HA
+  * first says of itself ([[FakeHomeAssistant.coreState]]).
   */
 final case class FakeConfig(
     callDelay: FiniteDuration = Duration.Zero,
+    untilAnswer: IO[Unit] = IO.unit,
     failCalls: Boolean = false,
     failure: Throwable = new RuntimeException(
       "call_service rejected by the fake"
@@ -313,6 +314,7 @@ final class FakeHomeAssistant private (
 
   private def delayedOrFailedResponse: IO[Unit] =
     IO.whenA(config.callDelay > Duration.Zero)(IO.sleep(config.callDelay)) *>
+      config.untilAnswer *>
       IO.raiseWhen(config.failCalls)(config.failure)
 
   private def na: IO[Nothing] =
