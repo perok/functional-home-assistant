@@ -153,6 +153,13 @@ class Renderer(val validated: Dashboard.Validated) {
     watched
   }
 
+  /** What a session forgotten and made anew answers otherwise, which no log
+    * names.
+    */
+  def sessionSources: List[SourceKey] =
+    vars.keys.toList.map(SourceKey.Var(_)) ++
+      dashboard.sessionFetches.map(SourceKey.Fetch(_))
+
   // Not exported: a test holds a step back, and an export is final.
   def shared(store: StoreState): Shared = decisions.shared(store)
   def step(prev: Shared, frame: Frame): Decisions.Stepped =

@@ -609,6 +609,20 @@ object Ready:
             )
           )
 
+    /** Each fetch here that a session's own provider answers. A slot's alone:
+      * `validate` lets no decision read one.
+      */
+    lazy val sessionFetches: List[FetchKey] =
+      components(card)
+        .flatMap(c =>
+          c.fetches
+            .map(_.fetch)
+            .filter(_.ofSession)
+            .map(fetchKey(c.id, _))
+        )
+        .toList
+        .distinct
+
     /** What a [[FetchTemplate.by]] reads over `states` and `in`. */
     def answer(
         states: Map[String, EntityState],

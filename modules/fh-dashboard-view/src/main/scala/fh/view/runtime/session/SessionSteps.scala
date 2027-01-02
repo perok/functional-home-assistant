@@ -334,15 +334,17 @@ private[runtime] final class SessionSteps(
     // No log names a forgotten session's choices, and its page's DOM can be
     // ahead of the values it echoes: a press's fill lands, the stream dies
     // before its commit (OracleSuite: Lose, Press, Forget). So every variable
-    // is logged, and what each decides is sent again.
+    // is logged, and what each decides is sent again. Its own providers went
+    // with it, so what they answer is another's: the editor's draft is at
+    // another address.
     val moved = s.painter match
-      case Painter.Unpainted => renderer.vars.keys.toList
+      case Painter.Unpainted => renderer.sessionSources
       case _                 => Nil
     for {
       at <- snapshots.snapshot(on.live, renderer)
       read <- changed(
         renderer,
-        if (moved.isEmpty) s else s.ownEvent(moved.map(SourceKey.Var(_))),
+        if (moved.isEmpty) s else s.ownEvent(moved),
         at,
         lost.getOrElse(s.processed),
         lost.isDefined

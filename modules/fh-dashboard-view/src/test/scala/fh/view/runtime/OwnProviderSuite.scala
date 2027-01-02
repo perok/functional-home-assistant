@@ -20,7 +20,7 @@ import scala.concurrent.duration.*
   */
 class OwnProviderSuite extends DumpOnTimeout {
 
-  private def entry(lives: Lives) =
+  private def entry(lives: Lives, always: Boolean) =
     raw"""amends "@fh-dashboard/entry.pkl"
       |
       |import "@fh-dashboard/components.pkl" as c
@@ -65,7 +65,10 @@ class OwnProviderSuite extends DumpOnTimeout {
       |card = (c.column) {
       |  vars { shown.defaultingTo("yes") }
       |  children {
-      |    c.iff(shown.valueIs("yes")).then(new Peek {})
+      |    ${
+          if (always) "new Peek {}"
+          else """c.iff(shown.valueIs("yes")).then(new Peek {})"""
+        }
       |    c.button("Leave", shown.choose("no"))
       |  }
       |}
@@ -134,7 +137,9 @@ class OwnProviderSuite extends DumpOnTimeout {
 
   private def served[A](
       linger: FiniteDuration = Server.LingerWindow,
-      lives: Lives = Lives.WithSession
+      lives: Lives = Lives.WithSession,
+      // Its card under no variable, which a forgotten page is sent again.
+      always: Boolean = false
   )(f: (TestDashboard, Drafts) => IO[A]): IO[A] =
     (
       Ref[IO].of(0),
@@ -145,7 +150,7 @@ class OwnProviderSuite extends DumpOnTimeout {
         TestDashboard
           .fromWorkspace(
             "d",
-            entry(lives),
+            entry(lives, always),
             List(HouseFixture.kitchenLight),
             windows = Server.SessionWindows.default.copy(linger = linger),
             providers = List(drafts.placed)
@@ -199,8 +204,17 @@ class OwnProviderSuite extends DumpOnTimeout {
 
   /** A page of `as` with its stream open. */
   private def page(ts: TestDashboard, as: String): Resource[IO, Page] =
+    document(ts, as).toResource.flatMap(opened(ts, _, as))
+
+  private def document(ts: TestDashboard, as: String) =
+    ts.page(as = Some(as)).map(TestDashboard.Document.of)
+
+  private def opened(
+      ts: TestDashboard,
+      doc: TestDashboard.Document,
+      as: String
+  ): Resource[IO, Page] =
     for {
-      doc <- ts.page(as = Some(as)).map(TestDashboard.Document.of).toResource
       heard <- Ref[IO].of("").toResource
       _ <- ts
         .run(Request[IO](Method.GET, doc.stream), as = Some(as))
@@ -339,6 +353,18 @@ class OwnProviderSuite extends DumpOnTimeout {
           _ <- TestDashboard.poll(drafts.open.get)(_.isEmpty)
         } yield assertEquals(kept, Set(1))
       )
+    }
+  }
+
+  test("a page come back to once it was forgotten is told of its new draft") {
+    served(linger = 300.millis, always = true) { (ts, drafts) =>
+      val as = ts.auth.defaultSession
+      for {
+        doc <- document(ts, as)
+        _ <- opened(ts, doc, as).use(_ => drafts.open.get)
+        _ <- TestDashboard.poll(drafts.open.get)(_.isEmpty)
+        _ <- opened(ts, doc, as).use(_.hears("draft 2, text 0"))
+      } yield ()
     }
   }
 
