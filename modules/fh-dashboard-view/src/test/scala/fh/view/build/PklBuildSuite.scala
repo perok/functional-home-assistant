@@ -533,7 +533,7 @@ class PklBuildSuite extends munit.FunSuite {
       s"c.tap.call(dump.services.homeassistant.restart, $light)",
       "does not act on anything named"
     )
-    refused(s"""c.tap.call("light/turn_on", $light)""", "Service")
+    refused(s"""c.tap.call("light.turn_on", $light)""", "light.turn_on")
   }
 
   test("a service's data is typed by the fields Home Assistant lists") {
