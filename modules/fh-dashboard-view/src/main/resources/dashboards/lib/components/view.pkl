@@ -25,7 +25,8 @@ function moreInfo(e: hass.Entity): core.SetVar =
   (moreinfo.moreInfo(e)) { icon = "mdi:information-outline"; label = "Details" }
 
 /// Go to the page at `path`, `"kitchen"` or `"upstairs/bedroom"`: in place,
-/// keeping what the two pages share; `.pageLoad()` always loads it as a new page.
+/// keeping what the two pages share. Its button is lit while that page is open,
+/// unless it is `.unlit()`.
 @editorMod.InEditor { title = "Go to a page" }
 function navigate(path: core.PagePath): core.Navigate = core.navigate(path)
 

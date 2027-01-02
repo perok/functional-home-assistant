@@ -2054,24 +2054,19 @@ class PklBuildSuite extends munit.FunSuite {
   }
 
   test(
-    "a navigating button is an anchor: `href`, its click a repaint unless it is a page load"
+    "a navigating button is an anchor: `href`, and no click of its own"
   ) {
     val nav =
       probeComponent("""node = c.button("Home", c.view.navigate("other"))""")
     // Relative, so it resolves against `<base href>` (ingress-safe).
     assertEquals(nav.valueSlots("href").literal, Some("d/other"))
-    assertEquals(
-      nav.valueSlots("onclick").literal,
-      Some(
-        "fhNavigate('d/other', evt, $conn, $_nav) && " +
-          s"($$${Dashboard.PathKey.pendingSignal} = 'other')"
-      )
+    assert(!nav.valueSlots.contains("onclick"), clue = nav.valueSlots)
+    assert(nav.valueSlots.contains("current"), clue = nav.valueSlots)
+    val unlit = probeComponent(
+      """node = c.button("Home", c.view.navigate("other").unlit())"""
     )
-    val loaded = probeComponent(
-      """node = c.button("Home", c.view.navigate("other").pageLoad())"""
-    )
-    assertEquals(loaded.valueSlots("href").literal, Some("d/other"))
-    assert(!loaded.valueSlots.contains("onclick"), clue = loaded.valueSlots)
+    assertEquals(unlit.valueSlots("href").literal, Some("d/other"))
+    assert(!unlit.valueSlots.contains("current"), clue = unlit.valueSlots)
     val toggle = probeComponent(
       """light: hass.LightEntity = new { entity_id = "light.kitchen" }
         |node = c.button("Toggle", c.tap.call(c.tap.service("homeassistant/toggle"), light))""".stripMargin
