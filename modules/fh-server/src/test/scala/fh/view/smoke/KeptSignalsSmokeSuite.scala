@@ -35,9 +35,9 @@ class KeptSignalsSmokeSuite extends SmokeSuite {
       "home",
       entry("""
       (c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_tabbed) c.button("Lamp", c.tap.toggle(dump.entities.light_tabbed)) } ["Two"] { c.title("Second") } } }
-      c.button("Open", c.view.popup("p", new c.Column { children { c.entitySlider(dump.entities.light_popped) c.button("Shut", c.view.closePopup()) } }))
+      c.button("Open", c.tap.popup("p", new c.Column { children { c.entitySlider(dump.entities.light_popped) c.button("Shut", c.tap.closePopup()) } }))
       q.from(List(dump.entities.light_member)).where(q.eq(q.stateProp, "on")).render((l) -> c.entitySlider(l)).build()
-      c.button("Leave", c.view.navigate("away"))
+      c.button("Leave", c.tap.navigate("away"))
     """),
       light("other", 100) :: List("tabbed", "popped", "member").map(
         light(_, 180)
@@ -45,7 +45,7 @@ class KeptSignalsSmokeSuite extends SmokeSuite {
       config,
       others = List(
         "away" -> entry(
-          """(c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_other) } } } c.button("Return", c.view.navigate("home"))"""
+          """(c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_other) } } } c.button("Return", c.tap.navigate("home"))"""
         )
       )
     )

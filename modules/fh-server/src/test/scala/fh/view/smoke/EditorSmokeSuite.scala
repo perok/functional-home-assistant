@@ -157,7 +157,7 @@ class EditorSmokeSuite extends SmokeSuite {
               |""".stripMargin
         ),
         bars =
-          """nav = c.row(new { c.button("Home", c.view.navigate("home")) c.button("Admin", c.view.navigate("manage")) })""",
+          """nav = c.row(new { c.button("Home", c.tap.navigate("home")) c.button("Admin", c.tap.navigate("manage")) })""",
         languageServer = Some(LspClient.pkls),
         windows = windows
       )
@@ -779,7 +779,7 @@ class EditorSmokeSuite extends SmokeSuite {
       val offers = page.locator("#fh-set [role=option]")
       card(
         page,
-        "c.column(new {\n  c.title(\"icons\")\n  c.button(\"Press\", c.view.navigate(\"home\")).icon(\"hue:bulb\")\n})"
+        "c.column(new {\n  c.title(\"icons\")\n  c.button(\"Press\", c.tap.navigate(\"home\")).icon(\"hue:bulb\")\n})"
       )
       page.locator("#fh-pick").click()
       val preview = page.frameLocator("#fh-preview-frame")
@@ -1107,15 +1107,15 @@ class EditorSmokeSuite extends SmokeSuite {
       form.locator("label span input[type=text]").first.fill("Sure?")
       does.nth(1).selectOption(titled("Turn lights off"))
       assertThat(text).containsText(
-        "c.view.confirmPopup(\"Sure?\", c.tap.lights.off(dump.entities.light_kitchen))"
+        "c.tap.confirmPopup(\"Sure?\", c.tap.lights.off(dump.entities.light_kitchen))"
       )
       does.first.selectOption(titled("Go to a page"))
-      assertThat(text).containsText("c.view.navigate(\"home\")")
+      assertThat(text).containsText("c.tap.navigate(\"home\")")
       assertThat(does).hasCount(2)
       fields.fill("second")
       page.keyboard().press("Tab")
       assertThat(text)
-        .containsText("c.button(\"second\", c.view.navigate(\"home\"))")
+        .containsText("c.button(\"second\", c.tap.navigate(\"home\"))")
       assertThat(page.locator("#fh-card-text")).containsText("second")
 
       tap("three")

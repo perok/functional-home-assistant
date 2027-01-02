@@ -133,7 +133,7 @@ class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
              |local more = (c.column) {
              |  children {
              |    c.entityCard(dump.entities.light_living_room)
-             |    c.button("Close", c.view.closePopup())
+             |    c.button("Close", c.tap.closePopup())
              |  }
              |}
              |
@@ -156,9 +156,9 @@ class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
     Some(
       Around(
         (
-          frame("""c.button("More", c.view.popup("more", more))"""),
+          frame("""c.button("More", c.tap.popup("more", more))"""),
           frame(
-            """(c.row) { children { c.entityCard(dump.entities.light_kitchen); c.button("More", c.view.popup("more", more)) } }"""
+            """(c.row) { children { c.entityCard(dump.entities.light_kitchen); c.button("More", c.tap.popup("more", more)) } }"""
           )
         )
       )
@@ -186,7 +186,7 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
                |local lamp = c.entityCard(dump.entities.light_kitchen)
                |local shown = c.variable("shown")
                |local more = (c.column) {
-               |  children { lamp; c.button("Close", c.view.closePopup()) }
+               |  children { lamp; c.button("Close", c.tap.closePopup()) }
                |}
                |
                |card = (c.column) {
@@ -197,7 +197,7 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
                |    c.select(shown).options(List("lamp", "none"))
                |    (c.islands) {}
                |    c.iff(shown.valueIs("lamp")).then(lamp)
-               |    c.button("More", c.view.popup("more", more))
+               |    c.button("More", c.tap.popup("more", more))
                |  }
                |}
                |""".stripMargin,

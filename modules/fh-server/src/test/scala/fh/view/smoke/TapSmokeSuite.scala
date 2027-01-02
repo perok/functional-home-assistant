@@ -7,7 +7,7 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.AriaRole
 import fh.view.testkit.{FakeConfig, FixtureEntries, Scene, ServiceCall}
 
-/** `c.view.confirmPopup`, `c.tap.run` and `c.view.link` in a real page. */
+/** `c.tap.confirmPopup`, `c.tap.run` and `c.tap.link` in a real page. */
 class TapSmokeSuite extends SmokeSuite {
 
   private val entry = FixtureEntries.outward

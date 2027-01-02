@@ -8,7 +8,7 @@ import fh.view.testkit.HouseFixture
 
 import scala.concurrent.duration.*
 
-/** Navigating by repaint (`c.view.navigate`): the page stays the same document
+/** Navigating by repaint (`c.tap.navigate`): the page stays the same document
   * across the site, Back and Forward follow it, and anything else is a page
   * load.
   */
@@ -31,32 +31,32 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val home = entry(
     """    c.title("Home page")
-      |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
-      |    c.button("Nowhere", c.view.navigate("nowhere"))
-      |    c.button("Tall", c.view.navigate("tall"))
-      |    c.button("Watching", c.view.navigate("watching"))""".stripMargin
+      |    c.button("Away", c.tap.navigate("away")).icon("mdi:home")
+      |    c.button("Nowhere", c.tap.navigate("nowhere"))
+      |    c.button("Tall", c.tap.navigate("tall"))
+      |    c.button("Watching", c.tap.navigate("watching"))""".stripMargin
   )
 
   private val away = entry(
     """    c.title("Away page")
-      |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
-      |    c.button("Here", c.view.navigate("away")).icon("mdi:home")
-      |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
+      |    c.button("Home", c.tap.navigate("home")).icon("mdi:home")
+      |    c.button("Here", c.tap.navigate("away")).icon("mdi:home")
+      |    c.button("Open info", c.tap.popup("info", c.title("Info popup")))
       |    c.entitySlider(dump.lights.all.first)""".stripMargin
   )
 
   private val tall = entry(
     """    c.title("Tall page")
       |    for (i in IntSeq(1, 80)) { c.title("Row \(i)") }
-      |    c.button("Home", c.view.navigate("home"))""".stripMargin
+      |    c.button("Home", c.tap.navigate("home"))""".stripMargin
   )
 
   // One state, as a signal and as an element.
   private val watching = entry(
     s"""    c.title("Watching page")
-       |    c.button("Lit", c.view.navigate("watching"))
-       |    c.button("Unlit", c.view.navigate("watching").unlit())
-       |    (c.button("Home", c.view.navigate("home"))) {
+       |    c.button("Lit", c.tap.navigate("watching"))
+       |    c.button("Unlit", c.tap.navigate("watching").unlit())
+       |    (c.button("Home", c.tap.navigate("home"))) {
        |      secondary = c.exprOf(dump.entities.${HouseFixture.kitchenLight.dumpKey}, "'is ' + value.state")
        |    }
        |    q.from(dump.lights.all).where(q.eq(q.stateProp, "off")).render((l) -> c.title("Element off")).build()""".stripMargin
@@ -72,7 +72,7 @@ class NavigateSmokeSuite extends SmokeSuite {
         "tall" -> tall,
         "watching" -> watching,
         "nowhere" -> entry(
-          """    c.button("On", c.view.navigate("no-page"))"""
+          """    c.button("On", c.tap.navigate("no-page"))"""
         )
       )
     )

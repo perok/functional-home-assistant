@@ -28,16 +28,16 @@ card it sits on, so a card may show one entity and act on another, or act while 
 dashboard declares. A button ABOUT an entity is one layer up (`c.entityButton(e)`), a thin layer
 over the same card (ADR 0015).
 
-The verbs are HA's, in namespaces that already say "tap": `c.tap.toggle(e)`, `c.tap.default(e)`,
+The verbs are HA's, in the one namespace `c.tap`: `c.tap.toggle(e)`, `c.tap.default(e)`,
 `c.tap.call(service, target)` (`dump.services.light.turn_on`, ADR 0013), `c.tap.activate(x)` for the domains a tap fires (scene, script,
 button), typed per domain where a typed verb is wanted (`c.tap.lights.off(scope)`), and
-`c.view.moreInfo(e)` / `c.view.navigate(slug)` for what only changes the screen.
+`c.tap.moreInfo(e)` / `c.tap.navigate(slug)` for what only changes the screen.
 
 **A service that takes no target is `c.tap.run(service)`**, a call whose target has no key. It is a
 verb of its own so that leaving a target out by mistake cannot act on more than was meant: a set
 that is empty at the press sends nothing, where a call that names none is sent.
 
-**A link out is `c.view.link(address)`**, apart from `navigate` so that a misspelled page is still
+**A link out is `c.tap.link(address)`**, apart from `navigate` so that a misspelled page is still
 refused. It opens a new tab, since a wall tablet's dashboard has no Back button to return by, and
 takes only an address with a known scheme, as it is written into script.
 

@@ -24,7 +24,7 @@ const popupsVar: varMod.Variable = new { name = "popups" }
 /// openers under it.
 const declaration: varMod.Declaration = popupsVar.startingEmpty().inHistory().notShadowed()
 
-/// The tap opening a popup, which carries it: `(c.view.popup("floors", body)) { title = "Etasjer" }`.
+/// The tap opening a popup, which carries it: `(c.tap.popup("floors", body)) { title = "Etasjer" }`.
 class OpenPopup extends tapMod.SetVar {
   variable = popupsVar.name
   /// What the popup holds.

@@ -26,7 +26,7 @@ says "popup":
 
 - **The page declares `popups`**, a node variable holding the id of the open popup (ADR 0033),
   in history (ADR 0005), `notShadowed()` so nothing below can hide it.
-- **A popup is a node with an id**: `c.view.popup("help", body)`; the library derives its own
+- **A popup is a node with an id**: `c.tap.popup("help", body)`; the library derives its own
   (`moreinfo_<domain>_<object id>`). The tap is a choice of that id.
 - **`entry.pkl` collects every popup a tap can open** into one match over the variable, a case per
   id; equal content under one id is one case, different content a Pkl error.
@@ -34,7 +34,7 @@ says "popup":
   ✕ is the last button of the popup's header, a section title, a pill with that
   tap; Escape and a tap on the backdrop are the root's own, posting the same call. It goes to the
   dashboard also from a popup opened in another; Back is the way to the first (ADR 0005).
-- **A question before a tap is a popup** (`c.view.confirmPopup`). Its Yes is that tap and then the
+- **A question before a tap is a popup** (`c.tap.confirmPopup`). Its Yes is that tap and then the
   close, `tap.then(closePopup())` (ADR 0019), so the popup stays, with the reason, when HA refuses. Its
   id is a hash of the question and the call.
 - **Only the open popup can be reached.** `data-fh-modal` on its root (`src/js/modal.ts`) makes the rest

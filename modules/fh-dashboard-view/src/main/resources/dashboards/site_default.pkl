@@ -41,7 +41,7 @@ import "@fh-home/dump.pkl" as dump
 // the islands in `main`, of which a page shows the one its URL names.
 card = (c.frame) {
   // header = c.title("Home")
-  // nav = c.row(new { c.button("Home", c.view.navigate("home")) })
+  // nav = c.row(new { c.button("Home", c.tap.navigate("home")) })
 
   main = (c.islands) {
     // The key served at `/`. Drop this line and the key named `dashboard` wins,

@@ -439,7 +439,7 @@ slots {
 `tappable` is set while there is a tap, so with `tapAction = null` the button
 does nothing.
 
-That is the whole thing, a `c.view.popup(…)` tap included: the popup comes
+That is the whole thing, a `c.tap.popup(…)` tap included: the popup comes
 along with the tap. You do not write any signal names, and you do not need
 a `tapMod.busy.ifSet(…)` section around it — it brings its own, so you
 place it whether or not this particular card guards its tap.

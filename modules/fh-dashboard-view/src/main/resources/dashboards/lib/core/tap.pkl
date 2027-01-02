@@ -471,7 +471,7 @@ const local function dataOf(s: hass.Service): Mapping<String, CallValue> =
 /// is refused, as HA would ignore the press.
 const function toggle(e: hass.Entity): Call =
   byDomain(e)
-    ?? throw("toggle(\(e.entity_id)): Home Assistant cannot switch a \(e.domain) on and off. For what it shows: `c.view.moreInfo(e)`.")
+    ?? throw("toggle(\(e.entity_id)): Home Assistant cannot switch a \(e.domain) on and off. For what it shows: `c.tap.moreInfo(e)`.")
 
 /// A call whose service the target's CURRENT state picks (a lock: unlock while
 /// locked, else lock). The server picks it again at the press, and refuses one

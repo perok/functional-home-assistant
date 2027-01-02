@@ -96,7 +96,7 @@ object FixtureEntries {
         |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
         |  c.card(new { (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) } } })
         |  (c.toggle(lamp)) { secondary = "By the sofa"; bottom { c.thinSlider(lamp) } }
-        |  c.toggle(kitchen).tapAction(c.view.moreInfo(kitchen))
+        |  c.toggle(kitchen).tapAction(c.tap.moreInfo(kitchen))
         |  (c.entityCard(lamp)) { end { c.entitySwitch(lamp) } }
         |  (c.entitySlider(kitchen)) { bottom { c.entityCard(temp); c.entitySlider(lamp) } }
         |  (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) }; bottom { c.label("Both") } }
@@ -114,7 +114,7 @@ object FixtureEntries {
         |local detail = new c.Column {
         |  children {
         |    c.title("Detail")
-        |    c.button("Close", c.view.closePopup())
+        |    c.button("Close", c.tap.closePopup())
         |  }
         |}
         |
@@ -122,17 +122,17 @@ object FixtureEntries {
         |  children {
         |    c.entityCard(kitchen).tapAction(c.tap.call(c.tap.service("homeassistant/toggle"), kitchen))
         |    c.entityCard(kitchen) |> c.informative
-        |    c.entityCard(kitchen).tapAction(c.view.moreInfo(kitchen))
-        |    c.entityCard(kitchen).tapAction(c.view.popup("detail", detail))
+        |    c.entityCard(kitchen).tapAction(c.tap.moreInfo(kitchen))
+        |    c.entityCard(kitchen).tapAction(c.tap.popup("detail", detail))
         |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
-        |    c.button("Inline…", c.view.popup("inline", new c.Column {
+        |    c.button("Inline…", c.tap.popup("inline", new c.Column {
         |      children {
         |        c.title("Inline")
-        |        c.button("Close", c.view.closePopup())
+        |        c.button("Close", c.tap.closePopup())
         |      }
         |    }))
         |    c.lock.controls(dump.entities.lock_front_door)
-        |    c.button("Home", c.view.navigate("home"))
+        |    c.button("Home", c.tap.navigate("home"))
         |    c.button("Match outside", (c.tap.call(c.tap.service("input_number/set_value"), temp)) {
         |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
         |    }).secondary(c.exprOf(temp, "value.state"))
@@ -141,7 +141,7 @@ object FixtureEntries {
         |      (c.title("Kitchen")) { end { c.tap.toggle(kitchen) } }
         |      c.entityCard(temp).tapAction(null)
         |      c.entitySlider(kitchen)
-        |    }).tapAction(c.view.navigate("home"))
+        |    }).tapAction(c.tap.navigate("home"))
         |  }
         |}
         |""".stripMargin
@@ -497,9 +497,9 @@ object FixtureEntries {
       """
         |card = (c.column) {
         |  children {
-        |    c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
-        |    c.button("Manual", c.view.link("https://www.home-assistant.io/docs?a=1&b=2"))
-        |    c.entityCard(kitchen).tapAction(c.view.link("https://example.org/kitchen"))
+        |    c.button("Restart", c.tap.confirmPopup("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
+        |    c.button("Manual", c.tap.link("https://www.home-assistant.io/docs?a=1&b=2"))
+        |    c.entityCard(kitchen).tapAction(c.tap.link("https://example.org/kitchen"))
         |  }
         |}
         |""".stripMargin
@@ -517,7 +517,7 @@ object FixtureEntries {
         |card = (c.grid) {
         |  children {
         |    c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
-        |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.view.colourWheel(l.colour) } }
+        |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.tap.colourWheel(l.colour) } }
         |  }
         |}
         |""".stripMargin,

@@ -381,7 +381,7 @@ facts {
   // about it, live. Its body is per-entity, hence inline rather than registered.
 
   ["more-info chooses the page's popup by an id its entity derives, and carries the popup"] {
-    local t = c.view.moreInfo(kitchen)
+    local t = c.tap.moreInfo(kitchen)
     t.variable == "popups"
     t.value == "moreinfo_light_kitchen"
     t.carries.first.id == "moreinfo_light_kitchen"
@@ -390,7 +390,7 @@ facts {
 
   ["more-info holds what its entity is set to, where every one of the domain takes it"] {
     local cardsOf = (e: hass.Entity) ->
-      (popupMod.carried(c.entityCard(e).tapAction(c.view.moreInfo(e))).first.regions["children"].toList().first as nodeMod.Node)
+      (popupMod.carried(c.entityCard(e).tapAction(c.tap.moreInfo(e))).first.regions["children"].toList().first as nodeMod.Node)
         .regions["children"].toList().map((n) -> (n as nodeMod.Node).card)
     local guests: hass.InputNumberEntity = new { entity_id = "input_number.guests" }
     local mode: hass.InputSelectEntity = new { entity_id = "input_select.mode"; options { "home"; "away" } }
@@ -457,12 +457,12 @@ facts {
   }
 
   ["a link out is an anchor in a new tab, and only to an address"] {
-    c.button("x", c.view.link("https://example.org/a?b=1")).slotsByName["href"].value == "https://example.org/a?b=1"
-    c.button("x", c.view.link("https://example.org")).slotsByName.containsKey("newTab")
-    !c.button("x", c.view.navigate("home")).slotsByName.containsKey("newTab")
-    module.catch(() -> c.view.link("home")).contains("matches")
-    module.catch(() -> c.view.link("javascript:alert(1)")).contains("matches")
-    module.catch(() -> c.view.link("https://a/');alert(1)//")).contains("matches")
+    c.button("x", c.tap.link("https://example.org/a?b=1")).slotsByName["href"].value == "https://example.org/a?b=1"
+    c.button("x", c.tap.link("https://example.org")).slotsByName.containsKey("newTab")
+    !c.button("x", c.tap.navigate("home")).slotsByName.containsKey("newTab")
+    module.catch(() -> c.tap.link("home")).contains("matches")
+    module.catch(() -> c.tap.link("javascript:alert(1)")).contains("matches")
+    module.catch(() -> c.tap.link("https://a/');alert(1)//")).contains("matches")
   }
 
   ["a tap followed by another looks like the first, and brings what either brings"] {
@@ -470,19 +470,19 @@ facts {
     local both = c.tap.toggle(kitchen).then(mode.choose("film"))
     both.decl.steps == List(c.tap.toggle(kitchen).decl, mode.choose("film").decl)
     both.label == c.tap.toggle(kitchen).label
-    both.then(c.view.closePopup()).decl.steps.length == 3
-    c.tap.toggle(kitchen).then(mode.choose("film").then(c.view.closePopup())).decl
-      == both.then(c.view.closePopup()).decl
+    both.then(c.tap.closePopup()).decl.steps.length == 3
+    c.tap.toggle(kitchen).then(mode.choose("film").then(c.tap.closePopup())).decl
+      == both.then(c.tap.closePopup()).decl
     // Refused while the light it switches is unavailable, as the toggle alone is.
     c.button("x", both).slotsByName["tapDisabled"] == c.button("x", c.tap.toggle(kitchen)).slotsByName["tapDisabled"]
     c.button("x", mode.choose("film").then(c.tap.toggle(kitchen))).slotsByName.containsKey("tapDisabled")
-    popupMod.carried(c.button("x", c.tap.toggle(kitchen).then(c.view.moreInfo(kitchen)))).length == 1
+    popupMod.carried(c.button("x", c.tap.toggle(kitchen).then(c.tap.moreInfo(kitchen)))).length == 1
     // Going somewhere is no call.
-    module.catch(() -> c.tap.toggle(kitchen).then(c.view.navigate("home"))).contains("Press")
+    module.catch(() -> c.tap.toggle(kitchen).then(c.tap.navigate("home"))).contains("Press")
   }
 
   ["two buttons asking the same thing share a popup, another question does not"] {
-    local ask = (question: String, l: hass.LightEntity) -> c.view.confirmPopup(question, c.tap.toggle(l))
+    local ask = (question: String, l: hass.LightEntity) -> c.tap.confirmPopup(question, c.tap.toggle(l))
     ask.apply("Sure?", kitchen).value == ask.apply("Sure?", kitchen).value
     ask.apply("Sure?", kitchen).value != ask.apply("Really?", kitchen).value
   }
@@ -522,22 +522,22 @@ facts {
 
   ["a popup is named by its title, its entity, or its id"] {
     local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
-    name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"
-    name.apply(c.view.popup("floors", c.title("x"))) == "floors"
-    name.apply(c.view.moreInfo(kitchen)) == (kitchen.friendly_name ?? kitchen.entity_id)
+    name.apply((c.tap.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"
+    name.apply(c.tap.popup("floors", c.title("x"))) == "floors"
+    name.apply(c.tap.moreInfo(kitchen)) == (kitchen.friendly_name ?? kitchen.entity_id)
   }
 
   ["a popup's close sits in its header, after a title when it has one"] {
-    local titled = ((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
+    local titled = ((c.tap.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
     local head = (p: nodeMod.Node) -> p.regions["head"].toList().single as nodeMod.Node
     local ends = (p: nodeMod.Node) -> head.apply(p).regions["end"].toList().map((n) -> n as nodeMod.Node)
     head.apply(titled).slotsByName["label"].value == "Etasjer"
     // Untitled: the same header, whose template leaves out an empty heading.
-    local bare = c.view.popup("floors", c.title("x")).carries.first
+    local bare = c.tap.popup("floors", c.title("x")).carries.first
     !head.apply(bare).slotsByName.containsKey("label")
     head.apply(bare).cardDef.template.contains("{{#label.has}}<h2")
     ends.apply(bare).length == 1
-    local withButtons = ((c.view.popup("floors", c.title("x"))) {
+    local withButtons = ((c.tap.popup("floors", c.title("x"))) {
       title = (c.title("Etasjer")) { end { c.tap.toggle(kitchen) } }
     }).carries.first
     ends.apply(withButtons).map((n) -> n.card) == List("button", "button")
@@ -552,13 +552,13 @@ facts {
   }
 
   ["the body is the entity, then the controls its domain has, then its facts"] {
-    local body = c.view.moreInfo(dimmer).carries.first.children[0]
+    local body = c.tap.moreInfo(dimmer).carries.first.children[0]
     body.children.toList().map((n) -> n.card)
       == List("tile", "fhcol", "entityInfo", "button")
   }
 
   ["a numeric sensor's popup carries a chart of where the reading has been"] {
-    local body = c.view.moreInfo(power).carries.first.children[0]
+    local body = c.tap.moreInfo(power).carries.first.children[0]
     // The chart arrives under a window chooser, not beside the card: the
     // chooser is what DECLARES the window, so the nesting is what puts the
     // chart in scope of it. Composed here so no dashboard ever writes it.
@@ -707,7 +707,7 @@ facts {
     //
     // The property the default flip will rest on: there is no entity for which
     // this popup is empty.
-    local body = c.view.moreInfo(outside).carries.first.children[0]
+    local body = c.tap.moreInfo(outside).carries.first.children[0]
     body.children.toList().map((n) -> n.card)
       == List("tile", "entityInfo", "button")
   }
@@ -802,7 +802,7 @@ facts {
     // The body builds this very card, whose default tap is `moreInfo(e)` again:
     // a reference, since what a node carries is hidden, so equality ends and
     // the entry collects one popup.
-    local popup = c.view.moreInfo(outside).carries.first
+    local popup = c.tap.moreInfo(outside).carries.first
     local inner = (popup.children[0] as nodeMod.Node).children.toList().first as nodeMod.Node
     popupMod.carried(inner).first == popup
   }
@@ -912,11 +912,11 @@ facts {
   }
 
   ["the guard is the tap's: every popup open and close is guarded, a navigate is not"] {
-    c.view.popup("p", c.title("x")).busy
+    c.tap.popup("p", c.title("x")).busy
     new varMod.Variable { name = "tab" }.choose("0").busy
-    c.view.moreInfo(outside).busy
+    c.tap.moreInfo(outside).busy
     !tapMod.navigate("home").busy
-    c.view.closePopup().busy
+    c.tap.closePopup().busy
     // The tab card takes its guard from its tap, like every other card.
     local tab = ((c.tabs) { tabs { ["A"] { c.title("a") } } }).children.toList().first as nodeMod.Node
     tab.slotsByName["busy"].value == true
@@ -928,9 +928,9 @@ facts {
     local taps = List(
       tapMod.call("light/toggle", kitchen),
       quiet,
-      c.view.popup("p", c.title("x")),
+      c.tap.popup("p", c.title("x")),
       tapMod.navigate("home"),
-      c.view.closePopup()
+      c.tap.closePopup()
     )
     local cards = (t: tapMod.TapAction) -> List(
       c.button("b", t),
@@ -956,7 +956,7 @@ facts {
     )
     cards.apply(tapMod.call("light/toggle", kitchen)).every((n) -> n.slotsByName.containsKey("tapDisabled"))
     c.entitySwitch(kitchen).slotsByName.containsKey("tapDisabled")
-    List(c.view.popup("p", c.title("x")), tapMod.navigate("home"), c.view.closePopup())
+    List(c.tap.popup("p", c.title("x")), tapMod.navigate("home"), c.tap.closePopup())
       .every((t) -> cards.apply(t).every((n) -> !n.slotsByName.containsKey("tapDisabled")))
   }
 
@@ -1018,7 +1018,7 @@ facts {
     module
       .catch(() ->
         c.entityButton(latchLock)
-          .tapAction(c.view.navigate("/other"))
+          .tapAction(c.tap.navigate("/other"))
           .disabled(latchLock.state.isIn(List("opening")))
           .slotsByName["label"].value)
       .contains("renders as a link")
@@ -1158,8 +1158,8 @@ facts {
   }
 
   ["a close is the choice of no popup, so one outside every popup cannot leave the page"] {
-    c.view.closePopup().variable == "popups"
-    c.view.closePopup().value == null
+    c.tap.closePopup().variable == "popups"
+    c.tap.closePopup().value == null
     !library.cards["popup"].attrs.contains("history")
   }
 
@@ -1290,7 +1290,7 @@ facts {
     // An attribute is asked for by name, never inferred from a bare String —
     // which is what it meant on an entity card before the base cards took it.
     c.entityCard(kitchen).secondary("device_class").slotsByName["secondary"].value == "device_class"
-    c.button("x", c.view.closePopup()).secondary("device_class").slotsByName["secondary"].value == "device_class"
+    c.button("x", c.tap.closePopup()).secondary("device_class").slotsByName["secondary"].value == "device_class"
     c.entitySlider(kitchen).secondary("device_class").textSlots.toList().find((s) -> s.name == "secondary").value == "device_class"
 
     local byAttr = c.entityCard(kitchen).secondary(c.attr("device_class")).slotsByName["secondary"].value as slotMod.Reading
@@ -1299,9 +1299,9 @@ facts {
   }
 
   ["inputs ride the wire as `wireInputs`, and only when there are some"] {
-    c.button("x", c.view.closePopup()).wireInputs == null
+    c.button("x", c.tap.closePopup()).wireInputs == null
     local lights = List(kitchen)
-    local b = (c.button("x", c.view.closePopup())) {
+    local b = (c.button("x", c.tap.closePopup())) {
       inputs {
         ["lights_on"] = q.from(lights).where(q.eq(q.stateProp, "on")).count()
         ["lights_total"] = lights.length
@@ -1320,10 +1320,10 @@ facts {
 
   ["the inputs builder is the amend, as a chain step"] {
     local lights = List(kitchen)
-    local amended = (c.button("x", c.view.closePopup()).secondary(c.expr("string(n)"))) {
+    local amended = (c.button("x", c.tap.closePopup()).secondary(c.expr("string(n)"))) {
       inputs { ["n"] = q.from(lights).count() }
     }
-    local chained = c.button("x", c.view.closePopup())
+    local chained = c.button("x", c.tap.closePopup())
       .secondary(c.expr("string(n)"))
       .inputs(new Mapping { ["n"] = q.from(lights).count() })
     new JsonRenderer {}.renderValue(chained) == new JsonRenderer {}.renderValue(amended)
@@ -1346,7 +1346,7 @@ facts {
   }
 
   ["a button takes a second line, and one without it is untouched"] {
-    local plain = c.button("Stue", c.view.closePopup())
+    local plain = c.button("Stue", c.tap.closePopup())
     !plain.slotsByName.containsKey("secondary")
 
     local literal = plain.secondary("Turns off 4 lights")
@@ -1359,7 +1359,7 @@ facts {
     live.slotsByName["entity_id"].value == kitchen.entity_id
 
     // A glyph with a second line is not a bare icon, so it stays rectangular.
-    local glyphed = c.button("", c.view.closePopup()).icon("mdi:power").secondary("Off")
+    local glyphed = c.button("", c.tap.closePopup()).icon("mdi:power").secondary("Off")
     !glyphed.slotsByName.containsKey("round")
 
     // Both forms place it, under the same section that opens the column.
@@ -1386,23 +1386,23 @@ facts {
     both.slotsByName["label"].value == "Kjøkken" && both.slotsByName["glyph"].value == "mdi mdi-power"
     !both.slotsByName.containsKey("round") && !both.slotsByName.containsKey("name")
     // An emoji is text, and short text is round too.
-    c.pill(c.view.navigate("under")).label("🔥").slotsByName["round"].value == true
-    !c.pill(c.view.navigate("under")).label("Under").slotsByName.containsKey("round")
+    c.pill(c.tap.navigate("under")).label("🔥").slotsByName["round"].value == true
+    !c.pill(c.tap.navigate("under")).label("Under").slotsByName.containsKey("round")
     c.pill(c.tap.toggle(kitchen)).label("Kveld").icon(null).slotsByName.containsKey("glyph") == false
     // A tap with no look of its own needs one from the author.
-    module.catch(() -> c.pill(c.view.navigate("under")).slotsByName["label"].value).contains("give the pill .label(…) or .icon(…)")
+    module.catch(() -> c.pill(c.tap.navigate("under")).slotsByName["label"].value).contains("give the pill .label(…) or .icon(…)")
   }
 
   ["a button or a pill can be a glyph, a label, or both"] {
     // What the slider's head action needed over `c.pill` was a glyph, no label
     // and the `active` tint. None of the three is about sliders, so all three are
     // the shared cards' — one icon button in the library, not a private copy.
-    local labelled = c.button("Close", c.view.closePopup())
+    local labelled = c.button("Close", c.tap.closePopup())
     !labelled.slotsByName.containsKey("glyph")
     !labelled.slotsByName.containsKey("round")
     labelled.slotsByName["label"].value == "Close"
 
-    local glyphOnly = c.button("", c.view.closePopup()).icon("mdi:power")
+    local glyphOnly = c.button("", c.tap.closePopup()).icon("mdi:power")
     glyphOnly.slotsByName["glyph"].value == "mdi mdi-power"
     // ROUND exactly when the glyph is alone: a bare icon in a rectangle reads
     // as a label that failed to render.
@@ -1410,12 +1410,12 @@ facts {
     glyphOnly.slotsByName["label"].value == ""
 
     // Both together stay rectangular — that is an ordinary button with an icon.
-    local both = (c.button("Power", c.view.closePopup())).icon("mdi:power")
+    local both = (c.button("Power", c.tap.closePopup())).icon("mdi:power")
     both.slotsByName["glyph"].value == "mdi mdi-power"
     !both.slotsByName.containsKey("round")
 
     // A pill takes the glyph too; with a label beside it, it is not round.
-    local chip = (c.pill(c.view.navigate("under")).label("Up")).icon("mdi:arrow-up")
+    local chip = (c.pill(c.tap.navigate("under")).label("Up")).icon("mdi:arrow-up")
     chip.slotsByName["glyph"].value == "mdi mdi-arrow-up"
     !chip.slotsByName.containsKey("round")
 
@@ -1436,7 +1436,7 @@ facts {
     sw.declared["tap"] == c.button("b", c.tap.toggle(kitchen)).declared["tap"]
     !plain.slotsByName.containsKey("tappable") && plain.declared.isEmpty
     // Given a tap, the row has it and the switch keeps its own.
-    local tapped = plain.tapAction(c.view.navigate("home"))
+    local tapped = plain.tapAction(c.tap.navigate("home"))
     tapped.slotsByName.containsKey("tappable")
     tapped.regions["end"][0].declared["tap"] == sw.declared["tap"]
     // Refused as a whole, its switch with it.
@@ -1446,7 +1446,7 @@ facts {
     local more = (c.toggle(kitchen)) {
       label = "Lamp"
       secondary = "Over the sink"
-      end { c.view.moreInfo(kitchen) }
+      end { c.tap.moreInfo(kitchen) }
       bottom { c.thinSlider(kitchen) }
     }
     more.regions["end"].length == 2 && more.regions["bottom"].length == 1
@@ -1523,7 +1523,7 @@ facts {
     ha.slots == byHand.slots
     ha.children == byHand.children
     // Its end is the base's too: each tap a pill in its own look.
-    local xs = new Listing { c.tap.toggle(kitchen); c.view.moreInfo(kitchen) }
+    local xs = new Listing { c.tap.toggle(kitchen); c.tap.moreInfo(kitchen) }
     (ha) { end = xs }.children == (byHand) { end = xs }.children
   }
 
@@ -1568,9 +1568,9 @@ facts {
     // Every card that can render a navigate as a link places the mark, read
     // from the page's path: lit at the link's own and at all inside it.
     local links = List(
-      c.button("Home", c.view.navigate("home")),
-      c.pill(c.view.navigate("home")).label("Home"),
-      c.entityButton(kitchen).tapAction(c.view.navigate("home"))
+      c.button("Home", c.tap.navigate("home")),
+      c.pill(c.tap.navigate("home")).label("Home"),
+      c.entityButton(kitchen).tapAction(c.tap.navigate("home"))
     )
     links.every((n) ->
       let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
@@ -1615,10 +1615,10 @@ facts {
   ["a button's size is a class token a theme can map"] {
     // The `size` slot holds the whole class, themed, so a theme's class rules
     // reach its value, and BeerCSS maps every one.
-    local large = c.button("x", c.view.closePopup()).slotsByName["size"]
+    local large = c.button("x", c.tap.closePopup()).slotsByName["size"]
     large.value == "fh-size-large"
     large.themed
-    c.button("x", c.view.closePopup()).size("small").slotsByName["size"].value == "fh-size-small"
+    c.button("x", c.tap.closePopup()).size("small").slotsByName["size"].value == "fh-size-small"
     List("small", "medium", "large").every((sz) -> beerMod.theme.classes.containsKey("fh-size-\(sz)"))
     // The base heights are fallbacks; under BeerCSS the height is its own.
     library.cards["button"].css.contains(".fh-press.fh-size-small{--fh-press-size:2rem}")
@@ -1627,23 +1627,23 @@ facts {
 
   ["a vertical button says so in both its forms, the link one included"] {
     // A bottom bar's buttons navigate, so the anchor form is the one it shows.
-    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
+    local nav = c.button("Hjem", c.tap.navigate("home")).icon("mdi:home").vertical()
     nav.card == "buttonLink"
     nav.slotsByName["vertical"].value == true
-    !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("vertical")
+    !c.button("Hjem", c.tap.navigate("home")).slotsByName.containsKey("vertical")
     library.cards["button"].classes.contains("fh-vertical")
     library.cards["buttonLink"].classes.contains("fh-vertical")
   }
 
   ["a vertical button's label size is a fixed style on it, and only when set"] {
-    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
+    local nav = c.button("Hjem", c.tap.navigate("home")).icon("mdi:home").vertical()
     (nav) { verticalFontSize = ".875rem" }.cell.styles["--fh-vertical-font-size"] == Map("source", ".875rem")
     nav.cell == null || !nav.cell.styles.containsKey("--fh-vertical-font-size")
     // Not vertical: the size has nothing to size.
-    local flat = (c.button("Hjem", c.view.navigate("home"))) { verticalFontSize = ".875rem" }
+    local flat = (c.button("Hjem", c.tap.navigate("home"))) { verticalFontSize = ".875rem" }
     flat.cell == null || !flat.cell.styles.containsKey("--fh-vertical-font-size")
     // The same fixed path for any card: a plain text is the value.
-    c.button("x", c.view.closePopup()).cellStyle("--fh-gap", ".5rem").cell.styles["--fh-gap"] == Map("source", ".5rem")
+    c.button("x", c.tap.closePopup()).cellStyle("--fh-gap", ".5rem").cell.styles["--fh-gap"] == Map("source", ".5rem")
   }
 
   ["an entity card's badge fills while its entity is on, by HA's rule for the domain"] {
@@ -1715,7 +1715,7 @@ facts {
     // busy-guarded element per node, and the busy signal is named after the
     // node — so two buttons sharing the head's id could only ever arm one of
     // them, and pressing either would disable both.
-    local row = (c.entitySlider(kitchen)) { end = new Listing { c.tap.toggle(kitchen); c.pill(c.view.moreInfo(kitchen)).icon("mdi:information") } }
+    local row = (c.entitySlider(kitchen)) { end = new Listing { c.tap.toggle(kitchen); c.pill(c.tap.moreInfo(kitchen)).icon("mdi:information") } }
     local acts = row.regions["head"][0].regions["actions"]
     acts.length == 2
     // In the order given.
@@ -2222,7 +2222,7 @@ facts {
     // More-info is exactly what you want to open on an unavailable entity: it
     // is where the reason is. A navigate does not care either.
     !c.entityCard(outside).slotsByName.containsKey("tapDisabled")
-    !c.button("Go", c.view.navigate("other")).slotsByName.containsKey("tapDisabled")
+    !c.button("Go", c.tap.navigate("other")).slotsByName.containsKey("tapDisabled")
   }
 
   ["a typed lock still taps by state, like any other lock"] {
@@ -2263,7 +2263,7 @@ facts {
     local steps = press.declared["tap"].steps
     steps.first.service == "lock/open"
     steps.first.target["entity_id"].toList() == List("lock.latch")
-    steps.drop(1) == List(c.view.closePopup().decl)
+    steps.drop(1) == List(c.tap.closePopup().decl)
     // …and it is THAT press availability guards, not the latch that opens the
     // dialog: a service tap is inert on a dead entity in every domain, so
     // `CANNOT_OPEN` never had to carry `unavailable` and now cannot.

@@ -14,7 +14,7 @@
 ///           ["kitchen"] = import("kitchen.pkl")   // a module that amends entry.pkl
 ///         }
 ///       }
-///       nav = floors   // a row of c.view.navigate buttons
+///       nav = floors   // a row of c.tap.navigate buttons
 ///     }
 ///
 /// Any other `*.pkl` beside it is an ordinary module.

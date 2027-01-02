@@ -4,7 +4,7 @@
 /// from its subject entity, and one the entity cannot do shows nothing, so one list
 /// serves mixed entities. The building blocks behind them name their target and
 /// stay the way to reach any other one: `c.tap.toggle(e)`,
-/// `c.view.colourWheel(l.colour)`. ADR 0015 has the pattern and how a new host
+/// `c.tap.colourWheel(l.colour)`. ADR 0015 has the pattern and how a new host
 /// or a new item joins it.
 ///
 ///     (c.entitySlider(light)) { end { c.its.colourWheel } }
@@ -20,7 +20,6 @@ import "base/button.pkl" as buttonMod
 import "base/slider.pkl" as sliderBase
 import "select.pkl" as selectMod
 import "tap.pkl" as tapVerbs
-import "view.pkl" as viewVerbs
 
 /// What a slider shows, one at a time: each domain's names, declared in its
 /// `hass/` file. A light's are HA's main controls; its colour MODES are the
@@ -80,7 +79,7 @@ class ToggleButton extends ItsButton {
 class ColourWheelButton extends ItsButton {
   function resolve(h: Holder): (tapMod.TapAction|nodeMod.LayoutNode)? =
     let (e = h.entity)
-      if (e is hass.LightEntity && e.colour != null) viewVerbs.colourWheel(e.colour!!) else null
+      if (e is hass.LightEntity && e.colour != null) tapVerbs.colourWheel(e.colour!!) else null
 }
 
 /// The switch between its light slider's main controls: a `c.select` of the

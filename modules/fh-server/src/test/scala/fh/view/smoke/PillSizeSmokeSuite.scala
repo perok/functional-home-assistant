@@ -27,7 +27,7 @@ class PillSizeSmokeSuite extends SmokeSuite {
          |    (c.title("Lights")) { end { c.tap.toggle($light) } }
          |    c.pill(c.tap.toggle($light)).label("A longer label")
          |    c.button("", c.tap.toggle($light)).icon("mdi:power")
-         |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
+         |    c.button("Open info", c.tap.popup("info", c.title("Info popup")))
          |    c.entitySlider($light)
          |    (c.entitySlider($light)) { end = new Listing { c.tap.toggle($light) } }
          |  }

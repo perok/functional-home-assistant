@@ -24,7 +24,7 @@ class Frame extends nodeMod.Node {
   hidden header: nodeMod.Node? = null
   /// What the page is about.
   hidden main: nodeMod.Node? = null
-  /// A bar that stays at the bottom of the screen: a row of `c.view.navigate`
+  /// A bar that stays at the bottom of the screen: a row of `c.tap.navigate`
   /// buttons.
   hidden nav: nodeMod.Node? = null
   /// What a screen reader calls [[nav]].

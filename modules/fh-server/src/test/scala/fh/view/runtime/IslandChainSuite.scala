@@ -483,7 +483,7 @@ class IslandChainSuite extends ServerHarness {
         held <- pushed(ts, "wing", entry("""c.title("No room")"""))
         // Its own page, new with this push, is one it can link to.
         links = (to: String) =>
-          entry(s"""c.button("Go", c.view.navigate("$to"))""")
+          entry(s"""c.button("Go", c.tap.navigate("$to"))""")
         linking <- pushed(ts, "attic", links("upstairs/bath"))
         itself <- pushed(ts, "shelter", links("shelter"))
         dead <- pushed(ts, "shelter", links("nowhere"))
@@ -842,7 +842,7 @@ object IslandChainSuite {
        |import "@fh-home/dump.pkl" as dump
        |
        |local light = (c.toggle(dump.entities.light_kitchen)) { id = "light" }
-       |local here = c.button("Here", c.view.navigate("upstairs/wing"))
+       |local here = c.button("Here", c.tap.navigate("upstairs/wing"))
        |local function room(name: String): entry = (entry) {
        |  card = (c.column) { children { c.title("In the \\(name)"); light } }
        |}
@@ -857,9 +857,9 @@ object IslandChainSuite {
        |      children {
        |        light
        |        here
-       |        c.button("Upstairs", c.view.navigate("upstairs"))
-       |        c.button("Wing", c.view.navigate("upstairs/wing"))
-       |        c.button("Bath", c.view.navigate("upstairs/bath"))
+       |        c.button("Upstairs", c.tap.navigate("upstairs"))
+       |        c.button("Wing", c.tap.navigate("upstairs/wing"))
+       |        c.button("Bath", c.tap.navigate("upstairs/bath"))
        |        (c.tabs) {
        |          id = "hall"
        |          tabs {

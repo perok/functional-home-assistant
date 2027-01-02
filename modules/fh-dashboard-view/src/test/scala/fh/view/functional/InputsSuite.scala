@@ -29,7 +29,7 @@ class InputsSuite extends DumpOnTimeout {
       expr: String = counted,
       over: String = "lights"
   ): String =
-    s"""    ((c.button("$label", c.view.closePopup())) {
+    s"""    ((c.button("$label", c.tap.closePopup())) {
        |      inputs {
        |        ["lights_on"] = q.from($over).where(q.eq(q.stateProp, "on")).count()
        |        ["lights_total"] = $over.length
@@ -106,7 +106,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("present() reaches CEL as the ids present, and follows a light") {
     val body =
-      s"""    ((c.button("Stue", c.view.closePopup())) {
+      s"""    ((c.button("Stue", c.tap.closePopup())) {
          |      inputs {
          |        ["lit"] = q.from(lights).where(q.eq(q.stateProp, "on")).present()
          |      }
@@ -171,7 +171,7 @@ class InputsSuite extends DumpOnTimeout {
       "UTF-8"
     )
     withServer(
-      s"""    c.button("Floors", c.view.popup("floors",
+      s"""    c.button("Floors", c.tap.popup("floors",
          |${button("Stue")}
          |    ))""".stripMargin
     ) { ts =>
@@ -215,7 +215,7 @@ class InputsSuite extends DumpOnTimeout {
 
   private def valueErrors(value: String, expr: String): List[String] =
     errorsOf(
-      s"""    ((c.button("Stue", c.view.closePopup())) {
+      s"""    ((c.button("Stue", c.tap.closePopup())) {
          |      inputs { ["v"] = $value }
          |    }).secondary(c.expr(#"$expr"#))""".stripMargin
     )
@@ -232,7 +232,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("a slot read once cannot read a live count") {
     val body =
-      """    ((c.button("Stue", c.view.closePopup())) {
+      """    ((c.button("Stue", c.tap.closePopup())) {
         |      inputs { ["n"] = q.from(lights).where(q.eq(q.stateProp, "on")).count() }
         |    }).secondary(new slotMod.Reading { source { of = lights.first.entity_id; reads = "once" }; steps { simpleMod.cel("string(n)") } })""".stripMargin
     val errs = errorsOf(body)
@@ -245,7 +245,7 @@ class InputsSuite extends DumpOnTimeout {
       .validate()
 
   private def anyOn(value: String): String =
-    s"""    ((c.button("Stue", c.view.closePopup())) {
+    s"""    ((c.button("Stue", c.tap.closePopup())) {
        |      inputs { ["any_on"] = $value }
        |    }).secondary(c.expr("any_on ? 'Some on' : 'All off'"))""".stripMargin
 
@@ -317,7 +317,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("a value that would hide a name every expression has fails the build") {
     val body =
-      """    ((c.button("Stue", c.view.closePopup())) {
+      """    ((c.button("Stue", c.tap.closePopup())) {
         |      inputs { ["value"] = "x" }
         |    }).secondary(c.expr("value.state"))""".stripMargin
     val errs = errorsOf(body)
@@ -328,7 +328,7 @@ class InputsSuite extends DumpOnTimeout {
   // so the value is read by something either way.
   private def yesNo(input: String): List[String] =
     errorsOf(
-      s"""    ((c.button("Stue", c.view.closePopup())) {
+      s"""    ((c.button("Stue", c.tap.closePopup())) {
          |      inputs { ["n"] = q.from(lights).where(q.eq(q.stateProp, "on")).count() }
          |      $input
          |    }).secondary(c.expr("string(n)"))""".stripMargin
@@ -443,7 +443,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("cellClassWhen takes a condition and an expression over values") {
     val body =
-      s"""    c.button("Stue", c.view.closePopup())
+      s"""    c.button("Stue", c.tap.closePopup())
          |      .secondary(c.expr("string(n) + ' on'"))
          |      .inputs(new Mapping { ["n"] = q.from(lights).where(q.eq(q.stateProp, "on")).count() })
          |      .cellClassWhen("fh-some", q.from(lights).where(q.eq(q.stateProp, "on")).any())
@@ -554,7 +554,7 @@ class InputsSuite extends DumpOnTimeout {
   }
 
   private def propertyButton(property: String): String =
-    s"""    c.button("Stue", c.view.closePopup())
+    s"""    c.button("Stue", c.tap.closePopup())
        |      .secondary(c.expr("string(n) + ' on'"))
        |      .inputs(new Mapping { ["n"] = q.from(lights).where(q.eq(q.stateProp, "on")).count() })
        |      $property""".stripMargin
@@ -666,7 +666,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("an input may itself be CEL") {
     val body =
-      s"""    ((c.button("Stue", c.view.closePopup())) {
+      s"""    ((c.button("Stue", c.tap.closePopup())) {
          |      inputs { ["s"] = ${kitchenIs("value.state")} }
          |    }).secondary(c.expr("string(s) + '!'"))""".stripMargin
     withServer(body) { ts =>

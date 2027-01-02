@@ -35,7 +35,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
        |    c.title("Fixture Home")
        |    c.entityCard(dump.entities.${HouseFixture.outsideTemp.dumpKey})
        |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey})
-       |    c.button("Elsewhere", c.view.navigate("other"))
+       |    c.button("Elsewhere", c.tap.navigate("other"))
        |  }
        |}
        |""".stripMargin
@@ -89,8 +89,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         |
         |card = (c.column) {
         |  children {
-        |    c.button("Home", c.view.navigate("home"))
-        |    c.pill(c.view.navigate("kitchen")).label("Kitchen")
+        |    c.button("Home", c.tap.navigate("home"))
+        |    c.pill(c.tap.navigate("kitchen")).label("Kitchen")
         |  }
         |}
         |""".stripMargin

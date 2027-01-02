@@ -1,23 +1,31 @@
-/// What a click does in Home Assistant — `c.tap`. Every verb names what it acts
-/// on, after HA's `tap_action` variants, so a tap means the same on any card:
+/// What a click does — `c.tap`. First what reaches Home Assistant: every verb
+/// names what it acts on, after HA's `tap_action` variants, so a tap means the same on any card:
 ///
 ///     c.button("Kjøkken", c.tap.toggle(dump.entities.light_kjokken))
 ///     c.button("Stue av", c.tap.lights.off(dump.areas.stue))
 ///     c.pill(c.tap.activate(dump.entities.scene_kveld))
 ///     c.button("Stue", c.tap(dump.entities.light_stue))
 ///
-/// What only changes the screen — more-info, popups, navigation — is `c.view`.
-/// A dashboard-tier module because [[default]] can be more-info, a component;
-/// the tap kit a component author builds on is `core/tap.pkl`.
+/// Then what only changes this screen: more-info, popups, going to a page. Its
+/// button is never lit by an entity, and nothing at HA can refuse it:
+///
+///     c.button("Detail…", c.tap.popup("detail", c.title("…")))
+///     c.pill(c.tap.navigate("under")).label("Underetasje")
+///
+/// A dashboard-tier module because [[moreInfo]] is a component; the tap kit a
+/// component author builds on is `core/tap.pkl`.
 module components.tap
 
 import "../core/editor.pkl" as editorMod
 import "../core/tap.pkl" as core
+import "../core/node.pkl" as nodeMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
 import "../hass/lock.pkl" as hassLock
 import "../query.pkl" as q
 import "moreinfo.pkl" as moreinfo
+import "popup.pkl" as popupMod
+import "wheel.pkl" as wheelMod
 
 /// Switch `e` on or off, or do what its domain does instead: `hass/actions.pkl`
 /// has the service. A kind that has none, as a sensor, is refused.
@@ -58,7 +66,7 @@ function call(service: hass.Service, target: core.Target|q.EntitySet): core.Call
 
 /// `service`, for one that acts on nothing named:
 /// `c.tap.run(dump.services.homeassistant.restart)`. Ask first with
-/// `c.view.confirmPopup`.
+/// `c.tap.confirmPopup`.
 function run(service: hass.Service): core.Call = core.run(service)
 
 /// A service by its name, for one the dump does not have: a script written
@@ -108,3 +116,50 @@ class Locks {
 }
 
 hidden locks: Locks = new {}
+
+// ---- what only changes this screen ----
+
+/// Open `e`'s more-info popup: its card, its domain's controls, and every
+/// attribute it reports.
+@editorMod.InEditor { title = "Show its details" }
+function moreInfo(e: hass.Entity): core.SetVar =
+  (moreinfo.moreInfo(e)) { icon = "mdi:information-outline"; label = "Details" }
+
+/// Go to the page at `path`, `"kitchen"` or `"upstairs/bedroom"`: in place,
+/// keeping what the two pages share. Its button is lit while that page is open,
+/// unless it is `.unlit()`.
+@editorMod.InEditor { title = "Go to a page" }
+function navigate(path: core.PagePath): core.Navigate = core.navigate(path)
+
+/// Open a web page or another app, in a new tab: `c.tap.link("https://…")`.
+@editorMod.InEditor { title = "Open a web address" }
+function link(address: core.Address): core.Link = core.link(address)
+
+/// Ask before `tap` is sent: a popup with `question`, a button that sends it
+/// and one that does not. It closes once `tap` is done, and stays, saying why,
+/// where Home Assistant refuses it.
+///
+///     c.button("Restart", c.tap.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+@editorMod.InEditor { title = "Ask first" }
+function confirmPopup(question: String, tap: core.Press): popupMod.OpenPopup = popupMod.confirming(question, tap)
+
+/// Open the popup `popupId`, holding `body`: `c.tap.popup("help", c.title("…"))`,
+/// or `new c.Column { … }` for several cards. Any number of taps may open it,
+/// each giving the same body; its cards' ids start with `popupId`. A header
+/// names it: `(c.tap.popup("floors", body)) { title = "Etasjer" }`.
+function popup(popupId: String, body: nodeMod.LayoutNode): popupMod.OpenPopup = popupMod.popup(popupId, body)
+
+/// A colour wheel for the light, in a popup: hue and saturation, where a
+/// slider's hue track has full saturation only.
+/// `c.button("Colour", c.tap.colourWheel(l.colour!!))`; on a light's own slider,
+/// `c.its.colourWheel`.
+function colourWheel(colour: hass.Colour): core.SetVar =
+  (popupMod.popup(popupMod.idFor("wheel", colour.owner), wheelMod.colourWheel(colour.owner))) {
+    icon = "mdi:palette-swatch"
+    label = "Colour"
+    name = colour.owner.friendly_name ?? colour.owner.entity_id
+  }
+
+/// Close the open popup.
+@editorMod.InEditor { title = "Close the popup" }
+function closePopup(): core.SetVar = popupMod.closePopup()

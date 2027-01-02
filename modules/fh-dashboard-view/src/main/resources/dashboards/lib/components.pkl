@@ -54,7 +54,6 @@ import "components/climate.pkl" as climateMod
 import "components/moreinfo.pkl" as moreinfo
 import "components/progress.pkl" as progressMod
 import "components/tap.pkl" as tapVerbs
-import "components/view.pkl" as viewVerbs
 import "components/select.pkl" as selectMod
 import "core/variable.pkl" as varMod
 import "recipes.pkl" as recipesMod
@@ -64,15 +63,12 @@ import "components/admin.pkl" as adminMod
 
 // ---- namespaces ----
 
-/// What a click does in Home Assistant, each verb naming what it acts on:
+/// What a click does. In Home Assistant, each verb naming what it acts on:
 /// `c.tap.toggle(l)`, `c.tap.lights.off(dump.areas.stue)`,
-/// `c.tap.activate(scene)`. `c.tap(e)` is the method beside it: what a tap on
-/// `e`'s own card does.
+/// `c.tap.activate(scene)`. On this screen alone: `c.tap.moreInfo(l)`,
+/// `c.tap.popup("detail", body)`, `c.tap.navigate("under")`. `c.tap(e)` is the
+/// method beside it: what a tap on `e`'s own card does.
 hidden tap: tapVerbs = tapVerbs
-
-/// What a click shows, touching nothing in Home Assistant: `c.view.moreInfo(l)`,
-/// `c.view.popup("detail", body)`, `c.view.navigate("under")`.
-hidden view: viewVerbs = viewVerbs
 
 /// What the card's OWN entity offers, for its places: `c.its.toggle`,
 /// `c.its.mainControl`, `c.its.colourWheel`. Each names no target and shows
@@ -196,7 +192,7 @@ function grid(xs: Listing<nodeMod.LayoutNode>): layoutMod.Grid = layoutMod.grid(
 @editorMod.InEditor { title = "Group on a surface" }
 function card(xs: Listing<nodeMod.LayoutNode>): cardMod.Card = cardMod.card(xs)
 /// A round button with cards in a list under it, for the end of a bar:
-/// `c.title("Home").end(c.menu(new { c.button("Upstairs", c.view.navigate("upstairs")) }))`.
+/// `c.title("Home").end(c.menu(new { c.button("Upstairs", c.tap.navigate("upstairs")) }))`.
 @editorMod.InEditor { title = "Menu" }
 function menu(xs: Listing<nodeMod.LayoutNode>): menuMod.Menu = menuMod.menu(xs)
 /// Space that takes what its row or column leaves: `c.row(new { a; c.spacer; b })`.
@@ -207,7 +203,7 @@ hidden tabs: tabsMod.Tabs = tabsMod.tabs
 /// Islands inside this one, shown one at a time by the page's URL:
 /// `(c.islands) { islands { ["bedroom"] { card = ... } } }` in the island
 /// `upstairs` shows it at `/d/upstairs/bedroom`. A tap goes there with
-/// `c.view.navigate("upstairs/bedroom")`.
+/// `c.tap.navigate("upstairs/bedroom")`.
 hidden islands: Islands = new {}
 
 /// Bars at the screen's edges with the pages between them, for `site.pkl`'s
@@ -243,14 +239,14 @@ function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard
 @editorMod.InEditor { title = "All about an entity" }
 function entityInfo(e: hass.Entity): moreinfo.EntityInfo = moreinfo.entityInfo(e)
 /// An entity card with its switch in its `end`. The row itself is not pressed
-/// until given a tap: `c.toggle(l).tapAction(c.view.moreInfo(l))`.
+/// until given a tap: `c.toggle(l).tapAction(c.tap.moreInfo(l))`.
 @editorMod.InEditor { title = "Entity with a switch" }
 function toggle(e: hass.Entity): control.Toggle = control.toggle(e)
 /// An entity's switch alone, for a card's `end`:
 /// `(c.entityCard(l)) { end { c.entitySwitch(l) } }`.
 @editorMod.InEditor { title = "Switch alone" }
 function entitySwitch(e: hass.Entity): control.EntitySwitch = control.entitySwitch(e)
-/// `c.button("Close", c.view.closePopup())`, `c.button("Kjøkken", c.tap.toggle(l))`.
+/// `c.button("Close", c.tap.closePopup())`, `c.button("Kjøkken", c.tap.toggle(l))`.
 @editorMod.InEditor { title = "Button" }
 function button(l: String, a: tapMod.TapAction): buttonMod.Button = buttonMod.button(l, a)
 /// A button about an entity — its name, its icon and its domain's tap:
@@ -258,7 +254,7 @@ function button(l: String, a: tapMod.TapAction): buttonMod.Button = buttonMod.bu
 @editorMod.InEditor { title = "Entity button" }
 function entityButton(e: hass.Entity): control.EntityButton = control.entityButton(e)
 /// A small button in its tap's look: `c.pill(c.tap.toggle(l))`, or
-/// `c.pill(c.view.navigate("under")).label("⬇️ Under")`.
+/// `c.pill(c.tap.navigate("under")).label("⬇️ Under")`.
 @editorMod.InEditor { title = "Small button" }
 function pill(a: tapMod.TapAction): buttonMod.Pill = buttonMod.pill(a)
 /// An entity for its domain's default axis, or a capability group for that
@@ -321,7 +317,7 @@ function attr(attrName: String): slotMod.Reading = slotMod.attr(attrName)
 /// Whether `e` is `on`, live: `c.entityButton(l).active(c.isOn(l))`. Any other
 /// state is `e.state.isIn(List("open"))`.
 function isOn(e: hass.Entity): slotMod.Reading = e.state.isIn(List("on"))
-/// What `c.view.moreInfo(e)`'s popup holds.
+/// What `c.tap.moreInfo(e)`'s popup holds.
 @editorMod.InEditor { title = "More about an entity" }
 function moreInfoBody(e: hass.Entity): layoutMod.Column = moreinfo.moreInfoBody(e)
 

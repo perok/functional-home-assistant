@@ -30,7 +30,7 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
        |  children {
        |    q.from(List(dump.entities.${kitchen.dumpKey}, dump.entities.${living.dumpKey}))
        |      .where(q.eq(q.stateProp, "on"))
-       |      .render((e) -> c.button("More", c.view.moreInfo(e)))
+       |      .render((e) -> c.button("More", c.tap.moreInfo(e)))
        |      .build()
        |  }
        |}
@@ -42,7 +42,7 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
        |  children {
        |    (c.tabs) {
        |      tabs {
-       |        ["A"] { c.button("Info", c.view.moreInfo(dump.entities.${kitchen.dumpKey})) }
+       |        ["A"] { c.button("Info", c.tap.moreInfo(dump.entities.${kitchen.dumpKey})) }
        |        ["B"] { c.title("bee") }
        |      }
        |    }

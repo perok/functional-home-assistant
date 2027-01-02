@@ -121,10 +121,13 @@ object's body takes properties alone (ADR 0006). It is a method beside the amend
 
 ### Grouped where grouping reads better
 
-`c.tap.*` (what a click does in HA), `c.view.*` (what a click only shows), `c.its.*`, a domain's
+`c.tap.*` (what a click does, in HA or on this screen), `c.its.*`, a domain's
 controls (`c.light.*`, the shape the next modelled domain follows), `c.recipes.*` and `c.defaults`.
 The everyday cards stay flat — `c.entityCard`, `c.entitySlider`, `c.button` — because a namespace
 in front of the names an author wants first buys nothing.
+
+Whether a tap reaches HA is no reason for a namespace of its own: both kinds go to the same places, and
+an author who wants a button to open a page looks for it among the taps.
 
 **What a dashboard reads live is split the same way:**
 
@@ -141,7 +144,7 @@ in front of the names an author wants first buys nothing.
 ### `c.its`: what the card's own entity offers
 
 A card's place takes a button in two forms. A BUILDING BLOCK names its target
-(`c.tap.toggle(l)`, `c.view.colourWheel(l.colour)`) and works anywhere. A `c.its` item names none
+(`c.tap.toggle(l)`, `c.tap.colourWheel(l.colour)`) and works anywhere. A `c.its` item names none
 and means "this card's own entity":
 
 ```pkl

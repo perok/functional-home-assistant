@@ -35,7 +35,7 @@ class ColourWheelSmokeSuite extends SmokeSuite {
        |card = (c.column) {
        |  local l = dump.entities.${lamp.dumpKey}
        |  children {
-       |    (c.entitySlider(l)) { end = new Listing { c.view.colourWheel(l.colour) } }
+       |    (c.entitySlider(l)) { end = new Listing { c.tap.colourWheel(l.colour) } }
        |  }
        |}
        |""".stripMargin

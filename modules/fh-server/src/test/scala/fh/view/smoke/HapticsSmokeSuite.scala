@@ -25,7 +25,7 @@ class HapticsSmokeSuite extends SmokeSuite {
          |card = (c.column) {
          |  children {
          |    c.title("Page")
-         |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
+         |    c.button("Open info", c.tap.popup("info", c.title("Info popup")))
          |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
          |  }
          |}

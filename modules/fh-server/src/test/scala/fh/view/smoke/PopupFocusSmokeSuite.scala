@@ -26,16 +26,16 @@ class PopupFocusSmokeSuite extends SmokeSuite {
        |local first = new c.Column {
        |  children {
        |    c.title("First popup")
-       |    c.button("Open second", c.view.popup("second", second))
+       |    c.button("Open second", c.tap.popup("second", second))
        |  }
        |}
        |
        |card = (c.column) {
        |  children {
-       |    c.button("Before", c.view.popup("second", second))
-       |    c.button("Open first", (c.view.popup("first", first)) { title = "Named" })
-       |    c.button("Details", c.view.moreInfo(dump.entities.${HouseFixture.kitchenLight.dumpKey}))
-       |    c.button("After", c.view.popup("second", second))
+       |    c.button("Before", c.tap.popup("second", second))
+       |    c.button("Open first", (c.tap.popup("first", first)) { title = "Named" })
+       |    c.button("Details", c.tap.moreInfo(dump.entities.${HouseFixture.kitchenLight.dumpKey}))
+       |    c.button("After", c.tap.popup("second", second))
        |  }
        |}
        |""".stripMargin,
@@ -48,7 +48,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
       """amends "@fh-dashboard/entry.pkl"
         |import "@fh-dashboard/components.pkl" as c
         |access = c.access.public
-        |card = c.button("In the dashboard", c.view.popup("d", c.title("Of the dashboard")))
+        |card = c.button("In the dashboard", c.tap.popup("d", c.title("Of the dashboard")))
         |""".stripMargin
     ),
     Nil,
@@ -58,7 +58,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         """amends "@fh-dashboard/site.pkl"
           |import "@fh-dashboard/components.pkl" as c
           |card = (c.frame) {
-          |  nav = c.button("In the bar", c.view.popup("b", c.title("Of the bar")))
+          |  nav = c.button("In the bar", c.tap.popup("b", c.title("Of the bar")))
           |  main = (c.islands) { islands { ["home"] { card = c.title("Home") } } }
           |}
           |""".stripMargin
@@ -73,14 +73,14 @@ class PopupFocusSmokeSuite extends SmokeSuite {
       |access = c.access.public
       |card = (c.column) {
       |  children {
-      |    (c.row) { children { c.button("In the floor", c.view.popup("f", c.title("Of the floor"))) } }
+      |    (c.row) { children { c.button("In the floor", c.tap.popup("f", c.title("Of the floor"))) } }
       |    (c.row) {
       |      children {
-      |        c.button("Beside", c.view.popup("f", c.title("Of the floor")))
+      |        c.button("Beside", c.tap.popup("f", c.title("Of the floor")))
       |        (c.islands) {
       |          default = "room"
       |          islands {
-      |            ["room"] { card = c.button("In the room", c.view.popup("r", c.title("Of the room"))) }
+      |            ["room"] { card = c.button("In the room", c.tap.popup("r", c.title("Of the room"))) }
       |          }
       |        }
       |      }

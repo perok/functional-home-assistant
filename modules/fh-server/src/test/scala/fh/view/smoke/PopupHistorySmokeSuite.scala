@@ -28,14 +28,14 @@ class PopupHistorySmokeSuite extends SmokeSuite {
       |local second = new c.Column {
       |  children {
       |    c.title("Second popup")
-      |    c.button("Close", c.view.closePopup())
+      |    c.button("Close", c.tap.closePopup())
       |  }
       |}
       |
       |local first = new c.Column {
       |  children {
       |    c.title("First popup")
-      |    c.button("Open second", c.view.popup("second", second))
+      |    c.button("Open second", c.tap.popup("second", second))
       |  }
       |}
       |
@@ -43,7 +43,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
       |  vars { tab.defaultingTo("a").inHistory() }
       |  children {
       |    c.title("Popup history")
-      |    c.button("Open first", c.view.popup("first", first))
+      |    c.button("Open first", c.tap.popup("first", first))
       |    c.select(tab).options(List("a", "b")).style("cycle")
       |    groupMod.group("div", "tabbed", nodeMod.match(tab.value, new Mapping {
       |      ["a"] = c.title("shown a")

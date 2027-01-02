@@ -122,8 +122,8 @@ brings the new one without touching your files.
   A page this device never opened shows the last one it did. It needs an HTTPS
   address. A theme with its own `offlineBanners` can show the age too: `stored`
   and `storedAt` in `@fh-dashboard/core/shell.pkl`.
-- **`c.view.navigate("kitchen")` goes to another page**, and
-  `c.view.navigate("upstairs/office")` to one further in. Put it on a
+- **`c.tap.navigate("kitchen")` goes to another page**, and
+  `c.tap.navigate("upstairs/office")` to one further in. Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. A new tab loads the page as any
   link does.
@@ -142,8 +142,8 @@ brings the new one without touching your files.
   ```pkl
   card = (c.frame) {
     nav = c.row(new {
-      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
-      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
+      c.button("Home", c.tap.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+      c.button("Upstairs", c.tap.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
     }).justify("center")
 
     main = (c.islands) {
@@ -169,7 +169,7 @@ brings the new one without touching your files.
   `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
-- **`c.view.link("https://…")` opens a web page, or another app** (`mailto:`, `tel:`,
+- **`c.tap.link("https://…")` opens a web page, or another app** (`mailto:`, `tel:`,
   `homeassistant://`), in a new tab.
 - **`access` says who may open a page**, on the site for all of them and on an
   island for itself and what is inside it: `access = c.access.admin`,
@@ -181,8 +181,8 @@ brings the new one without touching your files.
 
   ```pkl
   header = c.title("Our house").end(c.menu(new {
-    c.button("Home", c.view.navigate("home")).icon("mdi:home")
-    c.iff(c.access.admin).then(c.button("Edit", c.view.navigate("admin/edit")).icon("mdi:pencil"))
+    c.button("Home", c.tap.navigate("home")).icon("mdi:home")
+    c.iff(c.access.admin).then(c.button("Edit", c.tap.navigate("admin/edit")).icon("mdi:pencil"))
   }))
   ```
 
@@ -386,7 +386,7 @@ c.entityCard(dump.entities.printer)
   under the slider instead. `c.lock.controls(l)` has its buttons in its `bottom`.
 - What is in a place is pressed by itself, and does not change what a tap on the
   card does. `c.toggle(l)` is an entity card with a switch in its `end`, where
-  only the switch is pressed; `c.toggle(l).tapAction(c.view.moreInfo(l))` gives
+  only the switch is pressed; `c.toggle(l).tapAction(c.tap.moreInfo(l))` gives
   the rest of the card a tap as well.
 
 ## A card of your own, from parts
@@ -404,7 +404,7 @@ c.card(new {
 })
 ```
 
-`.tapAction(…)` gives the whole card a tap, `c.view.navigate("kitchen")` say. A
+`.tapAction(…)` gives the whole card a tap, `c.tap.navigate("kitchen")` say. A
 press on something in it that has a tap of its own, a button, a slider, an entity
 card, does only that one's; `c.entityCard(e).tapAction(null)` leaves the press to
 the card.
@@ -697,17 +697,17 @@ warns when Home Assistant has no such service.
 
 A service that acts on nothing named is run: `c.tap.run(dump.services.homeassistant.restart)`.
 
-To be asked first, put the tap in a `c.view.confirmPopup`. The button looks like
+To be asked first, put the tap in a `c.tap.confirmPopup`. The button looks like
 the tap's own would, and opens a question with that tap and a Cancel:
 
 ```pkl
-c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+c.button("Restart", c.tap.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
 ```
 
 One press can do several things, in order, with `.then`:
 
 ```pkl
-c.button("All off", c.tap.lights.off(dump.areas.stue).then(c.view.closePopup()))
+c.button("All off", c.tap.lights.off(dump.areas.stue).then(c.tap.closePopup()))
 c.button("Film", c.tap.activate(dump.scenes.film).then(view.choose("film")))
 ```
 
@@ -1051,21 +1051,21 @@ Each is a *variable*:
 A popup is a dialog over the page, opened by a tap:
 
 ```pkl
-c.button("Help", c.view.popup("help", c.column(new {
+c.button("Help", c.tap.popup("help", c.column(new {
   c.title("How this board works")
-  c.button("Close", c.view.closePopup())
+  c.button("Close", c.tap.closePopup())
 })))
 ```
 
 - **Its header holds the close button**, after a title if you give it one:
-  `(c.view.popup("help", body)) { title = "How this board works" }`. The
+  `(c.tap.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
   `title = c.title("Etasjer").end(…)`. A screen reader announces
   the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.
-- **An entity's details are one too:** `c.view.moreInfo(e)`, which is what a
+- **An entity's details are one too:** `c.tap.moreInfo(e)`, which is what a
   sensor's card, among others, opens when tapped. A number, a
   thermostat, a media player and a choice can be set from there.
 - **It is a choice like a tab's** (above): the open popup is kept in the
@@ -1073,7 +1073,7 @@ c.button("Help", c.view.popup("help", c.column(new {
   link or a bookmark opens it, and each open
   is a step for Back.
 - **Closing it goes to the dashboard**, also from a popup opened in another:
-  the ✕, Escape, a tap beside it and `c.view.closePopup()`. Back returns to the
+  the ✕, Escape, a tap beside it and `c.tap.closePopup()`. Back returns to the
   first popup instead. Either way it reopens as it was left. After a close, Back
   leaves for what was before the popup, and Forward opens it again.
 - **`popups` is taken.** The page declares that variable, so a card of yours
