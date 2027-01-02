@@ -1,6 +1,8 @@
 # CI + CD in one pipeline.
 #
-# ci: every PR and main push — test + assemble the fat jar (tests run on fake dumps, no HA needed).
+# ci: every PR and main push — test (on fake dumps, no HA needed), and assemble
+#     the fat jar when something will use it: a non-draft PR's image, or a
+#     publish.
 # cd: main only, after ci is green. Publishes ONLY when home-addon/config.yaml
 #     names a version that is not fully on GHCR yet: builds the add-on container
 #     (amd64 + aarch64) from the ci-built jar, pushes
@@ -36,6 +38,10 @@ env:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # The one answer to "is there a jar": `image` and `cd` read it, so neither
+    # looks for one that was not built.
+    outputs:
+      assemble: ${{ steps.jar.outputs.assemble }}
     # The OUTER runaway guard, and the one to avoid hitting: a job timeout
     # CANCELS, which skips `Publish Test Report` and leaves nothing to diagnose
     # from. The test step therefore carries its own, shorter `timeout` (see
@@ -225,16 +231,39 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-      # Two consumers: `cd`, which never runs for a pull request, and `image`,
-      # which runs for a pull request only while it is NOT a draft. Hence the
-      # draft arm rather than a flat `!= 'pull_request'` — a draft PR builds no
-      # image, so it needs no jar and pays no assembly.
+      # A non-draft PR needs one for its image, and main only when a publish
+      # follows: {version, latest} are not both on GHCR. A failed look counts as
+      # not there, which costs a build; the other way would skip a release.
+      - name: Is a jar needed?
+        id: jar
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "assemble=${{ !github.event.pull_request.draft }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "assemble=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          VERSION="$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' home-addon/config.yaml)"
+          if [ -z "$VERSION" ]; then
+            echo "could not read version from home-addon/config.yaml" >&2
+            exit 1
+          fi
+          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1 && \
+             docker manifest inspect "$IMAGE:latest" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION and :latest already on GHCR — no jar needed"
+            echo "assemble=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "assemble=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Assemble fat jar
-        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+        if: steps.jar.outputs.assemble == 'true'
         run: sbt 'fh-server/assembly'
 
       - name: Upload jars for image + cd
-        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+        if: steps.jar.outputs.assemble == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: addon-jar
@@ -260,14 +289,13 @@ jobs:
   #                   a PR is likely to break (base images, the jlink module list, COPY paths)
   #                   shows up on either. Draft PRs skip the job entirely.
   #   push to main -> both, and the runtime check then runs on aarch64 under
-  #                   emulation. That is the last gate before a release build.
+  #                   emulation. Only when a publish follows, and `cd` waits for
+  #                   it.
   #
   # It does NOT push, and needs no registry credentials.
   image:
     needs: ci
-    if: >-
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft)
-      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: needs.ci.outputs.assemble == 'true'
     runs-on: ubuntu-latest
     # Generous because the arm64 half is emulated.
     timeout-minutes: 40
@@ -285,7 +313,7 @@ jobs:
       # Registers binfmt so the arm64 jlink stage, and the arm64 runtime
       # check below, can execute. Only main pays for it.
       - uses: docker/setup-qemu-action@v4
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
       - uses: docker/setup-buildx-action@v4
 
       - name: Build
@@ -293,11 +321,11 @@ jobs:
         with:
           context: .
           file: home-addon/Dockerfile
-          platforms: ${{ github.event_name == 'push' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          platforms: ${{ github.event_name != 'pull_request' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: false
           # buildx refuses `load` for more than one platform, so on main this
           # proves both BUILD and the step below loads one back out of cache.
-          load: ${{ github.event_name != 'push' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: fh-dashboard:ci
 
       # A successful build says nothing about whether the jlinked runtime
@@ -311,7 +339,7 @@ jobs:
       # Raspberry Pi, and it is the half that emulation could plausibly break.
       - name: Load one architecture
         uses: docker/build-push-action@v7
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           context: .
           file: home-addon/Dockerfile
@@ -327,8 +355,13 @@ jobs:
         run: docker run --rm --entrypoint java fh-dashboard:ci -version
 
   cd:
-    needs: ci
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [ci, image]
+    # `image` is skipped when nothing is to be pushed, and a release may still
+    # be missing then.
+    if: >-
+      !cancelled() && needs.ci.result == 'success'
+      && (needs.image.result == 'success' || needs.image.result == 'skipped')
+      && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions: 
       contents: write # cd creates the release tag
@@ -336,7 +369,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Read version, check GHCR + release state
+      - name: Read version, check release state
         id: ver
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -348,17 +381,6 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-          # Skip the push only when BOTH the versioned image and `latest` are
-          # already on GHCR; if either is missing (sporadic partial publish)
-          # re-running re-pushes and finishes the job.
-          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1 && \
-             docker manifest inspect "$IMAGE:latest" >/dev/null 2>&1; then
-            echo "$IMAGE:$VERSION and :latest already on GHCR — skipping push"
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
-
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "v$VERSION already released — skipping release"
             echo "released=true" >> "$GITHUB_OUTPUT"
@@ -367,7 +389,7 @@ jobs:
           fi
 
       - name: Fetch ci-built jars
-        if: steps.ver.outputs.published == 'false'
+        if: needs.ci.outputs.assemble == 'true'
         uses: actions/download-artifact@v8
         with:
           name: addon-jar
@@ -376,19 +398,19 @@ jobs:
       # QEMU: the Dockerfile's jlink stage must execute under linux/arm64
       # during the multi-arch build.
       - uses: docker/setup-qemu-action@v4
-        if: steps.ver.outputs.published == 'false'
+        if: needs.ci.outputs.assemble == 'true'
       - uses: docker/setup-buildx-action@v4
-        if: steps.ver.outputs.published == 'false'
+        if: needs.ci.outputs.assemble == 'true'
 
       - uses: docker/login-action@v4
-        if: steps.ver.outputs.published == 'false'
+        if: needs.ci.outputs.assemble == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/build-push-action@v7
-        if: steps.ver.outputs.published == 'false'
+        if: needs.ci.outputs.assemble == 'true'
         with:
           context: .
           file: home-addon/Dockerfile
