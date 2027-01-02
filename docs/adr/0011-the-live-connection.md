@@ -209,6 +209,10 @@ worth adopting; the tab passes the old id (`sessionStorage`, per tab) as `?prev=
 retires it. Never reusing an id keeps "one session, one DOM" true. The connection, not a queue, is
 what is bounded: a peer that stops reading times out.
 
+The editor's preview (ADR 0037) is a page in the editor's tab, so it has the same `sessionStorage`. It
+keeps its id under a key of its own: under one, the preview writes last, and the editor's reload would
+retire the preview's session and leave its own to linger with its draft.
+
 A navigation hands nothing over: the page keeps its session, whose state starts over on the target
 (ADR 0002) and opens as a page load would, never resumed, since the page's cursor is the old
 renderer's. The parts both pages are in, the root at least, are not opened at all: they go on as they were.
