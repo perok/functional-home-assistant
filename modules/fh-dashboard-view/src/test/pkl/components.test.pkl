@@ -2287,7 +2287,7 @@ facts {
       .cases.toMap().containsKey("unavailable")
     // Lock and Unlock beside it are different actions, not two spellings of
     // the latch's.
-    c.lock.lockButtons(latchLock).children.toList().map((b) -> (b as nodeMod.Node).declared["tap"].service)
+    c.lock.buttons(latchLock).children.toList().map((b) -> (b as nodeMod.Node).declared["tap"].service)
       == List("lock/lock", "lock/unlock")
   }
 

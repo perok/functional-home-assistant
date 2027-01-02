@@ -38,14 +38,14 @@ function openDoorButton(l: hass.LockEntity): control.EntityButton =
 /// presses rather than one that reads the state, so a second press while a
 /// slow lock catches up repeats the first instead of undoing it.
 @editorMod.InEditor { title = "Lock buttons" }
-function lockButtons(l: hass.LockEntity): layout.Row = new layout.Row {
+function buttons(l: hass.LockEntity): layout.Row = new layout.Row {
   children {
     control.entityButton(l).label("Lock").tapAction(verbs.locks.lock(l)).icon("mdi:lock")
     control.entityButton(l).label("Unlock").tapAction(verbs.locks.unlock(l)).icon("mdi:lock-open-variant")
   }
 }
 
-/// The tile with [[lockButtons]] under it, and the latch under them when
+/// The tile with [[buttons]] under it, and the latch under them when
 /// the lock reports `OPEN`, as HA's area dashboards compose a lock. The
 /// buttons sit outside the tile's tappable row; the tile opens more-info,
 /// which shows [[moreInfoCard]]. Read off the entity: a one-bit capability has
@@ -62,7 +62,7 @@ function moreInfoCard(l: hass.LockEntity): nodeMod.LayoutNode =
 local function withControls(card: entityMod.EntityCard, l: hass.LockEntity): nodeMod.LayoutNode =
   (card) {
     bottom {
-      lockButtons(l)
+      buttons(l)
       when (l.supportsOpen) { openDoorButton(l) }
     }
   }
