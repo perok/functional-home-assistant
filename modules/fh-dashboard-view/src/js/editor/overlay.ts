@@ -50,8 +50,8 @@ function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
     outline.textContent = id ? "#" + CSS.escape(id) + " { outline: 2px solid #3b82f6 !important; outline-offset: -2px }" : ""
     anchor()
   }
-  const tell = (type: FromPreview["type"], nodeId: string) =>
-    parent.postMessage({ type, nodeId, slug: cfg.slug } satisfies FromPreview, location.origin)
+  const say = (message: FromPreview) => parent.postMessage(message, location.origin)
+  const tell = (type: "fh-picked" | "fh-source", nodeId: string) => say({ type, nodeId, slug: cfg.slug })
   const cellOf = (el: EventTarget | null | undefined) =>
     el instanceof Element ? el.closest(".fh-cell[id]") : null
 
@@ -88,6 +88,7 @@ function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
     } else if (said.type === "fh-around") pick(cellOf(cell()?.parentElement))
     else if (said.type === "fh-debug") debug()
   })
+  say({ type: "fh-here" })
 
   // What is picked can come, go or change its size with what the server sends.
   let due = false
