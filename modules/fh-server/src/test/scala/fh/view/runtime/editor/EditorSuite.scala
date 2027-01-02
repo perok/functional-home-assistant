@@ -5,8 +5,11 @@ import fh.view.testkit.TestAuth
 
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
+import io.circe.Json
 import io.circe.parser.parse
+import io.circe.syntax.*
 import org.http4s.*
+import org.http4s.circe.jsonEncoder
 import org.http4s.implicits.*
 
 /** What the editor offers to edit, plus the bundle it boots from. The bundle is
@@ -148,6 +151,50 @@ class EditorSuite extends munit.FunSuite {
       )
       // A note, not a gate: the bytes landed either way.
       assertEquals(os.read(ws / "pkl-tabs.pkl"), "// nothing names me")
+    }
+  }
+
+  test("files sent together are all written, or none where one may not be") {
+    workspace { ws =>
+      def post(files: (String, String)*) = routes(ws).orNotFound
+        .run(
+          Request[IO](Method.POST, uri"/edit/files").withEntity(
+            files
+              .map((file, text) =>
+                Json.obj("file" -> file.asJson, "text" -> text.asJson)
+              )
+              .asJson
+          )
+        )
+        .flatMap(resp => resp.bodyText.compile.string.map(resp.status -> _))
+        .unsafeRunSync()
+
+      val site = os.read(ws / "site.pkl")
+      val (status, body) = post(
+        "new.pkl" -> "// new",
+        "lib/components.pkl" -> "// ours",
+        "site.pkl" -> site
+      )
+      assertEquals(status, Status.Ok)
+      assertEquals(
+        parse(body).toOption.get.asArray.get.toList
+          .map(f =>
+            f.hcursor.get[String]("written").toOption.get ->
+              f.hcursor.get[Boolean]("changed").toOption.get
+          ),
+        List(
+          "new.pkl" -> true,
+          "lib/components.pkl" -> true,
+          "site.pkl" -> false
+        )
+      )
+      assertEquals(os.read(ws / "lib" / "components.pkl"), "// ours")
+
+      val (refused, why) =
+        post("new.pkl" -> "// newer", "../up.pkl" -> "", "lib/a/b.pkl" -> "")
+      assertEquals(refused, Status.Forbidden)
+      assert(why.contains("../up.pkl, lib/a/b.pkl"), clue = why)
+      assertEquals(os.read(ws / "new.pkl"), "// new")
     }
   }
 

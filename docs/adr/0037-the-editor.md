@@ -66,7 +66,8 @@ editor too, and nothing of its own takes one of the browser's six connections.
 - **The preview and the language server are served by it** (`Provider.serves`, ADR 0031), being pages and a
   socket: `/provider/<id>/d/<page>` and `/provider/<id>/lsp`.
   There is one process per socket, since two editors can have different text for one file.
-- **Not through it**: the home's refresh, which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `PUT /edit/file/…` is `fh`'s.
+- **Not through it**: the home's refresh, which `fh` and the log's hint use as well (`POST /system/dump/refresh`). `POST /edit/files` is
+  `fh`'s: all the files of a push at once, since each written by itself is a change the site is evaluated for.
 
 ### The add-on's own page for it
 

@@ -536,25 +536,24 @@ def targets(
     case None =>
       IO.pure(entries.map(e => Target(Paths.get(e), defaultSlug(e))))
 
-/** Evaluate one entry and hand the result to the instance — as the live
+/** Evaluate the entries and hand the results to the instance — as the live
   * `{cards, root}` JSON (`push`) or, with `--write`, as the Pkl SOURCE.
   *
   * Both forms evaluate locally first: a broken entry fails HERE (pkl-core
   * raises with the authoring error), so `--write` never overwrites a working
   * file on the instance with one that does not build.
   */
-def pushOne(
+def pushAll(
     client: Client[IO],
     url: String,
-    target: Target,
+    ts: NonEmptyList[Target],
     write: Boolean
 ): IO[Unit] =
   // The instance validates the payload too (unknown cards come back as a 400
   // naming them) — never silently on a screen.
-  evalJson(target.entry.toString).flatMap(json =>
-    if write then writeSource(client, url, target)
-    else installJson(client, url, target, json)
-  )
+  def eval(target: Target) = evalJson(target.entry.toString)
+  if write then ts.traverse_(eval) *> writeSource(client, url, ts)
+  else ts.traverse_(t => eval(t).flatMap(installJson(client, url, t, _)))
 
 /** POST the evaluated dashboard to `/system/push/<slug>`: live, ephemeral — the
   * instance holds it in memory and a restart returns it to its on-disk
@@ -609,10 +608,11 @@ def sitePages(json: String): Option[List[String]] =
     .flatMap(_.asObject)
     .map(_.keys.toList.sorted)
 
-/** PUT the entry's SOURCE — and every local `*.pkl` it reads — into the
-  * instance's own workspace (`/edit/file/<path>`, a route that is `fh`'s
-  * alone), so the instance owns and re-evaluates it and the result survives a
-  * restart.
+/** Send the entries' SOURCE — and every local `*.pkl` they read — into the
+  * instance's own workspace (`POST /edit/files`, a route that is `fh`'s alone),
+  * so the instance owns and re-evaluates it and the result survives a restart.
+  * All in one request, which it takes up as one change: file by file it would
+  * compile the site for each, half of them without the other half.
   *
   * '''The whole import set travels, not just the named file''', entrypoint LAST
   * ([[writeSet]]). A written file whose imports stayed on the laptop does not
@@ -626,37 +626,62 @@ def sitePages(json: String): Option[List[String]] =
   * renamed, and it goes live immediately. Writing a plain module lands a file
   * nothing serves until a key in `site.pkl` points at it.
   */
-def writeSource(client: Client[IO], url: String, target: Target): IO[Unit] =
+def writeSource(
+    client: Client[IO],
+    url: String,
+    ts: NonEmptyList[Target]
+): IO[Unit] =
   for
-    files <- writeSet(target.entry)
-    token <- userToken()
-    results <- files.traverse { case (rel, path) =>
+    sets <- ts.toList.traverse(t => writeSet(t.entry))
+    // Still with the entrypoint last, which may be among another's imports.
+    files = sets.flatten.distinctBy(_._1).sortBy(_._1 == entryFile)
+    body <- files.traverse { case (rel, path) =>
       IO.blocking(new String(Files.readAllBytes(path), UTF_8))
-        .flatMap(
-          post(
-            client,
-            s"$url/edit/file/$rel",
-            Method.PUT,
-            _,
-            MediaType.text.plain,
-            "write",
-            token
+        .map(text =>
+          Json.obj(
+            "file" -> Json.fromString(rel),
+            "text" -> Json.fromString(text)
           )
         )
-        .map(rel -> changedFlag(_))
     }
-    _ <- IO.println(writeReport(results))
+    token <- userToken()
+    answer <- post(
+      client,
+      s"$url/edit/files",
+      Method.POST,
+      Json.fromValues(body).noSpaces,
+      MediaType.application.json,
+      "write",
+      token
+    ).adaptError {
+      case e @ Die(msg) if msg.contains("(404") =>
+        Die(s"$msg\nThe add-on may be older than this fh: update it")
+          .tap(_.addSuppressed(e))
+    }
+    _ <- IO.println(writeReport(written(answer)))
   yield ()
 
-/** Whether the instance says a write MOVED the file.
-  *
-  * Absent (an older instance, which answers without the field) reads as
-  * changed: the report then says what it used to say rather than claiming a
-  * no-op it has no evidence for.
-  */
-def changedFlag(responseBody: String): Boolean =
+/** Of each file written, whether that MOVED it. */
+def written(responseBody: String): List[(String, Boolean)] =
   io.circe.jawn
     .parse(responseBody)
+    .toOption
+    .flatMap(_.asArray)
+    .toList
+    .flatten
+    .flatMap(f =>
+      f.hcursor
+        .get[String]("written")
+        .toOption
+        .map(_ -> changedFlag(f.noSpaces))
+    )
+
+/** Whether the instance says a write MOVED the file; one that does not say
+  * reads as changed, rather than claiming a no-op there is no evidence for.
+  */
+def changedFlag(one: String): Boolean =
+  io.circe.jawn
+    .parse(one)
     .toOption
     .flatMap(_.hcursor.get[Boolean]("changed").toOption)
     .getOrElse(true)
@@ -686,8 +711,8 @@ def writeReport(results: List[(String, Boolean)]): String =
   *
   * The instance only accepts `<name>.pkl` and `lib/<name>.pkl` (its
   * `EditorFiles.editable`), so anything outside the workspace or deeper than
-  * that is refused HERE, naming the file — rather than as a 403 from a PUT
-  * halfway through the set.
+  * that is refused HERE, naming the file — rather than as a 403 for the whole
+  * set.
   */
 def writeSet(
     entry: Path,
@@ -716,8 +741,8 @@ def writeSet(
       .getOrElse(Set(entry.toAbsolutePath.normalize))
       .toList
       // THE ENTRYPOINT GOES LAST, and that ordering is the safety property, not
-      // a tidiness one. These are N independent PUTs, so a failure part-way
-      // through leaves whatever landed. If the entrypoint landed first, the
+      // a tidiness one. The instance writes them in this order, so a failure
+      // part-way through (a full disk) leaves whatever landed. If the entrypoint landed first, the
       // instance would hold a `site.pkl` naming a module it does not have —
       // which fails the whole site's evaluation (ADR 0021), taking down
       // dashboards that were serving fine. Modules first, and a partial write
@@ -851,7 +876,7 @@ def cmdPush(
       url <- instanceUrl
       ts <- targets(entries, slugOpt, write)
       _ <-
-        if !watch then ts.traverse_(pushOne(client, url, _, write))
+        if !watch then pushAll(client, url, ts, write)
         else watchPush(client, url, ts, write)
     yield ()
   }
@@ -877,7 +902,7 @@ def watchPush(
   // Re-read what an entry imports every time it is pushed: an edit can add or
   // drop an import, so a dependency set is only true as of the last evaluation.
   def pushAndTrack(target: Target): IO[(Target, Option[Set[Path]])] =
-    reporting(pushOne(client, url, target, write)) *>
+    reporting(pushAll(client, url, NonEmptyList.one(target), write)) *>
       importSet(target.entry).map(target -> _)
 
   for

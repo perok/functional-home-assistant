@@ -17,11 +17,12 @@
 
 import cats.data.NonEmptyList
 import cats.effect.{IO, Ref, Resource}
+import cats.syntax.all.*
 import org.http4s.{MediaType, Method}
 import weaver.*
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, Path, Paths}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
@@ -246,6 +247,52 @@ object FhScriptSuite extends SimpleIOSuite:
     )
   }
 
+  test("writeSource: what several entries read is sent once, in one request") {
+    val sent = new java.util.concurrent.ConcurrentLinkedQueue[String]
+    val answer =
+      """[{"written":"a.pkl","used":true,"changed":true},{"written":"b.pkl","used":true,"changed":false}]"""
+    (
+      stubServer(answer, 200, sent),
+      // An add-on from before there was such a route.
+      stubServer("", 404)
+    ).tupled.use { (url, older) =>
+      def write(at: String) =
+        IO.blocking {
+          val ws = Paths.get("").toAbsolutePath
+          List("a.pkl", "b.pkl").map(f =>
+            fh.Target(Files.writeString(ws.resolve(f), s"// $f"), f)
+          )
+        }.flatMap(ts =>
+          fh.withClient(
+            fh.writeSource(
+              _,
+              at.stripSuffix("/"),
+              NonEmptyList.fromListUnsafe(ts)
+            )
+          )
+        ).guarantee(
+          IO.blocking(
+            List("a.pkl", "b.pkl")
+              .foreach(f => Files.deleteIfExists(Paths.get(f)))
+          )
+        )
+      for
+        _ <- write(url)
+        refused <- write(older).attempt
+      yield expect.same(
+        List(
+          """POST /edit/files [{"file":"a.pkl","text":"// a.pkl"},{"file":"b.pkl","text":"// b.pkl"}]"""
+        ),
+        sent.asScala.toList
+      ) and expect.same(
+        List("a.pkl" -> true, "b.pkl" -> false),
+        fh.written(answer)
+      ) and expect(
+        refused.left.exists(_.getMessage.contains("older than this fh"))
+      )
+    }
+  }
+
   test("watchSources: fires on a *.pkl edit, ignores dot-directories") {
     // What `push --watch` sits in. The stamp is size+mtime, so the edit below
     // changes the size; the `.fh/` write must NOT wake it (that dir is where
@@ -447,7 +494,11 @@ object FhScriptSuite extends SimpleIOSuite:
   /** A one-response HTTP stub (the JDK's own server — no extra dependency),
     * yielding its URL.
     */
-  private def stubServer(body: String, status: Int): Resource[IO, String] =
+  private def stubServer(
+      body: String,
+      status: Int,
+      sent: java.util.Queue[String] = new java.util.ArrayDeque
+  ): Resource[IO, String] =
     Resource
       .make(IO.blocking {
         val bytes = body.getBytes(UTF_8)
@@ -456,6 +507,10 @@ object FhScriptSuite extends SimpleIOSuite:
         server.createContext(
           "/",
           exchange =>
+            val _ = sent.add(
+              s"${exchange.getRequestMethod} ${exchange.getRequestURI} " +
+                new String(exchange.getRequestBody.readAllBytes, UTF_8)
+            )
             exchange.sendResponseHeaders(status, bytes.length.toLong)
             exchange.getResponseBody.write(bytes)
             exchange.close()
