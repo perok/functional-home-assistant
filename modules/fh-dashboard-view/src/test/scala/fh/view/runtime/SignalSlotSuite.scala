@@ -1,11 +1,10 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import fh.view.history.{HistoryFetch, HistoryRequest}
-import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.decide.{PagePart, Reached, Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.{Datastar, Patch, Renderer, Send}
-import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

@@ -3,10 +3,16 @@ package fh.view.runtime
 import fh.view.history.{HistoryFetch}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, Viewing}
+import fh.view.runtime.decide.{
+  PagePart,
+  Reached,
+  Shared,
+  SourceKey,
+  SourceLog,
+  Viewing
+}
 import fh.view.runtime.homeassistant.{EntityState, HeldAnswer, StoreState}
 import fh.view.runtime.render.{Patches, Renderer}
-import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.fetch.{FetchKey, FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.model.*

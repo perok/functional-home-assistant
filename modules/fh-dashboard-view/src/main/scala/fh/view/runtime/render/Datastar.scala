@@ -1,10 +1,10 @@
 package fh.view.runtime.render
 
-import fh.view.runtime.http.{Pages, Server}
 import fh.view.model.{SignalBind, SignalId, SlotValue, ThemeClasses}
 import io.circe.Json
-import org.http4s.{Entity, EntityEncoder, MediaType}
+import org.http4s.{Entity, EntityEncoder, Header, MediaType}
 import org.http4s.headers.`Content-Type`
+import org.typelevel.ci.CIString
 
 import java.nio.charset.StandardCharsets.UTF_8
 
@@ -60,11 +60,18 @@ private[view] object SseFrame:
   given frameStreamEncoder[F[_]]: EntityEncoder[F, fs2.Stream[F, SseFrame]] =
     EntityEncoder.encodeBy(
       `Content-Type`(MediaType.`text/event-stream`),
-      Server.Unbuffered
+      Datastar.Unbuffered
     )(frames => Entity(frames.flatMap(f => fs2.Stream.chunk(f.bytes))))
 
 /** Datastar SSE framing, for the vendored bundle. */
 object Datastar {
+
+  /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind
+    * your own nginx") otherwise holds a page's head until the whole page is in,
+    * and a stream's events until its buffer fills: 2.5 s for five small ones.
+    */
+  private[runtime] val Unbuffered: Header.Raw =
+    Header.Raw(CIString("X-Accel-Buffering"), "no")
 
   def patchElements(fragment: String): SseFrame =
     patch(fragment)
@@ -282,7 +289,7 @@ object Datastar {
     private def room(n: Int): Unit =
       if (len + n > buf.length) {
         seal()
-        buf = new Array[Byte](Pages.PageChunkBytes)
+        buf = new Array[Byte](Sink.ChunkBytes)
         start = 0
         len = 0
       }

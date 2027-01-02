@@ -1,9 +1,8 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
+import fh.view.runtime.decide.{Reached, Shared, SourceKey, VarKey}
 import fh.view.runtime.render.{Patches, Renderer, Send}
-import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import fh.view.testkit.DashboardBuilders.chosenBy
 import cats.effect.IO

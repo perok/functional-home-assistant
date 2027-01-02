@@ -1,6 +1,7 @@
 package fh.view.runtime
 
-import fh.view.runtime.http.{PageActions, PageWire}
+import fh.view.runtime.session.PageWire
+import fh.view.runtime.http.PageActions
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO

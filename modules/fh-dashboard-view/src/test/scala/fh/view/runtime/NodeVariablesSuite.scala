@@ -1,9 +1,9 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch, HistoryRequest}
-import fh.view.runtime.decide.{Shared, VarKey, Viewing}
+import fh.view.runtime.decide.{Shared, VarEnv, VarKey, Viewing}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.{Renderer, VarEnv}
+import fh.view.runtime.render.Renderer
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

@@ -789,6 +789,10 @@ Four modules share the packages under `src/main/scala/fh/view/`:
   add-on's own (`build/AdminSite` and `Server.beside`, both in `fh-dashboard-view`; ADR 0037), and the
   suites of that wiring (`TestServer`).
 
+The live runtime's folders are layers, and each names only those before it: `decide` (what a state
+means, and what a page has of it), `render` (HTML, patches and their bytes), `session` (a page's
+life, and what it and the server call things), `http` (requests). `LayersSuite` holds it.
+
 The table names a file, and a name in it where the file has many. For the rest, search.
 
 | Box | Code |
@@ -801,11 +805,11 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | evaluating any expression | `runtime/decide/Evaluator.scala`, `Steps.scala` (ADR 0035) |
 | the islands served, where each came from, the doorbells | `runtime/session/LiveSite.scala`; re-evaluated by `runtime/ServerApp.scala` · `reloadSite` |
 | **A session** | |
-| what it holds, and its lifetime | `runtime/session/Sessions.scala` · `SessionState`, `PagePart`, `Tenure` |
+| what it holds, and its lifetime | `runtime/session/Sessions.scala` · `SessionState`, `Tenure`; per island, `runtime/decide/PagePart.scala` |
 | its steps: pull, opening, choice, navigation | `runtime/session/SessionSteps.scala`; the narrowest opening, `Opening.scala` |
 | what its screen is owed | `runtime/render/Renderer.scala` · `owedBy`; `runtime/render/Patches.scala` · `resume` |
 | one send, and its bytes | `runtime/render/Send.scala`, `Datastar.scala` · `SseFrame` |
-| its stream, and what the page and the server tell each other | `runtime/http/Server.scala` · `sseStream`; `runtime/http/PageWire.scala` |
+| its stream, and what the page and the server tell each other | `runtime/http/Server.scala` · `sseStream`; `runtime/session/PageWire.scala` |
 | what a page posts | `runtime/http/PageActions.scala`; the calls it may name, `model/Permission.scala` |
 | **Rendering** | |
 | the walk, a node's plan, its two forms | `runtime/render/Renderer.scala`, `NodePaint.scala`, `Templates.scala` |

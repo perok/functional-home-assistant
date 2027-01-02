@@ -1,8 +1,8 @@
 package fh.view.runtime
 
-import fh.view.runtime.http.PageWire
+import fh.view.runtime.session.PageWire
+import fh.view.runtime.decide.Painter
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.Painter
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}

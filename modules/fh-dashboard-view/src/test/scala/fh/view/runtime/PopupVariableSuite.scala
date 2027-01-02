@@ -1,7 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.PageWire
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO

@@ -4,9 +4,17 @@ import api.homeassistant.ws.domain.HaUser
 import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Shared, SourceKey, VarKey, Viewer, Viewing}
+import fh.view.runtime.decide.{
+  PagePart,
+  Painter,
+  Reached,
+  Shared,
+  SourceKey,
+  VarKey,
+  Viewer,
+  Viewing
+}
 import fh.view.runtime.homeassistant.StateStore
-import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
 import fh.view.runtime.render.{PageHead, Patches, Renderer, Send, SseFrame}
 import fh.view.FHError
 import fh.view.fetch.{FetchKey, FetchSnapshot}
@@ -27,14 +35,14 @@ private[runtime] final class SessionSteps(
     stateStore: StateStore,
     site: LiveSite,
     snapshots: Snapshots,
-    assets: AssetCache,
+    served: String => String,
     healthy: Signal[IO, Boolean],
     logger: Logger[IO]
 ) {
 
   /** The head of a page whose last part is `inner`, as it is served now. */
   def headOf(inner: Renderer): IO[PageHead] =
-    site.filesFor(inner).map(PageHead(inner, _, assets.rewrite))
+    site.filesFor(inner).map(PageHead(inner, _, served))
 
   /** What this client is owed on every part of `page` for the keys the logs
     * name after its position, as one send at one version
@@ -165,8 +173,8 @@ private[runtime] final class SessionSteps(
     * navigation never landed.
     *
     * A stale head is patched in front of what the parts are sent
-    * ([[PageShell.headPatches]]); a navigation carries its head in the landing
-    * of the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
+    * ([[PageHead.patches]]); a navigation carries its head in the landing of
+    * the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
     * Either ends with the numbers of the snapshots it read, and a stream's with
     * the signals the page lacks by the numbers it echoes: none on a document's
     * first connect, where nothing has happened since
@@ -272,7 +280,7 @@ private[runtime] final class SessionSteps(
       hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
       (head, repainted) = navigated match
         case Some(_) =>
-          val h = PageShell.head(page, was.head)
+          val h = page.change(was.head)
           Send(html = h.call.toList) -> Patches.landing(
             // None where the page goes up to an island that shows nothing by
             // default, whose hole is emptied.
@@ -282,7 +290,7 @@ private[runtime] final class SessionSteps(
           )
         case None =>
           val stale = cursor.exists(_.patchHash != page.patchHash)
-          (if (stale) PageShell.headPatches(page)
+          (if (stale) page.patches
            else Send.empty) -> NonEmptyList
             .fromList(painted)
             .foldMap(Patches.repaint(_, hole))
@@ -506,7 +514,7 @@ private[runtime] final class SessionSteps(
           } yield Session.Step(
             next,
             (if (was.head.contains(page)) Send.empty
-             else PageShell.headPatches(page)) ++
+             else page.patches) ++
               NonEmptyList
                 .fromList(painted.map(_._2))
                 .foldMap(

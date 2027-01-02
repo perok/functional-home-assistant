@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import fh.view.history.{HistoryFetch, HistoryRequest}
 import fh.view.runtime.decide.{
+  Reached,
   SessionDecisions,
   Shared,
   SourceKey,
@@ -16,7 +17,6 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.{Patches, Renderer}
-import fh.view.runtime.session.Reached
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

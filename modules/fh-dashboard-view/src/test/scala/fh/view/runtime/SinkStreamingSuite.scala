@@ -3,7 +3,6 @@ package fh.view.runtime
 import RendererTestOps.ownNodes
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.http.Pages
 import fh.view.runtime.render.Sink
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
@@ -69,7 +68,7 @@ class SinkStreamingSuite extends munit.FunSuite {
     // The two writers `Pages.renderPage` puts in front of the response.
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(rec, UTF_8),
-      Pages.PageChunkBytes
+      Sink.ChunkBytes
     )
     val own = renderer.renderPageInto(
       Sink.streaming(w),
@@ -85,7 +84,7 @@ class SinkStreamingSuite extends munit.FunSuite {
 
     assert(own > 0, "the walk painted nothing")
     assert(
-      rec.text.length > 4 * Pages.PageChunkBytes,
+      rec.text.length > 4 * Sink.ChunkBytes,
       s"fixture too small to prove anything: ${rec.text.length} bytes"
     )
     assert(
@@ -96,8 +95,8 @@ class SinkStreamingSuite extends munit.FunSuite {
     // No hand-off exceeds a chunk, so the live writer chain is bounded by the
     // chunk size, not the document.
     assert(
-      rec.writes.forall(_ <= Pages.PageChunkBytes),
-      s"largest write ${rec.writes.max} exceeds ${Pages.PageChunkBytes}"
+      rec.writes.forall(_ <= Sink.ChunkBytes),
+      s"largest write ${rec.writes.max} exceeds ${Sink.ChunkBytes}"
     )
   }
 

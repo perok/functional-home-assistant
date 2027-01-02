@@ -1,8 +1,8 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import cats.effect.{Deferred, IO, Ref, Resource}
 import fh.view.build.Site
-import fh.view.runtime.http.PageWire
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklWorkspace, TextSnapshot}
 import io.circe.Json
 import org.http4s.{ServerSentEvent, Status, Uri}

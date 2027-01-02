@@ -1,9 +1,9 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.VarEnv
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, StateChange}
-import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.{PageHead, Renderer, SiteFiles, VarEnv}
+import fh.view.runtime.render.{PageHead, Renderer, SiteFiles}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -980,7 +980,7 @@ class RendererSuite extends munit.FunSuite {
 
   test("a card's CSS is part of the patch hash") {
     // The link is re-sent only when the patchHash moved
-    // (`PageShell.headPatches`), so card CSS the hash missed would leave a stale
+    // (`PageHead.patches`), so card CSS the hash missed would leave a stale
     // stylesheet.
     val base = Dashboard(
       Map("a" -> TestCard("<i></i>")),
@@ -1029,7 +1029,7 @@ class RendererSuite extends munit.FunSuite {
       rs.map(PageHead(_, files, identity))
     }
     def sent(to: PageHead, leaving: Option[PageHead]) = {
-      val h = PageShell.head(to, leaving)
+      val h = to.change(leaving)
       h.call.fold("")(_.toSse.render) + h.elements
     }
     val one = island("one", ".a{color:green}")

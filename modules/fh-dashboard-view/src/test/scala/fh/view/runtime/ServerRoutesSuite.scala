@@ -1,15 +1,15 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import fh.view.runtime.decide.{Shared, VarKey}
 import fh.view.runtime.http.{
   AssetCache,
   FrontendAssets,
   PageActions,
   PageShell,
-  PageWire,
   PwaAssets
 }
-import fh.view.runtime.render.{Datastar, PatchMode}
+import fh.view.runtime.render.{Datastar, Escape, PageHead, PatchMode}
 import fh.view.testkit.TestCard
 import fh.view.runtime.RendererTestOps.*
 
@@ -163,7 +163,7 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("escapeHtml neutralizes HTML metacharacters") {
     assertEquals(
-      PageShell.escapeHtml("""A & B <x> "q" 'z'"""),
+      Escape.html("""A & B <x> "q" 'z'"""),
       "A &amp; B &lt;x&gt; &quot;q&quot; &#39;z&#39;"
     )
   }
@@ -654,7 +654,7 @@ class ServerRoutesSuite extends ServerHarness {
   test("page <title> uses the dashboard's authored title when present") {
     pageHtml(titleDash("home", Some("My Home"))).map { html =>
       assert(
-        html.contains(s"""<title id="${PageShell.TitleId}">My Home</title>""")
+        html.contains(s"""<title id="${PageHead.TitleId}">My Home</title>""")
       )
     }
   }
@@ -662,7 +662,7 @@ class ServerRoutesSuite extends ServerHarness {
   test("page <title> falls back to the slug when no title is authored") {
     pageHtml(titleDash("energy", None)).map { html =>
       assert(
-        html.contains(s"""<title id="${PageShell.TitleId}">energy</title>""")
+        html.contains(s"""<title id="${PageHead.TitleId}">energy</title>""")
       )
     }
   }
@@ -671,7 +671,7 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(titleDash("x", Some("A & <B>"))).map { html =>
       assert(
         html.contains(
-          s"""<title id="${PageShell.TitleId}">A &amp; &lt;B&gt;</title>"""
+          s"""<title id="${PageHead.TitleId}">A &amp; &lt;B&gt;</title>"""
         )
       )
     }

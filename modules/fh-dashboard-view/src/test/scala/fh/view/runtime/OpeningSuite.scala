@@ -1,20 +1,14 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.Painter
+import fh.view.runtime.decide.{PagePart, Reached, Stamp}
 import cats.data.NonEmptyList
-import fh.view.runtime.http.PageWire
-import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.{
-  Opening,
-  Painter,
-  Reached,
-  RepaintReason,
-  PagePart
-}
+import fh.view.runtime.session.{Opening, PageWire, RepaintReason}
 
 class OpeningSuite extends munit.FunSuite {
 
-  private val serving = Renderer.Stamp("h")
-  private val other = Renderer.Stamp("h")
+  private val serving = Stamp("h")
+  private val other = Stamp("h")
 
   private def at(store: Long, own: Long) = Reached(store, own)
 
@@ -31,7 +25,7 @@ class OpeningSuite extends munit.FunSuite {
   private val cursor = PageWire.Cursor("h", "s", List(at(6, 2)))
 
   private case class Row(
-      serving: Renderer.Stamp = serving,
+      serving: Stamp = serving,
       cursor: Option[PageWire.Cursor] = Some(cursor),
       session: PagePart = session,
       marked: Option[Long] = None,

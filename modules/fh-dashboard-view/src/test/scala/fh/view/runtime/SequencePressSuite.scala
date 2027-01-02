@@ -1,12 +1,13 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import api.homeassistant.Unanswered
 import cats.effect.IO
 import cats.effect.kernel.Resource
 import cats.syntax.all.*
 import fh.view.model.NodeId
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.{PageActions, PageWire, Server}
+import fh.view.runtime.http.{PageActions, Server}
 import fh.view.testkit.{DumpOnTimeout, FakeConfig, HouseFixture}
 import io.circe.Json
 import org.http4s.Status

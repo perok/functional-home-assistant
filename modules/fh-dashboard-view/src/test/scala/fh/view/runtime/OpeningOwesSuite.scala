@@ -1,10 +1,9 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.PageWire
 import cats.effect.IO
 import fh.view.model.Dashboard
-import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.PageWire
-import fh.view.runtime.session.Reached
+import fh.view.runtime.decide.{Reached, VarKey}
 import fh.view.testkit.PklFixture
 import io.circe.Json
 import io.circe.parser.parse

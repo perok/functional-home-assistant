@@ -4,8 +4,8 @@ import cats.effect.IO
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.http.{PageActions, PageWire, Server}
-import fh.view.runtime.session.{Session, SessionState}
+import fh.view.runtime.http.{PageActions, Server}
+import fh.view.runtime.session.{PageWire, Session, SessionState}
 import fh.view.telemetry.Logging
 import fh.view.model.NodeId
 import org.http4s.*

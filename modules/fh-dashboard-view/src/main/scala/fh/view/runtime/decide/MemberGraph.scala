@@ -1,7 +1,6 @@
 package fh.view.runtime.decide
 
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.HostStep
 import fh.view.fetch.FetchKey
 import fh.view.model.{
   EntityRead,
@@ -18,6 +17,16 @@ import fh.view.model.{
   TreeIndex,
   ValueExpr
 }
+
+/** What a host's client does to show what was decided, in order; each key is
+  * the [[Ix]] of a shown root.
+  */
+private[runtime] enum HostStep:
+  case Fill
+  case Leave(key: Ix)
+
+  /** `None`: last. */
+  case Place(key: Ix, before: Option[Ix])
 
 /** A candidate set member materialised as an ordinary node. Its node is
   * state-derived (which clause matched), so it is replaced when the entity

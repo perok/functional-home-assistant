@@ -5,8 +5,7 @@ import cats.effect.IO
 import fh.view.FHError
 import fh.view.build.{AdminSite, Minifier, Site}
 import fh.view.model.PagePath
-import fh.view.runtime.http.PageWire
-import fh.view.runtime.session.LiveSite
+import fh.view.runtime.session.{LiveSite, PageWire}
 import org.http4s.*
 
 /** The add-on's own pages: a site beside the workspace's, under its addresses,

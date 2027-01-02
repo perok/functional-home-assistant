@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.Reached
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{ServiceCalls, StateStore}
-import fh.view.runtime.http.{PageActions, PageShell, PageWire, Server}
-import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.{LiveSite, Reached, RendererState, Sessions}
+import fh.view.runtime.http.{PageActions, Server}
+import fh.view.runtime.render.{PageHead, SseFrame}
+import fh.view.runtime.session.{LiveSite, PageWire, RendererState, Sessions}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -631,7 +632,7 @@ class ResumeSuite extends ServerHarness {
           opening
         )
         assert(
-          opening.contains(s"""<title id="${PageShell.TitleId}">"""),
+          opening.contains(s"""<title id="${PageHead.TitleId}">"""),
           opening
         )
         assert(

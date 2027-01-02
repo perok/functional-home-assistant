@@ -5,12 +5,12 @@ import cats.data.EitherT
 import cats.effect.{Deferred, IO, Ref, Unique}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Shared, Steps, VarKey}
+import fh.view.runtime.decide.{PagePart, Shared, Steps, VarKey}
 import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.runtime.render.{Datastar, Renderer, Send}
 import fh.view.runtime.session.{
   LiveSite,
-  PagePart,
+  PageWire,
   RendererState,
   Session,
   SessionState,

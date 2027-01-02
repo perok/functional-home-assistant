@@ -3,7 +3,13 @@ package fh.view.runtime
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
-import fh.view.runtime.decide.{SessionDecisions, SourceKey, SourceLog, Viewer}
+import fh.view.runtime.decide.{
+  Reached,
+  SessionDecisions,
+  SourceKey,
+  SourceLog,
+  Viewer
+}
 import fh.view.runtime.homeassistant.{
   EntityState,
   Frame,
@@ -11,7 +17,6 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.{Patches, Send}
-import fh.view.runtime.session.Reached
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
 import fh.view.testkit.{Conds, Slots, TestCard}

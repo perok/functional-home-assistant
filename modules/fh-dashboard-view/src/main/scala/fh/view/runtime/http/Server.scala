@@ -9,13 +9,15 @@ import cats.syntax.all.*
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls, StateStore}
 import fh.view.runtime.render.{Datastar, Send, SseFrame}
 import fh.view.runtime.session.{
-  LiveSite,
   LivePage,
+  LiveSite,
   LiveSlug,
   Navigation,
   Outlet,
   PageStream,
+  PageWire,
   RendererState,
+  Serving,
   Session,
   SessionState,
   SessionSteps,
@@ -98,7 +100,14 @@ class Server(
       logger
     )
   private val steps =
-    SessionSteps(stateStore, site, snapshots, assets, healthy, logger)
+    SessionSteps(
+      stateStore,
+      site,
+      snapshots,
+      assets.rewrite,
+      healthy,
+      logger
+    )
   private val taps =
     PageActions(
       actions,
@@ -409,7 +418,7 @@ class Server(
         case None => NotFound().map(refusedStream(req))
         case Some((page, (session, epoch))) =>
           SignallingRef[IO]
-            .of(Server.Serving(page, allowed))
+            .of(Serving(page, allowed))
             .map(PageStream(req, outlet, epoch, _))
             .flatMap { pageStream =>
               val opened = (Stream.exec(
@@ -586,7 +595,7 @@ class Server(
               f.head.renderer.rootId == t.head.renderer.rootId =>
           steps
             .navigate(to, page, t)(s)
-            .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
+            .flatTap(_ => stream.serving.set(Serving(page, allowed)))
             .map(_.copy(answer = true))
         case _ => IO.pure(Session.Step(s, Send.empty, false))
     }
@@ -770,14 +779,6 @@ object Server {
         .flatMap(PathIn.unapply)
   }
 
-  /** What a page's stream serves now: what its session shows, and the page's
-    * access to it.
-    */
-  private[runtime] final case class Serving(
-      page: LivePage,
-      allowed: Stream[IO, Boolean]
-  )
-
   /** The server with its dashboard steps running: with none, no session is rung
     * and the dashboard silently stops moving. `site` is the caller's, since the
     * reload path writes it.
@@ -896,13 +897,6 @@ object Server {
       now = clock
     )
   }
-
-  /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind
-    * your own nginx") otherwise holds a page's head until the whole page is in,
-    * and a stream's events until its buffer fills: 2.5 s for five small ones.
-    */
-  private[runtime] val Unbuffered: Header.Raw =
-    Header.Raw(CIString("X-Accel-Buffering"), "no")
 
   /** `X-Ingress-Path` as the page's `<base href>`. Attacker-suppliable on the
     * direct port and written into HTML, so anything but a strict safe path is

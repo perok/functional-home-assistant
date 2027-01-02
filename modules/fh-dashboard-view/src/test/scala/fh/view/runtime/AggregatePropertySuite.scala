@@ -1,7 +1,14 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch}
-import fh.view.runtime.decide.{Evaluator, Shared, SourceKey, SourceLog, Viewer}
+import fh.view.runtime.decide.{
+  Evaluator,
+  PagePart,
+  Shared,
+  SourceKey,
+  SourceLog,
+  Viewer
+}
 import fh.view.runtime.homeassistant.{
   EntityState,
   Frame,
@@ -10,7 +17,6 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.PagePart
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.testkit.{Conds, Slots, TestCard}

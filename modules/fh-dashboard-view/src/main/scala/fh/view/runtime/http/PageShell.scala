@@ -1,9 +1,10 @@
 package fh.view.runtime.http
 
+import fh.view.runtime.session.PageWire
 import cats.effect.IO
 import fh.view.model.{JsModule, PagePath}
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
+import fh.view.runtime.render.{Escape, PageHead, Sink}
 import fh.view.build.{AdminSite, Site}
 import io.circe.Json
 import org.http4s.*
@@ -30,18 +31,6 @@ private[runtime] object PageShell {
     */
   val PendingSweep: String =
     """data-on:datastar-fetch__document="(evt.detail.type === 'error' || evt.detail.type === 'retries-failed') && evt.detail.el !== document.body && @setAll('', {include:/__pending$/})""""
-
-  /** Where one part opened each variable a URL mirror compares to. */
-  def initialSeeds(
-      renderer: Renderer,
-      initialValues: Map[VarKey, String]
-  ): Map[VarKey, String] =
-    renderer.vars.mirroredInitials.toList.map { key =>
-      key -> initialValues
-        .get(key)
-        .orElse(renderer.vars.defaults(key))
-        .getOrElse("")
-    }.toMap
 
   /** Back and Forward to another dashboard's URL, once it has moved: a
     * navigation there that pushes nothing. Within the dashboard, [[backCall]].
@@ -72,7 +61,7 @@ private[runtime] object PageShell {
     * before Datastar's deferred module.
     */
   val swRegisterCall: String =
-    s"fhRegisterSw('${escapeJsString(PwaAssets.swUrl)}')"
+    s"fhRegisterSw('${Escape.jsString(PwaAssets.swUrl)}')"
 
   /** A separate `<script>` from the shell, so it still runs when the shell
     * failed to parse, and says so. The build guards this too
@@ -82,43 +71,6 @@ private[runtime] object PageShell {
     "if(window.fhScroll)fhScroll();" +
       "else console.error('fh: the page shell did not run \\u2014 tab selection, " +
       "session handoff and scroll restore are all disabled on this page')"
-
-  val TitleId: String = "fh-title"
-
-  def titleTag(title: String): String =
-    s"""<title id="$TitleId">${escapeHtml(title)}</title>"""
-
-  /** A [[PageHead]] as patches: `fhHead` for the links, the script and the
-    * colours, and the elements replaced by id (title, banners).
-    */
-  final case class Head(call: Option[Patch], elements: String)
-
-  /** Over `leaving`, the head the page has, only the parts that differ; all of
-    * them where it is unknown.
-    */
-  def head(page: PageHead, leaving: Option[PageHead] = None): Head = {
-    def moved[A](part: PageHead => A): Boolean =
-      leaving.forall(part(_) != part(page))
-    Head(
-      Option.when(moved(headCall))(
-        Patch.Written(Datastar.script(headCall(page)))
-      ),
-      (if (moved(_.title)) titleTag(page.title) else "") +
-        (if (moved(_.banners)) page.banners else "")
-    )
-  }
-
-  /** The whole [[head]], patched rather than reloaded so a slider mid-drag and
-    * the scroll position survive.
-    */
-  def headPatches(page: PageHead): Send = {
-    val h = head(page)
-    Send(html = h.call.toList :+ Patch.Morph(h.elements))
-  }
-
-  // The browser runs a module once however often it is imported.
-  private def importCalls(modules: List[JsModule]): String =
-    modules.map(m => s"import('./${m.url}');").mkString
 
   /** The page's module scripts, in the head so the browser has them early, and
     * in order: what a shown card needs is there when Datastar's module defines
@@ -133,38 +85,10 @@ private[runtime] object PageShell {
     val tags = (now.map(_.url) :+ DatastarScript)
       .map(src => s"""  <script type="module"$hold src="$src"></script>""")
     val rest = Option.when(later.nonEmpty)(
-      s"  <script>addEventListener('load',()=>{${importCalls(later)}})</script>"
+      s"  <script>addEventListener('load',()=>{${PageHead.importCalls(later)}})</script>"
     )
     (tags ++ rest).mkString("\n")
   }
-
-  /** `fhHead` (`shell.ts`), and the modules, which load on their own. */
-  private def headCall(head: PageHead): String = {
-    val args = List(
-      Json.fromValues(head.sheets.map(Json.fromString)),
-      Json.fromValues(head.deferred.map(Json.fromString)),
-      Json.fromString(head.site.css),
-      Json.fromString(head.site.js),
-      Json.fromValues(
-        head.colors
-          .map((m, c) => Json.arr(Json.fromString(m), Json.fromString(c)))
-      )
-    )
-    importCalls(head.modules) +
-      args.map(_.noSpaces).mkString("fhHead(", ", ", ");")
-  }
-
-  // Backslash first, or its own escapes are escaped.
-  def escapeJsString(s: String): String =
-    s.replace("\\", "\\\\").replace("'", "\\'")
-
-  // Ampersand first, or the entities are double-escaped.
-  def escapeHtml(s: String): String =
-    s.replace("&", "&amp;")
-      .replace("<", "&lt;")
-      .replace(">", "&gt;")
-      .replace("\"", "&quot;")
-      .replace("'", "&#39;")
 
   /** Not an empty 404, which Chrome replaces with its own error page. */
   def notServedPage(
@@ -172,7 +96,7 @@ private[runtime] object PageShell {
       req: Request[IO]
   ): IO[Response[IO]] = {
     val baseHref = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
-    val name = PageShell.escapeHtml(slug)
+    val name = Escape.html(slug)
     NotFound(
       s"""<!doctype html>
          |<html>
@@ -199,7 +123,7 @@ private[runtime] object PageShell {
       req: Request[IO]
   ): IO[Response[IO]] = {
     val baseHref = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
-    val title = PageShell.escapeHtml(slug)
+    val title = Escape.html(slug)
     val body =
       s"""<!doctype html>
          |<html>
@@ -214,7 +138,7 @@ private[runtime] object PageShell {
          |  <div data-signals="{${PageWire.ReloadSignal}: false}"
          |       data-effect="$$${PageWire.ReloadSignal} && window.location.reload()">
          |    <h1>Island $title failed to build</h1>
-         |    <pre>${PageShell.escapeHtml(message)}</pre>
+         |    <pre>${Escape.html(message)}</pre>
          |    <p>Fix the source in the editor — the dashboard reloads automatically.</p>
          |    <p><a href="${AdminSite.editor.url}?file=${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
          |  </div>
@@ -273,7 +197,7 @@ private[runtime] object PageShell {
           .map(src => s"""  <script type="module" src="$src"></script>""")
     ).mkString("\n")
     val baseHref = ingressPrefix.fold("/")(p => s"$p/")
-    val pageTitle = PageShell.titleTag(head.title)
+    val pageTitle = PageHead.titleTag(head.title)
     // Not from the editor's preview: a worker keeps to the base it was
     // registered from, and a draft's is gone with its editor.
     val worker =
@@ -315,24 +239,22 @@ private[runtime] object PageShell {
     val varSeed = committed.toList
       .sortBy(_._1.committedSignal)
       .map { (key, v) =>
-        s", ${key.committedSignal}: '${PageShell.escapeHtml(PageShell.escapeJsString(v))}', ${key.pendingSignal}: ''"
+        s", ${key.committedSignal}: '${Escape.html(Escape.jsString(v))}', ${key.pendingSignal}: ''"
       }
       .mkString + initialValues.toList
       .sortBy(_._1.initialValueSignal)
       .map { (key, v) =>
-        s", ${key.initialValueSignal}: '${PageShell.escapeHtml(PageShell.escapeJsString(v))}'"
+        s", ${key.initialValueSignal}: '${Escape.html(Escape.jsString(v))}'"
       }
       .mkString
     // The banners arrive with the theme's class rules applied.
     val connBanner =
-      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.StoredAtSignal}: '', ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
-          .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
-          .escapeHtml(
-            PageShell.escapeJsString(url)
-          )}', ${PageWire.NavSignal}: ${PageShell
-          .escapeHtml(
-            navigable.noSpaces
-          )}$varSeed}"
+      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.StoredAtSignal}: '', ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${Escape
+          .jsString(restore.conn)}', ${PageWire.PathSignal}: '${Escape.html(
+          Escape.jsString(url)
+        )}', ${PageWire.NavSignal}: ${Escape.html(
+          navigable.noSpaces
+        )}$varSeed}"
          |     data-effect="$$${PageWire.ReloadSignal} && fhReload($$${PageWire.ReloadSignal})"$fromHistory
          |     data-on-signal-patch-filter="{include:/^${PageWire.ToastSignal}$$/}"
          |     data-on-signal-patch="$$${PageWire.ToastSignal} && (fhToast($$${PageWire.ToastSignal}, $$${PageWire.ToastAtSignal}), $$${PageWire.ToastAtSignal} = 0, $$${PageWire.ToastSignal} = '')"
@@ -358,7 +280,7 @@ private[runtime] object PageShell {
        |$moduleTags
        |</head>
        |<body data-init="@get('sse/dashboard/${path.text}/patch${restore.query}', ${PageWire.SseRetry})">
-       |<script>fhConn('${PageShell.escapeJsString(restore.conn)}')</script>
+       |<script>fhConn('${Escape.jsString(restore.conn)}')</script>
        |$connBanner
        |""".stripMargin)
     bodyInto(out)

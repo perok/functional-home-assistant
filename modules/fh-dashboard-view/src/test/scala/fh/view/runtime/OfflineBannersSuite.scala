@@ -1,6 +1,5 @@
 package fh.view.runtime
-
-import fh.view.runtime.http.PageWire
+import fh.view.runtime.session.PageWire
 import fh.view.testkit.PklWorkspace
 import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 

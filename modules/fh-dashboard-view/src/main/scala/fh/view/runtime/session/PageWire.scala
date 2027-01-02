@@ -1,10 +1,9 @@
-package fh.view.runtime.http
+package fh.view.runtime.session
 
 import cats.data.NonEmptyList
 import cats.effect.IO
-import fh.view.runtime.decide.VarKey
+import fh.view.runtime.decide.{PagePart, Reached, VarKey}
 import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
-import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.model.{Dashboard, PagePath, SignalId}
 import io.circe.{Decoder, Json}
 import org.http4s.*
@@ -435,7 +434,7 @@ private[runtime] object PageWire {
           .updated(Dashboard.PathKey, page.last._2.path.text)
       ) ++
       fresh
-        .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
+        .flatMap((r, s) => r.vars.initialSeeds(s.initialValues))
         .map((k, v) => k.initialValueSignal -> Json.fromString(v))
   }
 

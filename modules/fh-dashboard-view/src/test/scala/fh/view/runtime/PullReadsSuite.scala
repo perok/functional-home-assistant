@@ -1,10 +1,9 @@
 package fh.view.runtime
 
 import fh.view.history.{HistoryFetch, HistoryRequest}
-import fh.view.runtime.decide.{Shared, SourceKey}
+import fh.view.runtime.decide.{Reached, Shared, SourceKey, VarEnv}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.{Patches, VarEnv}
-import fh.view.runtime.session.Reached
+import fh.view.runtime.render.Patches
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard

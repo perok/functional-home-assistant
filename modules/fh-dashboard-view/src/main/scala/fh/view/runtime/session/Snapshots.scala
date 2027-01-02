@@ -2,9 +2,9 @@ package fh.view.runtime.session
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Shared, SourceKey, Viewer}
+import fh.view.runtime.decide.{PagePart, Shared, SourceKey, VarEnv, Viewer}
 import fh.view.runtime.homeassistant.{HeldAnswer, StateStore}
-import fh.view.runtime.render.{Renderer, VarEnv}
+import fh.view.runtime.render.Renderer
 import fh.view.fetch.{FetchKey, FetchRequest, Providers, FetchSnapshot, Staged}
 import fh.view.model.{SlotRead, Step}
 import fs2.Stream

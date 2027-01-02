@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.PagePart
 import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, VarKey, Viewing}
 import fh.view.runtime.homeassistant.{
   EntityState,
@@ -8,7 +9,6 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.SlotForm
-import fh.view.runtime.session.PagePart
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.NodeId

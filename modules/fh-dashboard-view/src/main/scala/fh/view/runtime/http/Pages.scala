@@ -8,17 +8,16 @@ import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.PagePath
-import fh.view.runtime.decide.{Shared, Viewing}
-import fh.view.runtime.render.{Renderer, Sink}
+import fh.view.runtime.decide.{PagePart, Reached, Shared, Viewing}
+import fh.view.runtime.render.{Datastar, Renderer, Sink}
 import fh.view.runtime.session.{
   HaDownTold,
   LivePage,
   LiveSite,
-  Reached,
-  ServedPart,
+  PageWire,
   RendererState,
+  ServedPart,
   Session,
-  PagePart,
   SessionState,
   SessionSteps,
   Sessions,
@@ -218,14 +217,14 @@ private[runtime] final class Pages(
       // `IO.blocking` is why a suite that fetches documents runs on the real
       // clock: `TestControl` cannot run `readOutputStream`'s two blocking sides.
       body = fs2.io
-        .readOutputStream[IO](Pages.PageChunkBytes) { os =>
+        .readOutputStream[IO](Sink.ChunkBytes) { os =>
           IO.blocking {
             // Buffered: each small write is a `synchronized` call into
             // `StreamEncoder`, 729 kB of churn per page open
             // (`RenderBench.pageWalkStreamUnbuffered` vs `pageWalkStream`).
             val w = new java.io.BufferedWriter(
               new java.io.OutputStreamWriter(os, UTF_8),
-              Pages.PageChunkBytes
+              Sink.ChunkBytes
             )
             var painted = 0
             def paint(left: List[Pages.Pending])(sink: Sink): Unit =
@@ -266,7 +265,7 @@ private[runtime] final class Pages(
               ),
               initialValues = parts.toList
                 .flatMap(p =>
-                  PageShell.initialSeeds(p.renderer, p.state.initialValues)
+                  p.renderer.vars.initialSeeds(p.state.initialValues)
                 )
                 .toMap,
               url = PageWire.pathOf(req),
@@ -298,7 +297,7 @@ private[runtime] final class Pages(
       resp <- Ok(body)
     } yield resp
       .withContentType(`Content-Type`(MediaType.text.html))
-      .putHeaders(Server.Unbuffered)
+      .putHeaders(Datastar.Unbuffered)
   }
 }
 
@@ -331,6 +330,4 @@ private[runtime] object Pages {
         throw Option(e.getCause).getOrElse(e)
     }
 
-  /** `OutputStreamWriter`'s encoder flushes every 8 kB anyway. */
-  val PageChunkBytes = 8192
 }

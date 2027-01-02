@@ -93,7 +93,7 @@ the jar). Paths without a module are under this one's `src/main/`.
 |---|---|---|
 | the wire model, and its checks | `scala/…/model/Dashboard.scala`, `Validate.scala`; what an expression reads, `fh-ha`'s `model/ValueExpr.scala` | ADR 0034, 0035. `WireShapeSuite` holds the Pkl and the Scala declaration to each other, by name |
 | the compiled model the runtime reads | `scala/…/model/Ready.scala` | the architecture doc, §1a |
-| the live runtime | `scala/…/runtime/`: `decide/`, `render/`, `session/`, `http/`. Folders for finding things, not layers | the architecture doc |
+| the live runtime | `scala/…/runtime/`: `decide/`, `render/`, `session/`, `http/`, layers in that order: none names a later one (`LayersSuite`) | the architecture doc |
 | what a provider is asked, does and serves | `fh-ha`'s `fetch/Provider.scala`; `lib/providers/` | ADR 0031. A new one is a Scala object, its Pkl module and a line in `ServerApp.listed` |
 | evaluation | `fh-pkl`'s `PklBuild.scala`, behind `SourceEval.scala` | ADR 0006 |
 | the dump, and how it is typed | `fh-pkl`'s `RegistryDump.scala`, `PklDump.scala`; `lib/hass.pkl`, `lib/internal/dump-base.pkl` | ADR 0013, which has the recipe for a domain. An attribute added to the dump can rebuild every dashboard at each change |
