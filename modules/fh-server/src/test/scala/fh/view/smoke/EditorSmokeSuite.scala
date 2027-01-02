@@ -373,6 +373,18 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a page whose sockets are not let through says so, until they are") {
+    editingOn() { (page, ts) =>
+      val help = page.locator("#fh-status-lsp")
+      ready(page)
+      ts.passSockets(false).unsafeRunSync()
+      page.reload()
+      assertThat(help).containsText("let WebSockets through")
+      ts.passSockets(true).unsafeRunSync()
+      ready(page)
+    }
+  }
+
   /** Each coloured run on screen, as `class text`. */
   private def coloured(page: Page): List[String] =
     page

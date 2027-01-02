@@ -35,6 +35,7 @@ import fs2.io.file.{Path, Watcher}
 import org.http4s.*
 import org.http4s.client.Client
 import org.http4s.dsl.io.*
+import org.http4s.headers.{Connection, Upgrade}
 import org.http4s.implicits.*
 import org.http4s.jdkhttpclient.JdkHttpClient
 import org.http4s.server.websocket.WebSocketBuilder2
@@ -89,6 +90,11 @@ final class TestServer(
     */
   def holdNavigateAnswers(d: FiniteDuration): IO[Unit] =
     link.update(_.copy(navigateAnswer = d))
+
+  /** Whether the link passes an upgrade on, which nginx does only when told to.
+    */
+  def passSockets(pass: Boolean): IO[Unit] =
+    link.update(_.copy(sockets = pass))
 
   /** An author saving `file`: written, then announced as the OS watcher would,
     * once the server watches it or its directory. Returns before the debounced
@@ -439,17 +445,22 @@ object TestServer {
       .build
       .map(s => Port.fromInt(s.address.getPort).getOrElse(at))
 
-  /** The browser's link to the bound port, slowed on demand. */
+  /** The browser's link to the bound port, slowed or narrowed on demand. */
   final case class Link(
       stallAt: Option[(String, FiniteDuration)] = None,
-      navigateAnswer: FiniteDuration = 0.seconds
+      navigateAnswer: FiniteDuration = 0.seconds,
+      sockets: Boolean = true
   )
 
   private def through(app: HttpApp[IO], link: Ref[IO, Link]): HttpApp[IO] =
     HttpApp[IO] { req =>
       val last = req.uri.path.segments.lastOption.map(_.encoded)
-      app
-        .run(req)
+      link.get
+        .map(l =>
+          if l.sockets then req
+          else req.removeHeader[Upgrade].removeHeader[Connection]
+        )
+        .flatMap(app.run)
         .flatTap { _ =>
           link.get
             .flatMap(l => IO.sleep(l.navigateAnswer))

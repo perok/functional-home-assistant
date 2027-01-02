@@ -239,6 +239,12 @@ The page waits a minute for a first answer, since pkl-lsp is a JVM that takes se
 Pi. The server pings the socket, which Ember otherwise closes after a quiet
 minute, and a page that loses it opens another. The status bar says which of these it is in.
 
+**A proxy that lets no WebSocket through is told apart from a lost one**, since only the author can mend it,
+and nginx is one until it is configured. A browser says nothing of why a socket failed, but a plain request
+to the same address comes through, and is answered 426. The server tells its log as well, once for each
+editor page: what comes then still has the socket's key, and no `Upgrade`. Behind ingress neither can be
+seen, as Home Assistant takes the browser's socket before it asks the add-on for one.
+
 Colours are the browser's own work, with tree-sitter and the grammars of Pkl and CEL as wasm
 (`src/js/editor/grammars`): they are there before a language server is, and CEL inside a string has its own,
 which no Pkl tool gives. pkl-lsp's semantic tokens mark only the names in doc comments, and a grammar

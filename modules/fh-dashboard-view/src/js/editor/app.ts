@@ -51,6 +51,7 @@ const LSP_SAYS: Record<LspState, string> = {
   starting: "Pkl help is starting…",
   ready: "Pkl help is on",
   lost: "Pkl help is lost, trying again…",
+  blocked: "Pkl help is blocked: the proxy in front of the add-on has to let WebSockets through",
   none: "no Pkl help on this server",
 }
 const help = languageServer((state) => { statusLsp.textContent = LSP_SAYS[state] })

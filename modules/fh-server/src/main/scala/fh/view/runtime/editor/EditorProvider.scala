@@ -11,8 +11,9 @@ import fh.view.FHError
 import fh.view.runtime.session.LiveSite
 import io.circe.syntax.*
 import io.circe.{Decoder, Json}
-import org.http4s.HttpRoutes
+import org.http4s.{HttpRoutes, Request, Response, Status}
 import org.http4s.dsl.io.*
+import org.http4s.headers.{Connection, Upgrade, `Sec-WebSocket-Key`}
 import org.typelevel.log4cats.LoggerFactory
 
 import scala.concurrent.duration.*
@@ -41,7 +42,9 @@ private[view] object EditorProvider
       val files: EditorFiles,
       val texts: EditorCommands,
       val build: Signal[IO, (Json, Long)],
-      val listed: Signal[IO, (Json, Long)]
+      val listed: Signal[IO, (Json, Long)],
+      // Once: the page tries again for as long as it is open.
+      val tellBlocked: IO[Unit]
   )
 
   val name = "editor"
@@ -61,6 +64,11 @@ private[view] object EditorProvider
         needs.site,
         needs.languageServer.as(s"$address/$Lsp")
       )
+      tellBlocked <- needs.loggerFactory
+        .getLoggerFromName("fh.view.runtime.editor.EditorProvider")
+        .warn(Blocked)
+        .memoize
+        .toResource
     } yield Opened(
       address,
       needs,
@@ -69,7 +77,8 @@ private[view] object EditorProvider
       files,
       EditorCommands(needs.workspace),
       build,
-      listed
+      listed,
+      tellBlocked
     )
   }
 
@@ -124,13 +133,32 @@ private[view] object EditorProvider
 
   override val serves: Option[Opened => Provider.Serving] = Some(e =>
     wsb =>
-      HttpRoutes.of[IO] { case GET -> Root / Lsp =>
-        e.needs.languageServer.fold(NotFound())(
-          LspBridge
-            .wsResponse(wsb, _, e.needs.workspace, e.needs.loggerFactory)
+      HttpRoutes.of[IO] { case req @ GET -> Root / Lsp =>
+        e.needs.languageServer.fold(NotFound())(server =>
+          if (asksForSocket(req))
+            LspBridge
+              .wsResponse(wsb, server, e.needs.workspace, e.needs.loggerFactory)
+          else
+            // A socket's key with no upgrade is one that a proxy took it from;
+            // the page's own question (`lsp.ts`) has neither.
+            e.tellBlocked.whenA(req.headers.contains[`Sec-WebSocket-Key`]) *>
+              IO.pure(
+                Response[IO](Status.UpgradeRequired)
+                  .withEntity("This is a WebSocket.")
+              )
         )
       } <+> Preview.routes(e.draft, e.pages)
   )
+
+  /** What Ember asks of it as well, which refuses one without a word. */
+  private def asksForSocket(req: Request[IO]): Boolean =
+    req.headers.contains[Upgrade] &&
+      req.headers.get[Connection].exists(_.hasUpgrade)
+
+  private val Blocked =
+    "the editor has no Pkl help: a proxy in front of the add-on does not let " +
+      "WebSockets through. In Nginx Proxy Manager, turn on Websockets Support " +
+      "for this host; the add-on's documentation has it for plain nginx"
 
   private val Lsp = "lsp"
 
