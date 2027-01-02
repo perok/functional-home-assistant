@@ -91,7 +91,7 @@ undoButton.addEventListener("click", () => { if (texts.undo()) void draft.send()
 async function goToPlace(name: string, line: number, text?: string) {
   if (!files.some((f) => f.name === name)) return false
   show("text")
-  card.asText()
+  await card.asText()
   await toPlace(name, line, text)
   return true
 }
@@ -301,7 +301,7 @@ function list() {
     // Dim what is not the entrypoint: the lib sources, PklProject, and the
     // modules the entrypoint imports.
     if (f.kind !== "entry") li.classList.add("aux")
-    li.addEventListener("click", () => { show("text"); card.asText(); void texts.open(f) })
+    li.addEventListener("click", async () => { show("text"); await card.asText(); void texts.open(f) })
     list.appendChild(li)
   }
   tellTexts()
