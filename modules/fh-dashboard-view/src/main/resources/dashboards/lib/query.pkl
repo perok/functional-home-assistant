@@ -73,16 +73,22 @@ class Group extends Term {
 const local function isResolved(xs: List<Cond>): Boolean =
   xs.every((i) -> i is Boolean || i is slotMod.Expr)
 
+/// Holds while every one of `xs` does. For two, `x.and(y)` says it on the
+/// condition itself, and gives back the kind it is called on, not either.
 function all(xs: List<Cond>): slotMod.Expr|Term =
   if (isResolved(xs)) pred.conditionOf(pred.allOf(xs as List<Boolean|slotMod.Expr>))
   else new Group { gop = "all"; items = xs }
 
+/// Holds while one of `xs` does. For two, `x.or(y)`, as [[all]] has `and`.
+///
 /// A statically-true term short-circuits the whole thing, which is why presence
 /// residuals can differ between members of one set.
 function any(xs: List<Cond>): slotMod.Expr|Term =
   if (isResolved(xs)) pred.conditionOf(pred.anyOf(xs as List<Boolean|slotMod.Expr>))
   else new Group { gop = "any"; items = xs }
 
+/// Holds while `x` does not. On a condition, `x.not()` says it and gives back the
+/// kind it is called on; this takes what the build knows, a `Boolean`, too.
 function not(x: Cond): slotMod.Expr|Term =
   if (x is Term) x.not() else pred.conditionOf(pred.notOf(x as Boolean|slotMod.Expr))
 
