@@ -3,12 +3,18 @@
     <div class="fh-hd">Dashboards</div>
     <ul id="fh-file-list"></ul>
     <button id="fh-dump-refresh" title="Re-fetch the entity dump from Home Assistant; swaps in only if every dashboard still builds (old dump kept as a dated backup)">↻ refresh dump</button>
+    <div id="fh-library" hidden>
+      <div class="fh-hd">Library (read-only)</div>
+      <ul id="fh-library-list"></ul>
+    </div>
   </aside>
   <main id="fh-main" data-view="text">
     <div id="fh-mode">
       <button id="fh-card-line" title="The file, at the line of the card picked" aria-pressed="true">Text</button>
       <button id="fh-card-form" title="What the card picked is given" aria-pressed="false">Form</button>
       <code id="fh-card-text"></code>
+      <b id="fh-read-only" hidden>Read-only</b>
+      <button id="fh-definition" title="Go to where the word at the cursor is written (F12, or Ctrl and a click on it)" hidden>Definition</button>
     </div>
     <div id="fh-card" hidden>
       <button id="fh-card-around" title="Pick the card around this one">Around it</button>

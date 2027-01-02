@@ -2,14 +2,19 @@ package fh.view.runtime.editor
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.build.{PklBuild, Site}
+import fh.view.build.{DumpPackage, LibPackage, PackageRef, PklBuild, Site}
 import io.circe.Encoder
 
-/** The files of a workspace the editor offers, which are all it reads or
-  * writes: a file is named by its segments, and any other name is none.
+/** The files of a workspace the editor offers, which are all it writes: a file
+  * is named by its segments, and any other name is none. It reads those of the
+  * library and the dump as well, by the names an import has for them
+  * (`@fh-dashboard/components.pkl`).
   */
 private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
   import EditorFiles.*
+
+  // Once, as it waits for an evaluation under way.
+  private lazy val cache = PklBuild.workspaceCacheDir(dashboardsDir)
 
   def list: IO[List[Source]] =
     IO.blocking {
@@ -31,9 +36,18 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
 
   /** None where there is no such file. */
   def text(file: List[String]): IO[Option[String]] =
-    editable(file).flatTraverse(p =>
-      IO.blocking(Option.when(os.exists(p))(os.read(p)))
-    )
+    file match {
+      case s"@$name" :: inside if Packages.contains(name) =>
+        IO.blocking(
+          PackageRef
+            .locked(dashboardsDir, name)
+            .flatMap(_.text(cache, inside.mkString("/")))
+        )
+      case _ =>
+        editable(file).flatTraverse(p =>
+          IO.blocking(Option.when(os.exists(p))(os.read(p)))
+        )
+    }
 
   /** Over whatever is there. None where it may not be written. */
   def put(file: List[String], text: String): IO[Option[Saved]] =
@@ -116,6 +130,9 @@ private[runtime] final class EditorFiles(dashboardsDir: os.Path) {
 }
 
 private[runtime] object EditorFiles {
+
+  /** The packages whose files can be read. */
+  private val Packages = Set(LibPackage.Name, DumpPackage.Name)
 
   /** `path` is the document's for the language server, `changed` when it was
     * last written.

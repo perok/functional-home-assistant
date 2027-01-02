@@ -2,7 +2,7 @@ package fh.view.build
 
 import io.circe.Json
 
-import scala.util.{Try, Using}
+import scala.util.Try
 
 /** The dump as a content-versioned package, `fh-home@1.0.0-g<hash>`, and the
   * only form it takes (ADR 0010). The hash covers the zip and the declared lib
@@ -92,14 +92,8 @@ object DumpPackage {
   def pinnedText(dashboardsDir: os.Path): Option[String] =
     for {
       version <- Pins.homeVersion(dashboardsDir)
-      ref = PackageRef(Name, version)
-      zip = ref.entryDir(PklBuild.workspaceCacheDir(dashboardsDir)) /
-        ref.zipName
-      if os.exists(zip)
-      text <- Using.resource(new java.util.zip.ZipFile(zip.toIO)) { z =>
-        Option(z.getEntry(DumpFile))
-          .map(e => new String(z.getInputStream(e).readAllBytes(), "UTF-8"))
-      }
+      text <- PackageRef(Name, version)
+        .text(PklBuild.workspaceCacheDir(dashboardsDir), DumpFile)
     } yield text
 
   /** Whether the pinned dump can be served as it is: cached, and packaged

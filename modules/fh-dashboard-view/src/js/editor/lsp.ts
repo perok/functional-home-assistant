@@ -1,5 +1,6 @@
-import type { Extension } from "@codemirror/state"
-import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client"
+import { type Extension, Prec } from "@codemirror/state"
+import { EditorView, keymap } from "@codemirror/view"
+import { LSPClient, LSPPlugin, languageServerExtensions } from "@codemirror/lsp-client"
 
 /** What the page says of its language server. */
 export type LspState = "starting" | "ready" | "lost" | "blocked" | "none"
@@ -18,12 +19,20 @@ const RETRY_MAX = 30_000
 const isBlocked = (url: string) =>
   fetch(url.replace(/^ws/, "http")).then((r) => r.status === 426, () => false)
 
+export const fileUri = (path: string) => "file://" + encodeURI(path)
+
+type Position = { line: number; character: number }
+type Found = { uri: string; range: { start: Position } }
+
+/** What the page does for it: show the file at an address of the server's, if it can, and tell the author. */
+export type Shower = { display: (uri: string) => Promise<EditorView | null>; say: (message: string) => void }
+
 /**
  * The language server at the address told last, from `open` to `close`: a socket
  * that closes otherwise (a restart, a laptop asleep) is opened again, onto a new
  * server, which is told what is open. That one can have another address.
  */
-export function languageServer(on: (state: LspState) => void) {
+export function languageServer(on: (state: LspState) => void, { display, say }: Shower) {
   let url: string | null = null
   let wanted = false
   const client = new LSPClient({
@@ -35,6 +44,36 @@ export function languageServer(on: (state: LspState) => void) {
       "window/showMessage": (_, params) => ABOUT_THE_CLI.some((m) => params.message.startsWith(m)),
     },
   })
+  client.workspace.displayFile = display
+  /** Goes to where the word at the cursor is written. Not the client's own, which is silent where there is no such place. */
+  async function toDefinition(view: EditorView) {
+    const plugin = LSPPlugin.get(view)
+    if (!plugin) return
+    client.sync()
+    const position = plugin.toPosition(view.state.selection.main.head)
+    const found = await client.request<object, Found | Found[] | null>("textDocument/definition", { textDocument: { uri: plugin.uri }, position })
+    const place = Array.isArray(found) ? found[0] : found
+    if (!place) { say("nothing is known of where that is written"); return }
+    const target = place.uri === plugin.uri ? view : await display(place.uri)
+    if (!target) return
+    const { line, character } = place.range.start
+    const { doc } = target.state
+    const at = Math.min(doc.line(Math.min(line + 1, doc.lines)).from + character, doc.length)
+    target.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
+    target.focus()
+  }
+  const asks = (view: EditorView) => { toDefinition(view).catch((e) => say("could not ask where that is written: " + e.message)); return true }
+  const definitions = [
+    Prec.high(keymap.of([{ key: "F12", run: asks, preventDefault: true }])),
+    EditorView.domEventHandlers({
+      click(e, view) {
+        const at = e.ctrlKey || e.metaKey ? view.posAtCoords({ x: e.clientX, y: e.clientY }) : null
+        if (at === null) return false
+        view.dispatch({ selection: { anchor: at } })
+        return asks(view)
+      },
+    }),
+  ]
   let retry = RETRY_MIN
   let again: ReturnType<typeof setTimeout> | undefined
   let now: WebSocket | null = null
@@ -82,7 +121,8 @@ export function languageServer(on: (state: LspState) => void) {
   }
   return {
     /** Its part in the editor of a file, none where there is no server. */
-    plugin: (path: string): Extension => (url ? client.plugin("file://" + encodeURI(path), "pkl") : []),
+    plugin: (uri: string): Extension => (url ? [client.plugin(uri, "pkl"), definitions] : []),
+    toDefinition: asks,
     /** Null where the server has none to tell of. */
     at(address: string | null) {
       const first = !url

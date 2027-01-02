@@ -248,6 +248,18 @@ The build stages both, and with neither the editor still serves, with no complet
 told to ask at the start of every session. It gets none of the server's environment, where Home
 Assistant's token is.
 
+**Where a name is written is shown in the same editor**, the library's files and the dump as well: F12, Ctrl
+or Cmd and a click, or the button *Definition*, since a phone has neither. The language server answers with an address, and
+the page shows the file if it is one of the workspace's or of its two packages (`EditorFiles`).
+
+- **The library's are read from the package the lockfile names**, not from the add-on's own copy: a workspace
+  may pin another version, whose lines are others, and the dump is in no jar. They are named as an
+  import names them, `@fh-dashboard/components.pkl`, and no other package is read.
+- **They cannot be changed**, by typing or by what a language server answers (a rename), and a save of one is refused by the
+  server too. The bar says *Read-only*.
+- **One gone to is listed under the workspace's own**, and every file opens where it was left, so the list is
+  the way back.
+
 The page waits a minute for a first answer, since pkl-lsp is a JVM that takes seconds to start on a
 Pi. The server pings the socket, which Ember otherwise closes after a quiet
 minute, and a page that loses it opens another. The status bar says which of these it is in.

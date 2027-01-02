@@ -48,15 +48,15 @@ object SystemPkl {
                 .notFound("no dump yet — this home has not been built")
                 .raiseError[IO, String]
             case Some(version) =>
-              val ref = PackageRef(DumpPackage.Name, version)
-              readZipEntry(ref.entryDir(cache) / ref.zipName, "dump.pkl")
-                .flatMap(
-                  _.liftTo[IO](
-                    FHError.notFound(
-                      s"dump package $version is not in the cache"
-                    )
+              IO.blocking(
+                PackageRef(DumpPackage.Name, version).text(cache, "dump.pkl")
+              ).flatMap(
+                _.liftTo[IO](
+                  FHError.notFound(
+                    s"dump package $version is not in the cache"
                   )
                 )
+              )
           }
         case "hass.pkl" =>
           FHError
@@ -99,25 +99,6 @@ object SystemPkl {
       }
     }
   }
-
-  private def readZipEntry(
-      zipPath: os.Path,
-      entryName: String
-  ): IO[Option[String]] =
-    IO.blocking {
-      Option
-        .when(os.exists(zipPath)) {
-          val zf = new java.util.zip.ZipFile(zipPath.toIO)
-          try
-            Option(zf.getEntry(entryName)).map { e =>
-              val is = zf.getInputStream(e)
-              try new String(is.readAllBytes(), "UTF-8")
-              finally is.close()
-            }
-          finally zf.close()
-        }
-        .flatten
-    }
 
   private val ArtifactBase =
     """[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9][A-Za-z0-9._+-]*""".r
