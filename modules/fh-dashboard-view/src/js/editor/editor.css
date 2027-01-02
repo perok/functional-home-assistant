@@ -91,7 +91,13 @@
 #fh-set .option { display: flex; align-items: center; gap: 6px; margin-bottom: 6px }
 #fh-set .option label { flex: 1; min-width: 0; margin: 0 }
 #fh-set .option code { margin: 0 }
-#fh-set > select { margin: 10px 0 }
+.offers { margin: 10px 0 }
+.offers summary { padding: 4px 0; cursor: pointer }
+#fh-set .offers button { display: block; width: 100%; padding-block: 7px; text-align: left; background: none; border-color: transparent }
+#fh-set .offers button:is(:hover, :focus-visible) { background: #37373d }
+.offers small { display: block; color: #aaa }
+.choice { display: grid; gap: 4px }
+.choice small { color: #aaa }
 #fh-add-find { width: calc(100% - 52px) }
 #fh-add-close { position: absolute; top: 0; right: 0 }
 #fh-add-back { margin-bottom: 10px }
@@ -115,6 +121,11 @@
 .combo [role=option]:hover { background: #37373d }
 .combo [role=option][aria-selected=true] { color: #fff; background: var(--accent) }
 .combo [role=option] i { display: inline-block; width: 1.6em; font: normal 1.4em/1 fh-mdi; vertical-align: middle }
+/* Not text: what an entity is called is. */
+.combo i[data-glyph]::before { content: attr(data-glyph) / "" }
+.combo .id { color: #aaa }
+#fh-form .combo .id b { display: inline; font-size: inherit; font-weight: 600; color: #ddd }
+.combo [aria-selected=true] .id, #fh-form .combo [aria-selected=true] b { color: inherit }
 .combo small { display: block; padding: 6px 8px; color: #aaa }
 :is(#fh-add, #fh-set) label [type=number] { width: 8em }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }

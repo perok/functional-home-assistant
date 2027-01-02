@@ -31,6 +31,8 @@ import "../hass.pkl"
 import "base/button.pkl" as buttonMod
 import "base/tabs.pkl" as tabsMod
 
+/// `buttons` shows every option at once, `dropdown` a list to open, and `cycle` one
+/// pill that steps to the next at each press.
 typealias SelectStyle = "buttons"|"dropdown"|"cycle"
 
 /// What `c.select` takes: a `select` or an `input_select` stands for its own
@@ -86,6 +88,7 @@ abstract class Select extends nodeMod.Node {
   function options(os: List<String|Choice>): this =
     let (self = this) let (cs = os.map((o) -> choiceOf(o))) (self) { choices = cs }
 
+  /// How the options are offered.
   function style(s: SelectStyle): this = (this) { look = s }
 
   /// One option's node: choosing `pick` on a press, lit while `ch` is chosen.

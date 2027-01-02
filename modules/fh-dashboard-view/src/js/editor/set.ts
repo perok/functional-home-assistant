@@ -1,4 +1,4 @@
-import { type Arg, type Catalogue, docOf, type Extra, type Field, fieldsOf, labelled, titleOf } from "./fields"
+import { type Arg, briefly, type Catalogue, docOf, type Extra, type Field, fieldsOf, labelled, titleOf } from "./fields"
 import type { Edit } from "./card"
 import type { Option } from "./combo"
 import { el, part } from "./dom"
@@ -131,17 +131,16 @@ export function setForm(on: {
   /** What else can be called on the card: chosen, given what it takes, and then added. */
   function more(rest: Extra[], found: Catalogue, pages: Option[]) {
     if (!rest.length) return []
-    const which = el("select", { ariaLabel: "Add an option" }, el("option", { value: "", textContent: "Add an option…" }), ...rest.map((o) => el("option", { value: o.name, textContent: o.name })))
     const one = el("div", { className: "more", hidden: true })
-    which.addEventListener("change", () => {
-      const chosen = rest.find((o) => o.name === which.value)
-      one.hidden = !chosen
-      if (!chosen) return
+    const choose = (chosen: Extra) => {
+      which.open = false
+      one.hidden = false
       const fields = fieldsOf(chosen, found, pages).filter((f) => f !== null)
       const add = el("button", { type: "button", className: "does" }, "Add")
       const takes = () => fields.map((f) => f.arg()).filter((a) => a !== null)
       const check = () => { add.disabled = takes().length !== fields.length }
       one.replaceChildren(
+        el("b", {}, chosen.name),
         el("p", {}, ...docOf(chosen.doc)),
         ...fields.flatMap(({ element }, i) => (element ? [labelled(chosen.takes[i], element)] : [])),
         add,
@@ -152,7 +151,13 @@ export function setForm(on: {
         reshaped(() => on.option(chosen.name, given))
       })
       check()
-    })
+    }
+    const which = el("details", { className: "offers" }, el("summary", {}, "Add an option…"), ...rest.map((o) => {
+      const button = el("button", { type: "button" }, o.name, " ", el("small", {}, ...briefly(o.doc)))
+      button.dataset.name = o.name
+      button.addEventListener("click", () => choose(o))
+      return button
+    }))
     return [which, one]
   }
 

@@ -89,9 +89,11 @@ open class Tile extends nodeMod.ActiveNode {
     ...badgeMod.slots(active)
     nodeMod.disabledSlot(disabled)
   }
+  /// Its name, in place of the one it has by itself.
   function label(l: String|slotMod.Reading): this = (this) { label = l }
-  /// `.value(null)` reads out nothing.
+  /// What it reads out, in place of its own. `.value(null)` reads out nothing.
   function value(v: (String|slotMod.Reading)?): this = (this) { value = v }
+  /// A smaller, dimmer second line.
   function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
   /// `mdi:thermometer`, or the `mdi-thermometer` class spelling; or read,
   /// `.icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))`.

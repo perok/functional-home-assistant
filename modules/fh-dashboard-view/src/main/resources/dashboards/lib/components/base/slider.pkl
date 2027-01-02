@@ -426,9 +426,11 @@ open class Slider extends nodeMod.Node {
     slotMod.childrenSlot.of(members)
   }
 
+  /// Its name, in place of the one it has by itself.
   function label(l: String|slotMod.Reading): this = (this) { label = l }
-  /// `.value(null)` reads out nothing.
+  /// What it reads out, in place of its own. `.value(null)` reads out nothing.
   function value(v: (String|slotMod.Reading)?): this = (this) { value = v }
+  /// A smaller, dimmer second line.
   function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
   /// `.icon(null)` for no badge.
   function icon(i: icons.Icon?): this = (this) { icon = i }
