@@ -166,7 +166,7 @@ page ends that ask itself (ADR 0025).
 
 **The cursor is sent on every connect, the page's own number or not.** Datastar reports a request
 once, as it starts, and nothing when a retry succeeds, so the first patch is what takes
-"Reconnecting…" down. The document's cursor is also on a URL, not in a signal the next reconnect
+"Reconnecting…" down, at once: only putting it up waits, so that a blip is not seen. The document's cursor is also on a URL, not in a signal the next reconnect
 would carry (below).
 
 So a connect that has told nothing for five seconds is not being answered, and the banner says

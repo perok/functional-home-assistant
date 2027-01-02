@@ -231,6 +231,8 @@ private[runtime] object PageShell {
     // Debounced so a visibility refetch or the outgoing page of a reload does
     // not flash "Reconnecting…". The pinned parser wants `__debounce.600ms`;
     // the docs' `.debounce_600ms` silently becomes part of the event name.
+    // A patch takes it down at once, in a handler of its own: a house that
+    // changes more often than the window would never let this one run.
     val sseEvent = s"${PageWire.StreamEvent}__document__debounce.600ms"
     val fromHistory =
       s"""
@@ -260,7 +262,7 @@ private[runtime] object PageShell {
          |     data-on-signal-patch="$$${PageWire.ToastSignal} && (fhToast($$${PageWire.ToastSignal}, $$${PageWire.ToastAtSignal}), $$${PageWire.ToastAtSignal} = 0, $$${PageWire.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${PageWire.SseSignal} = $sseLatched">
          |  <div $hidden ${PageShell.PendingSweep}></div>
-         |  <div $hidden data-on:${PageWire.StreamEvent}__document="evt.detail.type.startsWith('datastar-patch') && ($$${PageWire.StoredAtSignal} = '')"></div>
+         |  <div $hidden data-on:${PageWire.StreamEvent}__document="evt.detail.type.startsWith('datastar-patch') && ($$${PageWire.StoredAtSignal} = '', $$${PageWire.SseSignal} == 1 && ($$${PageWire.SseSignal} = 0))"></div>
          |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>
          |${head.banners}
          |</div>""".stripMargin
