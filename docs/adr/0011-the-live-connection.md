@@ -109,7 +109,7 @@ Consequences that hold by construction:
 | Away for | What is still true | The answer |
 |---|---|---|
 | **< linger (2 min)** | its session (`sent`, `position`, its own log) | what both logs name after its position, or after its echo when a send was lost |
-| **beyond that, same renderer** | a fresh session takes the page's values and URL | what the logs name after the echo, whole; every variable is sent again |
+| **beyond that, same renderer** | a fresh session takes the page's values and URL | what the logs name after the echo, whole; every variable is sent again, and every answer of a provider of its own (ADR 0031), which is a new one |
 | **past an edit or a restart** | the echo is before the renderer's marker | body repaint |
 
 All are correct; each costs more than the one before. **Two minutes, not ten**: a lingering

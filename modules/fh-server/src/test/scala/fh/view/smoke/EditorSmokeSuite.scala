@@ -134,6 +134,11 @@ class EditorSmokeSuite extends SmokeSuite {
   private def withEditorCard(
       windows: Server.SessionWindows = Server.SessionWindows.default
   )(f: (Page, String => Unit, String) => Unit): IO[Unit] =
+    withEditorCardOn(windows)((page, _, go, origin) => f(page, go, origin))
+
+  private def withEditorCardOn(
+      windows: Server.SessionWindows
+  )(f: (Page, TestServer, String => Unit, String) => Unit): IO[Unit] =
     withPageOn(
       TestServer.servedWorkspace(
         "home",
@@ -156,6 +161,7 @@ class EditorSmokeSuite extends SmokeSuite {
       IO.blocking(
         f(
           page,
+          ts,
           to => page.locator(s".fh-frame-bottom >> text=$to").click(),
           signedIn(page, ts)
         )
@@ -218,6 +224,42 @@ class EditorSmokeSuite extends SmokeSuite {
         go("Admin")
         assertThat(preview.getByText("unsaved")).isVisible()
         assertNotEquals(draft, first)
+    }
+  }
+
+  test(
+    "a tab come back to after long has a preview again, of what is unsaved"
+  ) {
+    withEditorCardOn(Server.SessionWindows.default.copy(linger = 1.second)) {
+      (page, ts, _, origin) =>
+        val preview = page.frameLocator("#fh-preview-frame")
+        def draft = page.locator("#fh-preview-frame").getAttribute("src")
+        def hidden(is: Boolean): Unit = page.frames.asScala.foreach { f =>
+          val _ = f.evaluate(
+            """is => { Object.defineProperty(document, "hidden", { value: is, configurable: true })
+              |  document.dispatchEvent(new Event("visibilitychange")) }""".stripMargin,
+            is
+          )
+        }
+        page.navigate(s"$origin/d/manage?file=home-entry.pkl")
+        assertThat(preview.getByText("Kitchen").first).isVisible()
+        val first = draft
+        card(page, "c.title(\"unsaved\")")
+        page.locator("#fh-status-file").click()
+        assertThat(preview.getByText("unsaved")).isVisible()
+
+        hidden(true)
+        val _ = ts.forgetConnections.unsafeRunSync()
+        val _ = page.waitForFunction(
+          "draft => fetch(draft).then(r => r.status === 404)",
+          first
+        )
+        hidden(false)
+        assertThat(page.locator("#fh-preview-frame"))
+          .not()
+          .hasAttribute("src", first)
+        assertThat(preview.getByText("unsaved")).isVisible()
+        assertThat(preview.locator(".fh-offline-sse")).isHidden()
     }
   }
 
