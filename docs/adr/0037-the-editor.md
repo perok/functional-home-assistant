@@ -176,7 +176,7 @@ after the picked card or last inside it (`NewCard`, the command `add`).
   it takes, so a new one is offered without the editor knowing it. Of an author's file every one that can be
   asked for is listed; of the library, those with a title, since some are another's short form
   (`c.tap.default` is `c.tap`). An argument that is a narrower tap (`Press`) lists those that return one. A tap given to a
-  tap (`c.view.confirmPopup`) is one that takes none, or the form would nest without end.
+  tap (`c.tap.confirmPopup`) is one that takes none, or the form would nest without end.
 - **The call is written as the file would**: by its own names for the library and the dump, with an
   import where one is missing, which is the workspace's `components.pkl` if there is one. A function
   that returns several is written with `...`.

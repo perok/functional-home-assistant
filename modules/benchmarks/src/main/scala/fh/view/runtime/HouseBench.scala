@@ -176,7 +176,7 @@ object HouseBench {
       |
       |card = (c.frame) {
       |  nav = (c.row) {
-      |    children { c.button("Floor", c.view.navigate("floor")).icon("mdi:home") }
+      |    children { c.button("Floor", c.tap.navigate("floor")).icon("mdi:home") }
       |  }
       |  main = (c.islands) {
       |    islands {

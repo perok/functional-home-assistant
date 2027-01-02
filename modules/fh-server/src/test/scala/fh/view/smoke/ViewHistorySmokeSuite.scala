@@ -37,14 +37,14 @@ class ViewHistorySmokeSuite extends SmokeSuite {
        |      ["p1"] = c.title("step one")
        |      ["p2"] = c.title("step two")
        |    }))
-       |    c.button("Leave", c.view.navigate("other"))
+       |    c.button("Leave", c.tap.navigate("other"))
        |  }
        |}
        |
        |card = (c.column) {
        |  vars { tab.defaultingTo("a").inHistory(); size.defaultingTo("small") }
        |  children {
-       |    c.button("Open wizard", c.view.popup("wizard", wizard))
+       |    c.button("Open wizard", c.tap.popup("wizard", wizard))
        |    c.select(tab).options(List("a", "b")).style("buttons")
        |    c.select(size).options(List("small", "large")).style("buttons")
        |    groupMod.group("div", "tabbed", nodeMod.match(tab.value, new Mapping {
@@ -61,7 +61,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
 
   private val other =
     s"""$head
-       |card = c.button("Return", c.view.navigate("views"))
+       |card = c.button("Return", c.tap.navigate("views"))
        |""".stripMargin
 
   private def served =

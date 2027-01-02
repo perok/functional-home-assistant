@@ -26,7 +26,7 @@ class MinifierSuite extends DumpOnTimeout {
         |card = (c.column) {
         |  children {
         |    c.entitySlider(dump.lights.all.first)
-        |    c.button("Open", c.view.popup("x", c.title("x")))
+        |    c.button("Open", c.tap.popup("x", c.title("x")))
         |  }
         |}
         |""".stripMargin

@@ -22,9 +22,9 @@ class MenuSmokeSuite extends SmokeSuite {
     List(HouseFixture.kitchenLight),
     others = List("away" -> entry("Away page")),
     settings =
-      """local links = c.menu(new { c.button("Go away", c.view.navigate("away")) })""",
+      """local links = c.menu(new { c.button("Go away", c.tap.navigate("away")) })""",
     bars = """header = c.title("House").start(links).end(links)
-             |nav = c.row(new { c.button("Home", c.view.navigate("home")); links })""".stripMargin
+             |nav = c.row(new { c.button("Home", c.tap.navigate("home")); links })""".stripMargin
   )
 
   private def menus(page: Page): List[Locator] = {

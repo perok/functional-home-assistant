@@ -25,7 +25,7 @@ class PopupVariableSuite extends DumpOnTimeout {
        |
        |card = (c.column) {
        |  children {
-       |    c.button("Help", c.view.popup("help", new c.Column {
+       |    c.button("Help", c.tap.popup("help", new c.Column {
        |      children {
        |        c.title("Helpful")
        |        c.entityCard(dump.entities.${kitchen.dumpKey})

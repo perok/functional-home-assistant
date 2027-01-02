@@ -12,7 +12,7 @@ import org.http4s.Status
 
 import scala.concurrent.duration.*
 
-/** `c.view.colourWheel(l.colour)` on a slider end to end: the pill's wheel
+/** `c.tap.colourWheel(l.colour)` on a slider end to end: the pill's wheel
   * button opens a popup with the wheel, which starts at the light's `hs_color`
   * and sets one the hue track never could, a pastel.
   */
@@ -45,7 +45,7 @@ class ColourWheelSuite extends DumpOnTimeout {
        |card = (c.column) {
        |  local l = dump.entities.${lamp.dumpKey}
        |  children {
-       |    (c.entitySlider(l)) { end = new Listing { c.its.mainControl.options(List("brightness", "colourTemp")); c.view.colourWheel(l.colour) } }
+       |    (c.entitySlider(l)) { end = new Listing { c.its.mainControl.options(List("brightness", "colourTemp")); c.tap.colourWheel(l.colour) } }
        |  }
        |}
        |""".stripMargin

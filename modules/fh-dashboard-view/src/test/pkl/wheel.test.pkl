@@ -1,4 +1,4 @@
-/// The colour wheel, `c.view.colourWheel(l.colour)`, and a slider's buttons. Outside `lib/` for the
+/// The colour wheel, `c.tap.colourWheel(l.colour)`, and a slider's buttons. Outside `lib/` for the
 /// reason `components.test.pkl` gives.
 amends "pkl:test"
 
@@ -48,7 +48,7 @@ facts {
   }
 
   ["the wheel is a view tap on the light's colour group, a pill in its look"] {
-    local t = c.view.colourWheel(lamp.colour!!)
+    local t = c.tap.colourWheel(lamp.colour!!)
     wheelIn(t)?.light?.entity_id == "light.lamp"
     t.icon == "mdi:palette-swatch"
     local p = c.pill(t)
@@ -61,11 +61,11 @@ facts {
       colourModes { "color_temp" }
       colourTemp = new hass.ColourTemp { owner = warm; min_kelvin = 2200; max_kelvin = 4000 }
     }
-    module.catch(() -> c.view.colourWheel(warm.colour)).contains("Colour")
+    module.catch(() -> c.tap.colourWheel(warm.colour)).contains("Colour")
   }
 
   ["on a slider with main controls the buttons are the pill's, the switch among them"] {
-    local s = (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl; c.view.colourWheel(lamp.colour!!) } }
+    local s = (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl; c.tap.colourWheel(lamp.colour!!) } }
     local bs = s.regions["head"][0].children.toList()[0].regions["children"].toList()
     bs[0].slotsByName["glyph"].value == "mdi mdi-power"
     bs[1].card == "selectVarCycle"
@@ -112,7 +112,7 @@ facts {
     ((c.entitySlider(warm)) { end = new Listing { c.its.toggle } }.shownEnd[0] as tapMod.Call).target == warm
     // A null is no button either, for a building block that names its target.
     local function viaNull(l: hass.LightEntity) =
-      (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); l.colour.ifNonNull((col) -> c.view.colourWheel(col)) } }
+      (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); l.colour.ifNonNull((col) -> c.tap.colourWheel(col)) } }
         .regions["head"][0].regions["actions"].length
     viaNull(lamp) == 2 && viaNull(warm) == 1
   }

@@ -43,13 +43,13 @@ class OfflineSmokeSuite extends SmokeSuite {
 
   private val home = entry(
     s"""    c.title("Home page")
-       |    c.button("Away", c.view.navigate("away"))
+       |    c.button("Away", c.tap.navigate("away"))
        |    c.button("Light", c.tap.toggle($light)).secondary(c.exprOf($light, "'is ' + value.state"))""".stripMargin
   )
 
   private val away = entry(
     """    c.title("Away page")
-      |    c.button("Home", c.view.navigate("home"))""".stripMargin
+      |    c.button("Home", c.tap.navigate("home"))""".stripMargin
   )
 
   /** A server that can be stopped, on the port it keeps. */

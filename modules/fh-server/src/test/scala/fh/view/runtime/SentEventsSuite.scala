@@ -170,7 +170,7 @@ object SentEventsSuite {
        |import "@fh-home/dump.pkl" as dump
        |local l = dump.entities
        |card = (c.frame) {
-       |  nav = (c.row) { children { c.button("Home", c.view.navigate("home")) c.button("Away", c.view.navigate("away")) } }
+       |  nav = (c.row) { children { c.button("Home", c.tap.navigate("home")) c.button("Away", c.tap.navigate("away")) } }
        |  main = (c.islands) {
        |    id = "islands"
        |    islands {
@@ -180,7 +180,7 @@ object SentEventsSuite {
        |            c.title("$title")
        |            c.entitySlider(l.light_kitchen)
        |            (c.tabs) { tabs { ["One"] { c.entitySlider(l.light_tabbed) } ["Two"] { c.title("Second") } } }
-       |            c.button("Open", c.view.popup("info", new c.Column { children { c.entitySlider(l.light_popped) c.button("Shut", c.view.closePopup()) } }))
+       |            c.button("Open", c.tap.popup("info", new c.Column { children { c.entitySlider(l.light_popped) c.button("Shut", c.tap.closePopup()) } }))
        |            q.from(List(l.light_member)).where(q.eq(q.stateProp, "on")).render((e) -> c.toggle(e)).build()
        |            q.from(List(l.light_nested)).where(q.eq(q.stateProp, "on")).render((e) -> (c.row) { children { c.toggle(e) } }).build()
        |            (c.button("Glyph", c.tap.toggle(l.light_kitchen))) { icon = c.exprOf(l.sensor_note, "value.state == 'one' ? 'mdi:numeric-1' : 'mdi:numeric-2'") }

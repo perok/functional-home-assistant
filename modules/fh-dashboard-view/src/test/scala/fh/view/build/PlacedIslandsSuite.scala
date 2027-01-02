@@ -104,7 +104,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
 
   test("nor is the site's own `c.islands` where it can be hidden") {
     decodedSite(
-      """card = c.button("Open", c.view.popup("p", (c.islands) { islands { ["room"] = room } }))"""
+      """card = c.button("Open", c.tap.popup("p", (c.islands) { islands { ["room"] = room } }))"""
     ).map(d =>
       assert(
         d.islands.toMap
@@ -122,7 +122,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         |    card = (c.tabs) { tabs { ["a"] { (c.islands) { islands { ["room"] = room } } } } }
         |  }""".stripMargin
     ) *> checkOnly("up", "can be hidden")(
-      """  ["up"] { card = c.button("Open", c.view.popup("p", (c.islands) { islands { ["room"] = room } })) }"""
+      """  ["up"] { card = c.button("Open", c.tap.popup("p", (c.islands) { islands { ["room"] = room } })) }"""
     ) *> checkOnly("up", "can be hidden")(
       """  ["up"] {
         |    card = c.iff(q.from(dump.lights.all).where(q.eq(q.stateProp, "on")).any())
@@ -219,7 +219,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         s"""c.entityCard(dump.lights.all.first).tapAction($to)"""
       ),
       "in a popup" -> (to =>
-        s"""c.button("Open", c.view.popup("p", c.button("Go", $to)))"""
+        s"""c.button("Open", c.tap.popup("p", c.button("Go", $to)))"""
       ),
       "on a closed tab" -> (to =>
         s"""(c.tabs) { tabs { ["a"] { c.title("A") }; ["b"] { c.button("Go", $to) } } }"""
@@ -236,7 +236,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           .zip(links)
           .map { case (name, (_, card)) =>
             s"""  ["$name"] { card = ${card(
-                s"""c.view.navigate("$path")"""
+                s"""c.tap.navigate("$path")"""
               )} }"""
           }
           .prepended(
@@ -271,7 +271,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
 
   test("a page that goes breaks the links to it, in an island left as it was") {
     val linking =
-      """  ["home"] { card = c.button("Up", c.view.navigate("up")) }"""
+      """  ["home"] { card = c.button("Up", c.tap.navigate("up")) }"""
     for {
       both <- siteJson(s"""$linking
         |  ["up"] = room""".stripMargin)
@@ -497,7 +497,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
 
   test("a link may go to the add-on's own pages, and no island has their key") {
     val linking =
-      s"""["home"] { card = c.button("Edit", c.view.navigate("${AdminSite.editor.text}")) }"""
+      s"""["home"] { card = c.button("Edit", c.tap.navigate("${AdminSite.editor.text}")) }"""
     val key = AdminSite.editor.keys.head
     def refused(islands: String): IO[String] =
       decoded(islands).attempt.map(

@@ -45,7 +45,7 @@ class ChartSmokeSuite extends SmokeSuite {
     List(sensor),
     config,
     others = List(
-      "away" -> entry("""    c.button("Home", c.view.navigate("home"))""")
+      "away" -> entry("""    c.button("Home", c.tap.navigate("home"))""")
     )
   )
 
@@ -160,7 +160,7 @@ class ChartSmokeSuite extends SmokeSuite {
     "a popup keeps its size as its chart is drawn, at once with the library"
   ) {
     val body =
-      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+      """    c.button("Open", c.tap.popup("graph", (c.column) { children { chart } }))"""
     withPageOn(served(body)) { (page, _) =>
       def opened: IO[List[String]] = for {
         _ <- js(page, watchFrames)
@@ -207,7 +207,7 @@ class ChartSmokeSuite extends SmokeSuite {
 
   test("so does one reloaded with the chart's popup open") {
     val body =
-      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+      """    c.button("Open", c.tap.popup("graph", (c.column) { children { chart } }))"""
     withPageOn(served(body)) { (page, _) =>
       IO.blocking(exact(page, "Open").click()) *> paintedAtOnce(page)
     }
@@ -215,7 +215,7 @@ class ChartSmokeSuite extends SmokeSuite {
 
   test("a chart in a closed popup is no reason to wait for the library") {
     val body =
-      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+      """    c.button("Open", c.tap.popup("graph", (c.column) { children { chart } }))"""
     withPageOn(served(body)) { (page, _) =>
       for {
         _ <- eventually(requested(page))(_.exists(_.startsWith("apex-")))
@@ -377,7 +377,7 @@ class ChartSmokeSuite extends SmokeSuite {
 
   test("a chart that leaves the page is gone, and comes back drawn") {
     withPageOn(
-      served(s"""    c.button("Away", c.view.navigate("away"))
+      served(s"""    c.button("Away", c.tap.navigate("away"))
                 |    chart""".stripMargin)
     ) { (page, ts) =>
       def nodes = IO.blocking {

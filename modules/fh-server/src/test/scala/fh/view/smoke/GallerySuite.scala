@@ -153,14 +153,14 @@ class GallerySuite extends SmokeSuite {
       List(HouseFixture.kitchenLight),
       others = List("home" -> entry("c.title(\"Home\")")),
       bars = """header = c.title("Upstairs")
-               |  .start(c.pill(c.view.navigate("home")).icon("mdi:home"))
+               |  .start(c.pill(c.tap.navigate("home")).icon("mdi:home"))
                |  .end(c.menu(new {
-               |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
-               |    c.iff(c.access.public).then(c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:stairs"))
+               |    c.button("Home", c.tap.navigate("home")).icon("mdi:home")
+               |    c.iff(c.access.public).then(c.button("Upstairs", c.tap.navigate("upstairs")).icon("mdi:stairs"))
                |  }))
                |nav = c.row(new {
-               |  c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
-               |  c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-1").vertical().maxWidth("7rem")
+               |  c.button("Home", c.tap.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+               |  c.button("Upstairs", c.tap.navigate("upstairs")).icon("mdi:home-floor-1").vertical().maxWidth("7rem")
                |}).justify("center")""".stripMargin
     )
     withPageOn(served, Some(480 -> 480)) { (page, _) =>
@@ -244,7 +244,7 @@ class GallerySuite extends SmokeSuite {
       others = List(
         "manage" -> entry("access = c.access.admin\ncard = c.admin.editor")
       ),
-      bars = """nav = c.button("Home", c.view.navigate("home"))"""
+      bars = """nav = c.button("Home", c.tap.navigate("home"))"""
     )
     withPageOn(served, Some(1200 -> 700)) { (page, ts) =>
       IO.blocking {

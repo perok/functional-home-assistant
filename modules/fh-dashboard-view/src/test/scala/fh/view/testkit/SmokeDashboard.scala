@@ -58,7 +58,7 @@ object SmokeDashboard {
        |local detail = new c.Column {
        |  children {
        |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey})
-       |    c.button("Close", c.view.closePopup())
+       |    c.button("Close", c.tap.closePopup())
        |  }
        |}
        |
@@ -66,7 +66,7 @@ object SmokeDashboard {
        |  children {
        |    c.title("Smoke House")
        |    c.entityCard(dump.entities.${HouseFixture.outsideTemp.dumpKey})
-       |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction((c.view.popup("detail", detail)) { title = "Kitchen Detail" })
+       |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction((c.tap.popup("detail", detail)) { title = "Kitchen Detail" })
        |    c.button("Toggle Kitchen", c.tap.call(c.tap.service("light/toggle"), dump.entities.${HouseFixture.kitchenLight.dumpKey}))
        |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
        |    c.lock.controls(dump.entities.${HouseFixture.frontLock.dumpKey})
@@ -308,7 +308,7 @@ object SmokeDashboard {
          |
          |card = (c.grid) {
          |  children {
-         |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.view.colourWheel(l.colour) } }
+         |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.tap.colourWheel(l.colour) } }
          |  }
          |}
          |""".stripMargin,
@@ -561,7 +561,7 @@ object SmokeDashboard {
          |  nav = (c.row) {
          |    children {
          |      for (l in List("A", "A longer label", "Mid")) {
-         |        c.button(l, c.view.navigate("smoke-layout-fill-$rows")).icon("mdi:home").vertical().maxWidth("6rem")
+         |        c.button(l, c.tap.navigate("smoke-layout-fill-$rows")).icon("mdi:home").vertical().maxWidth("6rem")
          |      }
          |    }
          |  }.justify("center")
@@ -577,7 +577,7 @@ object SmokeDashboard {
          |        (c.title("Right")) { end { c.label("B") }; align = "right" }.cellClass("right")
          |        (c.row) {
          |          children {
-         |            for (l in List("A", "A longer label")) { c.button(l, c.view.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }
+         |            for (l in List("A", "A longer label")) { c.button(l, c.tap.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }
          |          }
          |        }.wrap()
          |        for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }

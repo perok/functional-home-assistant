@@ -337,7 +337,7 @@ class StatePickSuite extends ServerHarness {
     // see it, so it is rendered once for the slug.
     // Someone having the popup open is what makes it worth rendering.
     val d = PklFixture.snippet(
-      s"""card = (c.column) { children { c.button("Open", c.view.popup("det", ${ifSnippet()})) } }
+      s"""card = (c.column) { children { c.button("Open", c.tap.popup("det", ${ifSnippet()})) } }
          |""".stripMargin,
       alarm
     )

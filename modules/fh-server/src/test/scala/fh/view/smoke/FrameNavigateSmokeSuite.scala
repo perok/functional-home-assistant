@@ -31,7 +31,7 @@ class FrameNavigateSmokeSuite extends SmokeSuite {
     others = List(
       "away" -> entry(
         "Away page",
-        """c.button("Open info", c.view.popup("info", c.title("Info popup")))"""
+        """c.button("Open info", c.tap.popup("info", c.title("Info popup")))"""
       )
     ),
     bars = s"""  header = (c.button("Lamp", c.tap.toggle($light))) {
@@ -39,10 +39,10 @@ class FrameNavigateSmokeSuite extends SmokeSuite {
          |  }
          |  nav = (c.row) {
          |    children {
-         |      c.button("Home", c.view.navigate("home"))
-         |      c.button("Away", c.view.navigate("away"))
-         |      c.button("Menu", c.view.popup("menu", new c.Column {
-         |        children { c.title("Of the bar"); c.button("Go away", c.view.navigate("away")) }
+         |      c.button("Home", c.tap.navigate("home"))
+         |      c.button("Away", c.tap.navigate("away"))
+         |      c.button("Menu", c.tap.popup("menu", new c.Column {
+         |        children { c.title("Of the bar"); c.button("Go away", c.tap.navigate("away")) }
          |      }))
          |    }
          |  }""".stripMargin

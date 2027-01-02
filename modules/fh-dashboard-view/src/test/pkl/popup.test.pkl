@@ -30,21 +30,21 @@ facts {
   }
   ["two openers of one id with one body are one popup"] {
     ids(column(new {
-      c.button("A", c.view.popup("help", c.title("h")))
-      c.button("B", c.view.popup("help", c.title("h")))
+      c.button("A", c.tap.popup("help", c.title("h")))
+      c.button("B", c.tap.popup("help", c.title("h")))
     })) == List("help")
     // Two cards for one entity share its more-info.
     ids(column(new { c.entityCard(outside); c.entityCard(outside) })) == List("moreinfo_sensor_outside")
   }
   ["two bodies under one id are a build error naming it"] {
     module.catch(() -> ids(column(new {
-      c.button("A", c.view.popup("help", c.title("one")))
-      c.button("B", c.view.popup("help", c.title("two")))
+      c.button("A", c.tap.popup("help", c.title("one")))
+      c.button("B", c.tap.popup("help", c.title("two")))
     }))).contains("two popups have the id 'help'")
   }
   ["a popup opened from inside a popup is collected too"] {
     ids(column(new {
-      c.button("First", c.view.popup("first", c.button("Second", c.view.popup("second", c.title("2")))))
+      c.button("First", c.tap.popup("first", c.button("Second", c.tap.popup("second", c.title("2")))))
     })) == List("first", "second")
   }
   ["a popup is collected whatever the card calls its tap"] {
@@ -53,7 +53,7 @@ facts {
     ids(column(new {
       new c.Slider {
         label = "s"; rangeMin = 0; rangeMax = 100; position = level
-        press = c.view.popup("pressed", c.title("p"))
+        press = c.tap.popup("pressed", c.title("p"))
       }
     })) == List("pressed")
   }
@@ -63,7 +63,7 @@ facts {
     ids(column(new { c.entityCard(outside) })) == List("moreinfo_sensor_outside")
   }
   ["an open chooses the page's popups"] {
-    local opener = c.view.popup("help", c.title("h"))
+    local opener = c.tap.popup("help", c.title("h"))
     opener.variable == "popups"
     opener.value == "help"
     opener.carries.first.id == "help"

@@ -211,7 +211,7 @@ wire's `cell.layout`) and the node's cell slots (`cellClass`, `cellClassWhen`, `
 `layoutCell = false` card's root is no layout box: it keeps its id and loses `.fh-cell` and the
 layout classes. Layout is the library's job, not each card's. ADR 0008.
 
-**Popup** — a node with an id (`c.view.popup("help", body)`, or one the library derives:
+**Popup** — a node with an id (`c.tap.popup("help", body)`, or one the library derives:
 `moreinfo_light_kitchen`), shown while the page's `popups` variable holds that id. Any number of
 taps may open it, each a choice of `popups` carrying the popup's node, and `entry.pkl` collects
 every one into the page card's `popups`, a match over the variable with a case per id, so a popup

@@ -97,9 +97,9 @@ class SiteFrameSuite extends ServerHarness {
   test("a menu in a bar has the admins' link for admins alone") {
     val menu =
       """nav = c.row(new {
-        |  c.button("Menu", c.view.popup("menu", c.column(new {
-        |    c.button("Home", c.view.navigate("home"))
-        |    c.iff(c.access.admin).then(c.button("Admin", c.view.navigate("manage")))
+        |  c.button("Menu", c.tap.popup("menu", c.column(new {
+        |    c.button("Home", c.tap.navigate("home"))
+        |    c.iff(c.access.admin).then(c.button("Admin", c.tap.navigate("manage")))
         |  }))).icon("mdi:menu")
         |})""".stripMargin
     val admin =

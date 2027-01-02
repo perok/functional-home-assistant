@@ -265,7 +265,7 @@ open class Button extends Pressable {
   function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
   /// `c.button("Stue", tap).size("medium")`.
   function size(s: "small"|"medium"|"large"): this = (this) { size = s }
-  /// `c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()`.
+  /// `c.button("Hjem", c.tap.navigate("home")).icon("mdi:home").vertical()`.
   function vertical(): this = (this) { vertical = true }
 }
 
@@ -277,7 +277,7 @@ open class Button extends Pressable {
 ///
 ///     c.pill(c.tap.toggle(l))                       // the tap's power icon, round
 ///     c.pill(c.tap.activate(kveld))                 // the scene's name
-///     c.pill(c.view.navigate("under")).label("⬇️ Under")
+///     c.pill(c.tap.navigate("under")).label("⬇️ Under")
 class Pill extends Pressable {
   layoutClasses { "fh-hug" }
   tapAction = throw(noAction("c.pill"))
@@ -293,7 +293,7 @@ class Pill extends Pressable {
   chip = true
 }
 
-/// `c.button("Close", c.view.closePopup())`.
+/// `c.button("Close", c.tap.closePopup())`.
 function button(l: String, a: tapMod.TapAction): Button = new Button { label = l; tapAction = a }
-/// `c.pill(c.tap.toggle(l))`, `c.pill(c.view.navigate("under")).label("Under")`.
+/// `c.pill(c.tap.toggle(l))`, `c.pill(c.tap.navigate("under")).label("Under")`.
 const function pill(a: tapMod.TapAction): Pill = new Pill { tapAction = a }

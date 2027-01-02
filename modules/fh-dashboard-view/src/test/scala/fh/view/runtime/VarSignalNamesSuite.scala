@@ -147,8 +147,8 @@ class VarSignalNamesSuite extends DumpOnTimeout {
          |
          |card = (c.column) {
          |  children {
-         |    c.button("Help", c.view.popup("help", new c.Column {
-         |      children { c.button("Close", c.view.closePopup()) }
+         |    c.button("Help", c.tap.popup("help", new c.Column {
+         |      children { c.button("Close", c.tap.closePopup()) }
          |    }))
          |  }
          |}

@@ -222,11 +222,11 @@ class CardCatalogueSuite extends CatsEffectSuite {
           "tap.locks.lock" -> List(lock),
           "tap.locks.unlock" -> List(lock),
           "tap.locks.openLatch" -> List(lock),
-          "view.moreInfo" -> List("entity" -> List("Entity")),
-          "view.navigate" -> List("page" -> Nil),
-          "view.link" -> List("text" -> Nil),
-          "view.confirmPopup" -> List("text" -> Nil, "tap" -> List("Press")),
-          "view.closePopup" -> Nil,
+          "tap.moreInfo" -> List("entity" -> List("Entity")),
+          "tap.navigate" -> List("page" -> Nil),
+          "tap.link" -> List("text" -> Nil),
+          "tap.confirmPopup" -> List("text" -> Nil, "tap" -> List("Press")),
+          "tap.closePopup" -> Nil,
           // The author's own, whatever it is called.
           "dim" -> List(light, "number" -> Nil),
           "asked" -> List("page" -> Nil, "tap" -> List("Press"))

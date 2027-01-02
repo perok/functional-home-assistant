@@ -286,11 +286,11 @@ class NodeVariablesSuite extends munit.FunSuite {
       s"""local window = c.variable("window")
          |card = (c.column) {
          |  vars { window.defaultingTo("24h") }
-         |  children { c.button("Open", c.view.popup("help", $inPopup)) }
+         |  children { c.button("Open", c.tap.popup("help", $inPopup)) }
          |}
          |""".stripMargin
     )
-    val d = dashboard("""c.button("Close", c.view.closePopup())""")
+    val d = dashboard("""c.button("Close", c.tap.closePopup())""")
     assertEquals(d.validate(), Nil)
     assertEquals(
       d.varScopes

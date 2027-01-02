@@ -561,10 +561,10 @@ class CardEditsSuite extends munit.FunSuite {
       Arg.Switch(true),
       Arg.Switch(false),
       toggle("b"),
-      Arg.Call(Library, "view.navigate", List(Arg.Text("pkl-demo/x"))),
+      Arg.Call(Library, "tap.navigate", List(Arg.Text("pkl-demo/x"))),
       Arg.Call(
         Library,
-        "view.confirmPopup",
+        "tap.confirmPopup",
         List(Arg.Text("Sure?"), toggle("b"))
       ),
       Arg.Call("own.pkl", "mine", Nil),

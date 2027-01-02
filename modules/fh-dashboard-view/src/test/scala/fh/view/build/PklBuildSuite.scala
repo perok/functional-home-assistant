@@ -1209,7 +1209,7 @@ class PklBuildSuite extends munit.FunSuite {
         |    ["bare"] {
         |      card = (c.column) {
         |        children {
-        |          c.button("Open", c.view.popup("x", c.title("x")))
+        |          c.button("Open", c.tap.popup("x", c.title("x")))
         |          c.entitySlider(dump.lights.all.first)
         |        }
         |      }
@@ -1777,8 +1777,8 @@ class PklBuildSuite extends munit.FunSuite {
         |cardAmend = (c.entityCard(x)) { tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
         |cardCtor = new c.EntityCard { entity = x; tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
         |
-        |btnBuilder = c.button("Close", c.view.closePopup()).label("Dismiss")
-        |btnAmend = new c.Button { label = "Dismiss"; tapAction = c.view.closePopup() }
+        |btnBuilder = c.button("Close", c.tap.closePopup()).label("Dismiss")
+        |btnAmend = new c.Button { label = "Dismiss"; tapAction = c.tap.closePopup() }
         |
         |sliderBuilder = c.entitySlider(x).label("Lamp").min(10).max(200)
         |sliderAmend = new c.EntitySlider { entity = x; label = "Lamp"; min = 10; max = 200 }
@@ -1827,8 +1827,8 @@ class PklBuildSuite extends munit.FunSuite {
         |// one), so it survives a span and composes with it rather than being
         |// replaced. A Pill defaults to it, the same self-defaulted-cell move.
         |hugged = c.entityCard(x).hug()
-        |pill = c.pill(c.view.navigate("under")).label("Underetasje")
-        |pillSized = c.pill(c.view.navigate("under")).label("Underetasje").columns(6)
+        |pill = c.pill(c.tap.navigate("under")).label("Underetasje")
+        |pillSized = c.pill(c.tap.navigate("under")).label("Underetasje").columns(6)
         |""".stripMargin
     )
     val result = evalProj(tmp, "probe.pkl")
@@ -2028,7 +2028,7 @@ class PklBuildSuite extends munit.FunSuite {
   ) {
     // `validate` refuses it, naming the slot (`SimpleReadsSuite`).
     def node(chain: String) = probeComponent(
-      s"""node = c.button("Go", c.view.navigate("x"))$chain"""
+      s"""node = c.button("Go", c.tap.navigate("x"))$chain"""
     )
     assert(
       node(""".secondary(c.attr("device_class"))""")
@@ -2057,13 +2057,13 @@ class PklBuildSuite extends munit.FunSuite {
     "a navigating button is an anchor: `href`, and no click of its own"
   ) {
     val nav =
-      probeComponent("""node = c.button("Home", c.view.navigate("other"))""")
+      probeComponent("""node = c.button("Home", c.tap.navigate("other"))""")
     // Relative, so it resolves against `<base href>` (ingress-safe).
     assertEquals(nav.valueSlots("href").literal, Some("d/other"))
     assert(!nav.valueSlots.contains("onclick"), clue = nav.valueSlots)
     assert(nav.valueSlots.contains("current"), clue = nav.valueSlots)
     val unlit = probeComponent(
-      """node = c.button("Home", c.view.navigate("other").unlit())"""
+      """node = c.button("Home", c.tap.navigate("other").unlit())"""
     )
     assertEquals(unlit.valueSlots("href").literal, Some("d/other"))
     assert(!unlit.valueSlots.contains("current"), clue = unlit.valueSlots)
