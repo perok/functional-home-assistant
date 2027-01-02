@@ -135,7 +135,9 @@ export function cardPanel(editor: Editor) {
     part("fh-editor").classList.toggle("moving", moving !== null)
   }
 
-  function view(form: boolean) {
+  /** Once what was pressed is in the text: one who types there before that has the change refused. */
+  async function view(form: boolean) {
+    await told
     asForm = form
     adding.close()
     if (panel.hidden) lay()
@@ -315,12 +317,12 @@ export function cardPanel(editor: Editor) {
     forget()
     show(null)
   })
-  views.text.addEventListener("click", () => {
-    view(false)
+  views.text.addEventListener("click", async () => {
+    await view(false)
     const at = item ?? place
     if (at) editor.toLine(at)
   })
-  views.form.addEventListener("click", () => view(true))
+  views.form.addEventListener("click", () => void view(true))
   part("fh-peek-edit").addEventListener("click", () => editor.pane("text"))
   part("fh-card-debug").addEventListener("click", () => {
     editor.pane("preview")

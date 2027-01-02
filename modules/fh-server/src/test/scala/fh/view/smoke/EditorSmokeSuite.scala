@@ -904,6 +904,38 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("the text is shown once a change on its way is in it") {
+    editing() { page =>
+      val text = page.locator(".cm-content")
+      val field = page.locator("#fh-set input[type=text]")
+      card(page, "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n})")
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      assertThat(field).hasValue("one")
+
+      var held = Option.empty[Route]
+      page.route(command(page, "set"), r => held = Some(r))
+      field.fill("first")
+      page.locator("#fh-card-line").click()
+      page.waitForCondition(() => held.isDefined)
+      assertThat(field).isVisible()
+      held.foreach(_.resume())
+      assertThat(field).isHidden()
+      assertThat(text).containsText("c.title(\"first\")")
+      // Typed at once, it takes nothing from what was set.
+      text.click()
+      page.keyboard().press("Control+End")
+      page.keyboard().`type`("// typed")
+      assertThat(text).containsText("// typed")
+      assertThat(text).containsText("c.title(\"first\")")
+    }
+  }
+
   test("what a picked card is given is changed in a form, and in the text") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

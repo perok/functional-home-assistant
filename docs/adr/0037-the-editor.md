@@ -219,6 +219,7 @@ makes it, the same as *Add…* has, and for each option it is given; each change
 - **A button is off where the card cannot have it done, and never because the server is at work.** Each change
   takes the server a few hundredths of a second, and what was off for that long only flickered, some
   buttons and not others. What is pressed meanwhile waits its turn, and is done to the text as it is then.
+  *Text* waits too, for the changes and not for the preview: typed in before them, the text has them refused.
   Until a card just tapped is looked up it is not known what it can have done, so they are off, and look it
   only where that takes long.
 - **What is done to a card is over the text, and nothing to press is over the preview**, which is for looking and
