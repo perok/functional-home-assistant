@@ -49,7 +49,7 @@ class AuthGateSuite extends DumpOnTimeout {
 
   /** The reason `require` is built from the route table's own `PartialFunction`
     * rather than from a finished `HttpRoutes`: a refused request must not reach
-    * the handler at all. `PUT /edit/file` writes to disk, so "run it, then
+    * the handler at all. `POST /edit/files` writes to disk, so "run it, then
     * decide" would save the file and then say no.
     */
   test("a refused request never runs the handler") {

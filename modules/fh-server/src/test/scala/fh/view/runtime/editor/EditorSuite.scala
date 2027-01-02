@@ -89,6 +89,26 @@ class EditorSuite extends munit.FunSuite {
   private def routes(ws: os.Path) =
     new EditorRoutes(ws, TestAuth.openGate).routes
 
+  private def post(
+      ws: os.Path,
+      files: (String, String)*
+  ): (Status, Json) =
+    routes(ws).orNotFound
+      .run(
+        Request[IO](Method.POST, uri"/edit/files").withEntity(
+          files
+            .map((file, text) =>
+              Json.obj("file" -> file.asJson, "text" -> text.asJson)
+            )
+            .asJson
+        )
+      )
+      .flatMap(resp =>
+        resp.bodyText.compile.string
+          .map(body => resp.status -> parse(body).getOrElse(Json.Null))
+      )
+      .unsafeRunSync()
+
   private def text(ws: os.Path, file: String): Option[String] =
     EditorFiles(ws).text(List(file)).unsafeRunSync()
 
@@ -120,35 +140,18 @@ class EditorSuite extends munit.FunSuite {
     // conservative superset (`PklBuild.fileImports`), so it is never wrong the
     // confident way.
     workspace { ws =>
-      def put(name: String, body: String) = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.PUT, Uri.unsafeFromString(s"/edit/file/$name"))
-            .withEntity(body)
-        )
-        .flatMap(resp =>
-          resp.body
-            .through(fs2.text.utf8.decode)
-            .compile
-            .string
-            .map(resp.status -> _)
-        )
-        .unsafeRunSync()
+      def put(name: String, body: String) = {
+        val (status, saved) = post(ws, name -> body)
+        status -> saved.hcursor.downN(0).get[Boolean]("used").toOption
+      }
 
-      val (entryStatus, entryBody) = put("site.pkl", "// the entrypoint")
+      val (entryStatus, entryUsed) = put("site.pkl", "// the entrypoint")
       assertEquals(entryStatus, Status.Ok)
-      assertEquals(
-        parse(entryBody).toOption
-          .flatMap(_.hcursor.get[Boolean]("used").toOption),
-        Some(true)
-      )
+      assertEquals(entryUsed, Some(true))
 
-      val (modStatus, modBody) = put("pkl-tabs.pkl", "// nothing names me")
+      val (modStatus, modUsed) = put("pkl-tabs.pkl", "// nothing names me")
       assertEquals(modStatus, Status.Ok)
-      assertEquals(
-        parse(modBody).toOption
-          .flatMap(_.hcursor.get[Boolean]("used").toOption),
-        Some(false)
-      )
+      assertEquals(modUsed, Some(false))
       // A note, not a gate: the bytes landed either way.
       assertEquals(os.read(ws / "pkl-tabs.pkl"), "// nothing names me")
     }
@@ -156,28 +159,16 @@ class EditorSuite extends munit.FunSuite {
 
   test("files sent together are all written, or none where one may not be") {
     workspace { ws =>
-      def post(files: (String, String)*) = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.POST, uri"/edit/files").withEntity(
-            files
-              .map((file, text) =>
-                Json.obj("file" -> file.asJson, "text" -> text.asJson)
-              )
-              .asJson
-          )
-        )
-        .flatMap(resp => resp.bodyText.compile.string.map(resp.status -> _))
-        .unsafeRunSync()
-
       val site = os.read(ws / "site.pkl")
       val (status, body) = post(
+        ws,
         "new.pkl" -> "// new",
         "lib/components.pkl" -> "// ours",
         "site.pkl" -> site
       )
       assertEquals(status, Status.Ok)
       assertEquals(
-        parse(body).toOption.get.asArray.get.toList
+        body.asArray.get.toList
           .map(f =>
             f.hcursor.get[String]("written").toOption.get ->
               f.hcursor.get[Boolean]("changed").toOption.get
@@ -191,9 +182,14 @@ class EditorSuite extends munit.FunSuite {
       assertEquals(os.read(ws / "lib" / "components.pkl"), "// ours")
 
       val (refused, why) =
-        post("new.pkl" -> "// newer", "../up.pkl" -> "", "lib/a/b.pkl" -> "")
+        post(
+          ws,
+          "new.pkl" -> "// newer",
+          "../up.pkl" -> "",
+          "lib/a/b.pkl" -> ""
+        )
       assertEquals(refused, Status.Forbidden)
-      assert(why.contains("../up.pkl, lib/a/b.pkl"), clue = why)
+      assert(why.noSpaces.contains("../up.pkl, lib/a/b.pkl"), clue = why)
       assertEquals(os.read(ws / "new.pkl"), "// new")
     }
   }
@@ -204,27 +200,22 @@ class EditorSuite extends munit.FunSuite {
     // Touching the file fires the watcher, which re-evaluates the site (seconds
     // on a Pi) and reloads every connected browser.
     workspace { ws =>
-      def put(name: String, body: String) = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.PUT, Uri.unsafeFromString(s"/edit/file/$name"))
-            .withEntity(body)
-        )
-        .flatMap(resp => resp.body.through(fs2.text.utf8.decode).compile.string)
-        .unsafeRunSync()
-
-      def changed(body: String) = parse(body).toOption
-        .flatMap(_.hcursor.get[Boolean]("changed").toOption)
+      def put(name: String, body: String) =
+        post(ws, name -> body)._2.hcursor
+          .downN(0)
+          .get[Boolean]("changed")
+          .toOption
 
       val target = ws / "pkl-tabs.pkl"
-      assertEquals(changed(put("pkl-tabs.pkl", "// first")), Some(true))
+      assertEquals(put("pkl-tabs.pkl", "// first"), Some(true))
       val afterFirst = os.mtime(target)
 
       // The mtime standing still is the half the watcher reads.
-      assertEquals(changed(put("pkl-tabs.pkl", "// first")), Some(false))
+      assertEquals(put("pkl-tabs.pkl", "// first"), Some(false))
       assertEquals(os.mtime(target), afterFirst)
       assertEquals(os.read(target), "// first")
 
-      assertEquals(changed(put("pkl-tabs.pkl", "// second")), Some(true))
+      assertEquals(put("pkl-tabs.pkl", "// second"), Some(true))
       assertEquals(os.read(target), "// second")
     }
   }
@@ -264,16 +255,7 @@ class EditorSuite extends munit.FunSuite {
 
   test("a file is read and written by any name that stays in its directory") {
     workspace { ws =>
-      def put(name: String) =
-        routes(ws).orNotFound
-          .run(
-            Request[IO](
-              Method.PUT,
-              Uri(path = path"/edit/file/" / name)
-            ).withEntity("// mine")
-          )
-          .unsafeRunSync()
-          .status
+      def put(name: String) = post(ws, name -> "// mine")._1
 
       List("første etasje.pkl", "gång-2.pkl").foreach { name =>
         assertEquals(put(name), Status.Ok, clue = name)
@@ -297,24 +279,14 @@ class EditorSuite extends munit.FunSuite {
       assert(text(ws, "PklProject").isDefined)
       assertEquals(text(ws, "PklProject.deps.json"), None)
 
-      val written = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.PUT, uri"/edit/file/PklProject")
-            .withEntity("amends \"edited\"")
-        )
-        .unsafeRunSync()
+      val (written, _) = post(ws, "PklProject" -> "amends \"edited\"")
       // `used` is false: the entrypoint does not import the manifest.
-      assertEquals(written.status, Status.Ok)
+      assertEquals(written, Status.Ok)
       assertEquals(os.read(ws / "PklProject"), "amends \"edited\"")
 
       // Generated, so a write would be undone by the next resolve.
-      val lockfile = routes(ws).orNotFound
-        .run(
-          Request[IO](Method.PUT, uri"/edit/file/PklProject.deps.json")
-            .withEntity("{}")
-        )
-        .unsafeRunSync()
-      assertEquals(lockfile.status, Status.Forbidden)
+      val (lockfile, _) = post(ws, "PklProject.deps.json" -> "{}")
+      assertEquals(lockfile, Status.Forbidden)
     }
   }
 }

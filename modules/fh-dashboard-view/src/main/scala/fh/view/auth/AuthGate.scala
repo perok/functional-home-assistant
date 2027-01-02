@@ -205,7 +205,7 @@ object AuthGate {
       pf: PartialFunction[Request[IO], IO[Response[IO]]]
   ): HttpRoutes[IO] =
     // Off the PartialFunction, not built `HttpRoutes`: matching must not run
-    // the handler, or an unauthorised `PUT /edit/file` writes before the no.
+    // the handler, or an unauthorised `POST /edit/files` writes before the no.
     HttpRoutes.of[IO] {
       case req if pf.isDefinedAt(req) =>
         gate.handleRequirement(req, requirement)(pf(req))
