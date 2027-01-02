@@ -25,7 +25,7 @@ class ChartTickSuite extends DumpOnTimeout {
        |
        |card = (c.column) {
        |  children {
-       |    c.history.chart(dump.entities.${sensor.dumpKey}).over((p) -> p.history.raw(1.h))
+       |    c.history.chart(dump.entities.${sensor.dumpKey}).window((p) -> p.history.raw(1.h))
        |  }
        |}
        |""".stripMargin

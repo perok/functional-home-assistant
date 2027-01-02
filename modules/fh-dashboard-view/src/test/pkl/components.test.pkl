@@ -605,12 +605,12 @@ facts {
   }
 
   ["a chart's window is picked with the providers imported or handed in, alike"] {
-    local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
-    local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
+    local imported = c.history.chart(power).window(p.history.statistics(7.d, "hour"))
+    local handed = c.history.chart(power).window((pr) -> pr.history.statistics(7.d, "hour"))
     imported.slotsByName["readings"].value.source.fetch == handed.slotsByName["readings"].value.source.fetch
     imported.slotsByName["readings"].value.source.fetch.input.window == p.history.statistics(7.d, "hour")
     // A function answering anything but a window is a type error, not a chart.
-    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.input.window)
+    module.catch(() -> c.history.chart(power).window((pr) -> "7d").slotsByName["readings"].value.source.fetch.input.window)
       .contains("Window")
   }
 
@@ -1041,7 +1041,7 @@ facts {
     // The same button with a SERVICE tap is fine, which is what makes the
     // check about the link rather than about `disabled`.
     c.entityButton(latchLock)
-      .tapAction(c.tap.locks.openDoor(latchLock))
+      .tapAction(c.tap.locks.unlatch(latchLock))
       .disabled(latchLock.state.isIn(List("opening")))
       .slotsByName["tapDisabled"].signal == slotMod.asHandler
   }
@@ -2265,7 +2265,7 @@ facts {
   }
 
   ["the latch ASKS before it opens; the confirmation is what posts lock/open"] {
-    local latch = c.domain.lock.openDoorButton(latchLock)
+    local latch = c.domain.lock.unlatchButton(latchLock)
     // The latch itself calls nothing — it opens a confirmation, which is the
     // whole point: releasing a latch opens a door.
     !popupMod.carried(latch).isEmpty
@@ -2292,7 +2292,7 @@ facts {
   }
 
   ["the latch is inert while the lock is mid-move — which the busy guard cannot see"] {
-    local latch = c.domain.lock.openDoorButton(latchLock)
+    local latch = c.domain.lock.unlatchButton(latchLock)
     // The OPENER's own reason: it opens a popup, so it has no call to carry one.
     local inert: simpleMod.Match = latch.slotsByName["disabled"].value.steps.toList().last
     latch.slotsByName["disabled"].value.source.of == "lock.latch"
@@ -2316,13 +2316,13 @@ facts {
     latch.slotsByName["disabled"].signal == slotMod.asHandler
   }
 
-  ["every card that sends openDoor refuses HA's canOpen states, not only the one it was written for"] {
+  ["every card that sends unlatch refuses HA's canOpen states, not only the one it was written for"] {
     // The refusal rides the CALL, so the property is about the call, whatever
     // carries it. On one card it guards only that card: on the opener alone,
     // the press inside — the one that posts `lock/open` — refused only a dead
     // lock.
-    local press = c.tap.locks.openDoor(latchLock)
-    local confirm = popupMod.carried(c.domain.lock.openDoorButton(latchLock)).first
+    local press = c.tap.locks.unlatch(latchLock)
+    local confirm = popupMod.carried(c.domain.lock.unlatchButton(latchLock)).first
       .children.toList().first.children.toList()
       .filter((n) -> n.card == "button" && n.declared.containsKey("tap"))
       .first

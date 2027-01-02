@@ -61,7 +61,7 @@ class HistoryChart extends nodeMod.Node {
   hidden entity: hass.SensorEntity
 
   /// The window drawn, written down or chosen by a node variable.
-  hidden over: historyProv.Over = historyProv.presets["24h"]
+  hidden window: historyProv.Over = historyProv.presets["24h"]
 
   /// The proportions, and how wide a popup makes the chart; the cell decides
   /// the pixels on screen. For a static chart also its SVG units: how large the
@@ -82,7 +82,7 @@ class HistoryChart extends nodeMod.Node {
   slots {
     when (static) {
       let (ofLine = line) let (ofFill = fill) chart.of(new slotMod.Reading {
-        source = new slotMod.FetchRead { fetch = historyProv.of(entity, over) }
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
         steps {
           (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
             style { line = ofLine; fill = ofFill }
@@ -91,7 +91,7 @@ class HistoryChart extends nodeMod.Node {
       })
     } else {
       readings.of(new slotMod.Reading {
-        source = new slotMod.FetchRead { fetch = historyProv.of(entity, over) }
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
         steps {
           new simpleMod.JsonStage {}
           new simpleMod.JsonTextStep {}
@@ -107,9 +107,9 @@ class HistoryChart extends nodeMod.Node {
   }
 
   /// A window from the providers, imported or handed in:
-  /// `.over((p) -> p.history.statistics(7.d, "hour"))`.
-  function over(w: providersMod.HistoryWindow): this =
-    (this) { over = providersMod.historyWindow(w) }
+  /// `.window((p) -> p.history.statistics(7.d, "hour"))`.
+  function window(w: providersMod.HistoryWindow): this =
+    (this) { window = providersMod.historyWindow(w) }
 
   /// Draw at `w`×`h` instead of the default — wider for a full-width panel,
   /// narrower so labels read larger on a small cell.
@@ -134,10 +134,10 @@ class HistoryChart extends nodeMod.Node {
 
   /// Read the window from the nearest [[chooser]] above this chart.
   function fromChooser(): this =
-    over(historyProv.chosen(windowVar, historyProv.presets))
+    window(historyProv.chosen(windowVar, historyProv.presets))
 }
 
-/// A chart of `e`'s last 24 hours — `.over((p) -> p.history.statistics(7.d,
+/// A chart of `e`'s last 24 hours — `.window((p) -> p.history.statistics(7.d,
 /// "hour"))` for any other window. A [[hass.SensorEntity]] because only a
 /// numeric one charts; [[hass.SensorEntity.isNumeric]] lets a composition ask
 /// before it draws.

@@ -39,7 +39,7 @@ class SelectSuite extends DumpOnTimeout {
        |    c.select(shade).options(List("24h", "7d")).style("dropdown")
        |    c.select(shade).options(List("24h", "7d")).style("cycle")
        |    // A reader: the server refuses a choice nothing on the page reads.
-       |    c.history.chart(dump.entities.${sensor.dumpKey}).over((p) -> p.history.chosen(shade, p.history.presets))
+       |    c.history.chart(dump.entities.${sensor.dumpKey}).window((p) -> p.history.chosen(shade, p.history.presets))
        |  }
        |}
        |""".stripMargin

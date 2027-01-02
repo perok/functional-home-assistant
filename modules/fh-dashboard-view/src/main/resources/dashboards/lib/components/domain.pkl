@@ -9,7 +9,7 @@ import "climate.pkl" as climateMod
 /// `c.domain.light.controls(l)`.
 hidden light: lightMod = lightMod
 
-/// `c.domain.lock.controls(l)`, `c.domain.lock.openDoorButton(l)`.
+/// `c.domain.lock.controls(l)`, `c.domain.lock.unlatchButton(l)`.
 hidden lock: lockMod = lockMod
 
 /// A heater or a thermostat: `c.domain.climate.controls(h)`, and

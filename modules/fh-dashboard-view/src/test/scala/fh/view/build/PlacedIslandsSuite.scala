@@ -415,7 +415,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     decodedSite(
       reading(
         """c.history.chart(dump.entities.sensor_outside_temp)
-          |  .over((p) -> p.history.chosen(mode, p.history.presets))""".stripMargin
+          |  .window((p) -> p.history.chosen(mode, p.history.presets))""".stripMargin
       )
     ).map(d => assertEquals(failures(d), Map.empty[String, String]))
   }

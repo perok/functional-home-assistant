@@ -45,17 +45,18 @@ function default(e: hass.Entity): core.TapAction =
 function activate(x: hass.Activatable): core.Call =
   (core.byDomain(x)!!) { label = x.friendly_name ?? x.entity_id }
 
-/// `service` on `target`, for any service with no typed verb here. The dump
-/// names every one there is, and the fields it takes:
+/// `service` on `target`, for any service with no typed verb here. Take it from
+/// `dump.services`, which has every one of this home and the fields it takes:
+/// the editor completes it, and a misspelt one does not build.
 ///
 ///     c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 30 } }, l)
 ///
 /// `.with(key, value)` sets one Home Assistant does not list.
 ///
-/// One the dump does not have, as a script written later or an integration not
-/// set up yet, is named: `c.tap.call("my_thing/do", l)`. Nothing checks the name
-/// before the press; the server's log says when Home Assistant has no such
-/// service.
+/// Write the name as text only for one the dump does not have, as a script
+/// written later or an integration not set up yet: `c.tap.call("my_thing/do", l)`.
+/// Nothing checks that before the press; the server's log says when Home
+/// Assistant has no such service.
 ///
 /// An area or floor reaches every entity HA puts there when the call runs, so
 /// a light added to the room later is included (issue #389). A set reaches the
@@ -70,8 +71,8 @@ function call(service: hass.ServiceName|hass.Service, target: core.Target|q.Enti
   core.call(service, lowered(target))
 
 /// `service`, for one that acts on nothing named:
-/// `c.tap.run(dump.services.homeassistant.restart)`. Ask first with
-/// `c.tap.confirmPopup`.
+/// `c.tap.run(dump.services.homeassistant.restart)`. From `dump.services`, or a
+/// name as text, as [[call]] says. Ask first with `c.tap.confirmPopup`.
 function run(service: hass.ServiceName|hass.Service): core.Call = core.run(service)
 
 const local function lowered(t: core.Target|q.EntitySet): core.Target =
@@ -108,8 +109,8 @@ class Locks {
   /// HA's `lock/open`: the door opens, not just unlocks. `open` itself is a Pkl
   /// keyword. Refused in HA's `canOpen` states (`hass/lock.pkl`) by every card
   /// that sends it.
-  @editorMod.InEditor { title = "Open the door" }
-  function openDoor(l: hass.LockEntity): core.Call =
+  @editorMod.InEditor { title = "Unlatch" }
+  function unlatch(l: hass.LockEntity): core.Call =
     (core.call("lock/open", l)) { disabledWhile = hassLock.CANNOT_OPEN.toListing(); icon = "mdi:door-open"; label = "Open" }
 }
 
