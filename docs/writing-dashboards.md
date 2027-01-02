@@ -194,8 +194,9 @@ brings the new one without touching your files.
   island with `access = c.access.admin`: a switch hidden on a
   page others may open can still be worked by someone who knows how.
 - **`admin/edit` is the editor**, a page of the add-on's own, for admins. It is there
-  while your site does not compile too, at `/d/admin/edit`. No island among
-  your site's own can have the key `admin`.
+  while your site does not compile too, at `/d/admin/edit`. *Home* in its corner
+  leads back to your start page. No island among your site's own can have the
+  key `admin`.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
 - **The editor can stand on a page of yours too**, with your bars around it:
