@@ -850,6 +850,37 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a change in the form says over the preview that it is being built") {
+    editingOn() { (page, ts) =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val field = page.locator("#fh-set input[type=text]")
+      val building = page.locator("#fh-building")
+      def tap(title: String): Unit = preview
+        .getByText(title)
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      card(page, "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n})")
+      page.locator("#fh-pick").click()
+      tap("one")
+      page.locator("#fh-card-form").click()
+      assertThat(field).hasValue("one")
+      assertThat(building).isHidden()
+
+      // The page hears late of the second text, which is the form's.
+      ts.stallStreamAt("built&quot;:2", 3.seconds).unsafeRunSync()
+      val _ = page.waitForResponse(
+        command(page, "write"),
+        () => { field.fill("first"); field.press("Tab") }
+      )
+      assertThat(building).isVisible()
+      // The page under it is still there to tap.
+      tap("two")
+      assertThat(preview.getByText("first").first).isVisible()
+      assertThat(building).isHidden()
+      assertThat(field).hasValue("two")
+    }
+  }
+
   test("what a picked card is given is changed in a form, and in the text") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

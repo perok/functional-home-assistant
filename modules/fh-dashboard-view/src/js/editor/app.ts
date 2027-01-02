@@ -196,7 +196,12 @@ dumpBtn.addEventListener("click", async () => {
 const previewSel = part<HTMLSelectElement>("fh-preview-slug")
 const previewFrame = part<HTMLIFrameElement>("fh-preview-frame")
 const previewLink = part<HTMLAnchorElement>("fh-preview-link")
-const draft = serversDraft(() => texts.unsaved(), (files) => command("write", { files }))
+const building = part("fh-building")
+const draft = serversDraft(
+  () => texts.unsaved(),
+  (files) => command("write", { files }),
+  (is) => { building.hidden = !is },
+)
 
 function loadPreview() {
   if (!draft.at || !previewSel.value) return

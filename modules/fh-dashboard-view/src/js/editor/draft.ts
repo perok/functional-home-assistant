@@ -6,7 +6,12 @@ export type Told = { draft: string; built: number; text: BuildError | null }
 type Texts = Record<string, string>
 
 /** The site with what is unsaved, which the server builds for this page of the editor alone. */
-export function draft(unsaved: () => Texts, write: (files: Texts) => Promise<{ number: number } | null>) {
+export function draft(
+  unsaved: () => Texts,
+  write: (files: Texts) => Promise<{ number: number } | null>,
+  // Whether the newest text is still to be built, whatever changed it.
+  building: (is: boolean) => void,
+) {
   // Where it is served, once the server has told.
   let at: string | null = null
   let error: BuildError | null = null
@@ -29,7 +34,15 @@ export function draft(unsaved: () => Texts, write: (files: Texts) => Promise<{ n
       if (!wrote && asked === texts) asked = null
       return wrote?.number ?? null
     })
+    building(true)
+    void tellBuilding()
     return sent
+  }
+
+  async function tellBuilding() {
+    const newest = sent
+    const number = await newest
+    if (newest === sent) building(number !== null && number > built)
   }
 
   return {
@@ -55,12 +68,14 @@ export function draft(unsaved: () => Texts, write: (files: Texts) => Promise<{ n
         done(!other && !error)
         return false
       })
-      if (!other) return false
-      at = told.draft
-      asked = "{}"
-      sent = Promise.resolve(0)
-      await send()
-      return true
+      if (other) {
+        at = told.draft
+        asked = "{}"
+        sent = Promise.resolve(0)
+        await send()
+      }
+      void tellBuilding()
+      return other
     },
   }
 }
