@@ -113,9 +113,10 @@ then have had to know to leave it out.
   is let go of after two idle minutes and before any whole site is evaluated.
 - **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
   cache. Text that does not build leaves the last that did, with the error under its line.
-- **The status bar says while the newest text is being built**, whatever changed it: typing, a form, a move
-  or *Undo*. It goes by the number of the text and not by the command that made the edit, which has ended
-  long before: that one only works out the text.
+- **The preview says while the newest text is being built**, over the page that is behind, whatever changed the
+  text: typing, a form, a move or *Undo*. It goes by the number of the text and not by the command that made
+  the edit, which has ended long before: that one only works out the text. The page under it still takes a
+  tap, and one that is quick, as most are but on a Pi, says nothing.
 - **It is the page's own provider's** (`p.editor`, `EditorProvider`, ADR 0031), and the editor's card shows
   that provider's answer: which draft it is, and why neither the site nor the unsaved text is built. So
   the editor is told on the page's stream and opens none itself: a browser has six connections for a
@@ -215,7 +216,7 @@ makes it, the same as *Add…* has, and for each option it is given; each change
   choice: what was chosen stays until another is picked, so a text half written never reaches the file.
 - **A card with no form says so in the form's place**: one in a loop or a function, as for moving it,
   or one made by no function of the list.
-- **What is done to a card is over the text, and nothing over the preview**, which is for looking and
+- **What is done to a card is over the text, and nothing to press is over the preview**, which is for looking and
   pointing: a panel there pushed the page down under the pointer. A pick leaves *Text* or *Form* as it
   was chosen, and brings the text to the card's line. Under the preview is a bar for what is done there:
   where a card is to go, and on a narrow page, where the text is another pane, what was picked.

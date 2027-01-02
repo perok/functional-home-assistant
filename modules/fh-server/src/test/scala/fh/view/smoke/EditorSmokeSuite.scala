@@ -850,14 +850,18 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a change in the form says that it is being built, until it is") {
+  test("a change in the form says over the preview that it is being built") {
     editingOn() { (page, ts) =>
-      val one = page.frameLocator("#fh-preview-frame").getByText("one").first
+      val preview = page.frameLocator("#fh-preview-frame")
       val field = page.locator("#fh-set input[type=text]")
-      val building = page.locator("#fh-status-draft")
-      card(page, "c.column(new {\n  c.title(\"one\")\n})")
+      val building = page.locator("#fh-building")
+      def tap(title: String): Unit = preview
+        .getByText(title)
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      card(page, "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n})")
       page.locator("#fh-pick").click()
-      one.click(new Locator.ClickOptions().setForce(true))
+      tap("one")
       page.locator("#fh-card-form").click()
       assertThat(field).hasValue("one")
       assertThat(building).isHidden()
@@ -868,12 +872,12 @@ class EditorSmokeSuite extends SmokeSuite {
         command(page, "write"),
         () => { field.fill("first"); field.press("Tab") }
       )
-      assertThat(building).hasText("Building the preview…")
       assertThat(building).isVisible()
-      assertThat(
-        page.frameLocator("#fh-preview-frame").getByText("first").first
-      ).isVisible()
+      // The page under it is still there to tap.
+      tap("two")
+      assertThat(preview.getByText("first").first).isVisible()
       assertThat(building).isHidden()
+      assertThat(field).hasValue("two")
     }
   }
 
