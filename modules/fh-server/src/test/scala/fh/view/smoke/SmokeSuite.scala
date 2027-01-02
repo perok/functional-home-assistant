@@ -209,7 +209,9 @@ abstract class SmokeSuite extends BrowserSuite {
     fontsLoaded(page)
     page.addStyleTag(
       new Page.AddStyleTagOptions().setContent(
-        "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}"
+        // A rule of its own: a browser without the pseudo drops the whole rule.
+        "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" +
+          "*::details-content{transition:none!important;animation:none!important}"
       )
     )
     ()

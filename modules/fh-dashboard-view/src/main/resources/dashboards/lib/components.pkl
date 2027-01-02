@@ -44,6 +44,7 @@ import "components/base/tabs.pkl" as tabsMod
 import "components/base/iff.pkl" as iffMod
 import "components/base/popup.pkl" as popupBase
 import "components/base/frame.pkl" as frameMod
+import "components/base/menu.pkl" as menuMod
 import "components/history.pkl" as historyMod
 import "components/islands.pkl" as islandsMod
 import "components/its.pkl" as itsMod
@@ -164,6 +165,7 @@ typealias Toggle = control.Toggle
 typealias Tabs = tabsMod.Tabs
 typealias Islands = islandsMod.Islands
 typealias Frame = frameMod.Frame
+typealias Menu = menuMod.Menu
 typealias If = iffMod.If
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
@@ -193,6 +195,10 @@ function grid(xs: Listing<nodeMod.LayoutNode>): layoutMod.Grid = layoutMod.grid(
 /// `c.card(new { c.title("Heating"); c.label("Away") })`.
 @editorMod.InEditor { title = "Group on a surface" }
 function card(xs: Listing<nodeMod.LayoutNode>): cardMod.Card = cardMod.card(xs)
+/// A round button with cards in a list under it, for the end of a bar:
+/// `c.title("Home").end(c.menu(new { c.button("Upstairs", c.view.navigate("upstairs")) }))`.
+@editorMod.InEditor { title = "Menu" }
+function menu(xs: Listing<nodeMod.LayoutNode>): menuMod.Menu = menuMod.menu(xs)
 /// Space that takes what its row or column leaves: `c.row(new { a; c.spacer; b })`.
 hidden spacer: nodeMod.LayoutNode = layoutMod.spacer
 /// `(c.tabs) { tabs { ["Lights"] { ... } } }`.

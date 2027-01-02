@@ -1,0 +1,52 @@
+/// A round button with a list of cards under it, for the end of a bar.
+module components.base.menu
+
+import "../../core/icon.pkl" as icons
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+const local glyphSlot: slotMod.Slot = slotMod.cssClass("glyph")
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
+
+/// The cards, hidden until the button is pressed. A press on one of them, or
+/// beside the list, closes it.
+class Menu extends nodeMod.Node {
+  card = "menu"
+  // A `<details>`, as a select's list is, so it opens with no script.
+  cardDef = new nodeMod.CardDef {
+    tag = "details"
+    classes = "fh-menu"
+    attrs = #"data-on:click__outside="el.open = false" data-on:keydown="evt.key === 'Escape' && (el.open = false)""#
+    template = #"<summary aria-label="\#(nameSlot)" title="\#(nameSlot)"><i class="\#(glyphSlot)" \#(glyphSlot.bind)></i></summary><div class="fh-menu-list" data-on:click="el.closest('details').open = false">\#(slotMod.childrenSlot)</div>"#
+    // The button looks like a round pill, and the list opens into the screen:
+    // from the start of a header to the right, and from the bottom bar upward.
+    css = """
+      .fh-menu{position:relative}
+      .fh-menu[open]{z-index:20}
+      .fh-menu>summary{display:flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;
+      inline-size:var(--fh-pill-size);block-size:var(--fh-pill-size);border-radius:50%;
+      background:var(--fh-surface);color:var(--fh-accent);box-shadow:var(--fh-raise)}
+      :is(.fh-card,.fh-popup) .fh-menu>summary{background:var(--fh-surface-alt);box-shadow:none}
+      .fh-menu>summary::-webkit-details-marker{display:none}
+      .fh-menu>summary>i{font-size:1.5rem;line-height:1}
+      .fh-menu-list{position:absolute;inset-block-start:calc(100% + .25rem);inset-inline-end:0;
+      display:flex;flex-direction:column;min-inline-size:12rem;padding:.25rem;border-radius:1.25rem;
+      background:var(--fh-surface);color:var(--fh-text);box-shadow:0 .25rem 1rem rgba(0,0,0,.25)}
+      .fh-head-start .fh-menu-list{inset-inline:0 auto}
+      .fh-frame-bottom .fh-menu-list{inset-block:auto calc(100% + .25rem)}
+      .fh-menu-list>*{--fh-cell-width:100%;--fh-cell-flex:0 0 auto;--fh-cell-align-self:stretch}
+      .fh-menu-list .fh-cell.fh-press:not(.fh-active,.fh-current-dashboard){background:none;box-shadow:none}
+      """
+  }
+  layoutClasses { "fh-hug" }
+  hidden icon: icons.Icon = "mdi:menu"
+  /// What a screen reader calls the button, which shows no text.
+  hidden name: String = "Menu"
+  slots {
+    slotMod.liveClass(glyphSlot, icons.glyph(icon))
+    nameSlot.of(name)
+  }
+  function icon(i: icons.Icon): this = (this) { icon = i }
+}
+
+function menu(xs: Listing<nodeMod.LayoutNode>): Menu = new Menu { children = xs }

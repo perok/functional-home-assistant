@@ -153,8 +153,11 @@ class GallerySuite extends SmokeSuite {
       List(HouseFixture.kitchenLight),
       others = List("home" -> entry("c.title(\"Home\")")),
       bars = """header = c.title("Upstairs")
-               |  .start(c.pill(c.view.navigate("home")).icon("mdi:arrow-left"))
-               |  .end(c.pill(c.view.popup("menu", c.title("Menu"))).icon("mdi:menu"))
+               |  .start(c.pill(c.view.navigate("home")).icon("mdi:home"))
+               |  .end(c.menu(new {
+               |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
+               |    c.iff(c.access.public).then(c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:stairs"))
+               |  }))
                |nav = c.row(new {
                |  c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
                |  c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-1").vertical().maxWidth("7rem")
@@ -164,7 +167,24 @@ class GallerySuite extends SmokeSuite {
       IO.blocking {
         ready(page)
         page.evaluate("() => window.scrollTo(0, 60)")
-        VisualSnapshot.check("page/bars", page.screenshot())
+        // A served workspace does not say which card is which.
+        seen += "menu"
+        val closed =
+          failure(VisualSnapshot.check("page/bars", page.screenshot()))
+        page.locator(".fh-menu>summary").click()
+        assertThat(page.locator(".fh-menu-list")).isVisible()
+        page.mouse().move(0, 0)
+        val open = failure(
+          VisualSnapshot.check(
+            "page/bars-menu",
+            page.screenshot(
+              new Page.ScreenshotOptions()
+                .setAnimations(ScreenshotAnimations.DISABLED)
+            )
+          )
+        )
+        val wrong = List(closed, open).flatten
+        assert(wrong.isEmpty, clue = wrong.mkString("\n"))
       }
     }
   }
