@@ -6,11 +6,11 @@
 #fh-editor { display: grid; grid-template: "files text preview" minmax(0, 1fr) "bar status preview" auto / 200px minmax(0, 1fr) 40%; height: 100% }
 #fh-files { grid-area: files; border-right: 1px solid #333; overflow: auto }
 .fh-hd { padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; border-bottom: 1px solid #333 }
-#fh-file-list { list-style: none; margin: 0; padding: 0 }
-#fh-file-list li { padding: 6px 10px; cursor: pointer; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#fh-file-list li:hover { background: #2a2d2e }
-#fh-file-list li.active { background: #37373d; color: #fff }
-#fh-file-list li.aux { color: #9aa; padding-left: 20px }
+#fh-files ul { list-style: none; margin: 0; padding: 0 }
+#fh-files li { padding: 6px 10px; cursor: pointer; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#fh-files li:hover { background: #2a2d2e }
+#fh-files li.active { background: #37373d; color: #fff }
+#fh-files li.aux { color: #9aa; padding-left: 20px }
 .unsaved::after { content: " ●" / " unsaved" }
 #fh-dump-refresh { display: block; width: calc(100% - 20px); margin: 10px; padding: 5px 8px; font-size: 12px; color: #ccc; background: #2a2d2e; border: 1px solid #444; border-radius: 3px; cursor: pointer }
 #fh-dump-refresh:hover { background: #37373d }
@@ -23,6 +23,8 @@
 #fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-form { display: block }
 #fh-main:is([data-view=form], :has(#fh-add:not([hidden]))) #fh-editor-host { visibility: hidden }
 #fh-add:not([hidden]) ~ * { display: none }
+#fh-read-only { flex: none; padding: 3px 8px; color: #e8d9a0; background: #4a3f12; border-radius: 3px }
+[data-view=form] #fh-definition { display: none }
 #fh-form-none { margin: 15vh auto 0; text-align: center; color: #aaa }
 #fh-editor-host .cm-editor { height: 100% }
 .cm-tooltip a { color: #4daafc }
@@ -122,7 +124,7 @@
   #fh-editor { grid-template: "pane" minmax(0, 1fr) "status" auto "bar" auto / minmax(0, 1fr) }
   #fh-files, #fh-main, #fh-preview { grid-area: pane; border: 0; visibility: hidden }
   [data-shows=files] #fh-files, [data-shows=text] #fh-main, [data-shows=preview] #fh-preview { visibility: visible }
-  #fh-file-list li { padding-block: 12px }
+  #fh-files li { padding-block: 12px }
   #fh-bar { border: 0 }
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
   #fh-home { flex: 1; padding: 2px 0 0; font-size: 14px }

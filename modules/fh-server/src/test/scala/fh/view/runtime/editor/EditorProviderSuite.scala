@@ -408,6 +408,47 @@ class EditorProviderSuite extends CatsEffectSuite {
       }
   }
 
+  test(
+    "the library and the dump are read as an import names them, and not written"
+  ) {
+    asking { a =>
+      def text(file: String) =
+        a.run("open", "file" -> file.asJson)
+          .map(_.hcursor.get[String]("text").toOption)
+      for {
+        facade <- text("@fh-dashboard/components.pkl")
+        inside <- text("@fh-dashboard/components/entity.pkl")
+        dump <- text("@fh-home/dump.pkl")
+        none <- List(
+          "@fh-dashboard/../components.pkl",
+          "@fh-dashboard",
+          "@other/components.pkl"
+        ).traverse(text)
+        saved <- a
+          .run(
+            "save",
+            "file" -> "@fh-dashboard/components.pkl".asJson,
+            "text" -> "mine".asJson,
+            "replaces" -> facade.asJson
+          )
+          .attempt
+      } yield {
+        assertEquals(
+          facade.map(_.linesIterator.toList),
+          Some(
+            os.read
+              .lines(os.resource / "dashboards" / "lib" / "components.pkl")
+              .toList
+          )
+        )
+        assert(inside.exists(_.contains("function entityCard(")))
+        assert(dump.exists(_.contains("light_kitchen")), clue = dump)
+        assertEquals(none.flatten, Nil)
+        assert(saved.isLeft)
+      }
+    }
+  }
+
   test("a file is one the workspace names, and never a path to one") {
     asking(a =>
       a.run(

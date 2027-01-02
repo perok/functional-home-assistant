@@ -8,7 +8,10 @@ import { buildMessages, lineOf, type Place, showPlaces } from "./build"
 import { pklHighlighting } from "./highlight"
 
 /** `saved` is the text the server has; `left`, the editor as it was when another file was opened over unsaved text. */
-type Opened = { name: string; saved: Text; left: EditorState }
+type Opened = { name: string; readOnly: boolean; saved: Text; left: EditorState }
+
+/** A file, and what the language server calls it. */
+export type Openable = { name: string; uri: string; readOnly?: boolean }
 
 /** `now`: what another program wrote there since, and nothing was saved. */
 export type Saved = { now: string } | { changed: boolean; used: boolean }
@@ -19,8 +22,8 @@ type Page = {
   host: HTMLElement
   /** The file as it is on the server's disk, or null where it cannot be had. */
   load: (name: string) => Promise<string | null>
-  /** The language server's part in a file at `path`. */
-  help: (path: string) => Extension
+  /** The language server's part in the file at `uri`. */
+  help: (uri: string) => Extension
   say: (message: string) => void
   /** What is unsaved may be another, or the file shown is. */
   marked: () => void
@@ -42,6 +45,14 @@ function difference(from: Text, to: Text) {
   while (end < most - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
   return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) }
 }
+
+/** Nothing changes the text, a command of the language server's neither. It has a cursor, to ask about what is
+ *  there, which would bring up a phone's keyboard. */
+const READ_ONLY = [
+  EditorState.readOnly.of(true),
+  EditorState.changeFilter.of(() => false),
+  EditorView.contentAttributes.of({ inputmode: "none", "aria-readonly": "true" }),
+]
 
 /** The files' texts: the one shown, and those with unsaved text. */
 export function texts(page: Page) {
@@ -66,6 +77,8 @@ export function texts(page: Page) {
   let current: Opened | null = null
   let opening: string | null = null
   const unsaved = new Map<string, Opened>()
+  /** Where the cursor was in each file left. */
+  const places = new Map<string, number>()
 
   // Guarded: a broken editor must never blank the file tree / preview.
   let view: EditorView | null = null
@@ -97,6 +110,8 @@ export function texts(page: Page) {
   return {
     /** The name of the file shown. */
     get shown() { return current?.name ?? null },
+    get readOnly() { return current?.readOnly ?? false },
+    get view() { return view },
     get anyUnsaved() { return unsaved.size > 0 },
     isUnsaved: (name: string) => unsaved.has(name),
     unsaved: () => Object.fromEntries([...unsaved].map(([name, file]) => [name, now(file).toString()])),
@@ -106,7 +121,7 @@ export function texts(page: Page) {
       return (file ? now(file) : await onDisk(name))?.toString() ?? null
     },
 
-    async open({ name, path }: { name: string; path: string }) {
+    async open({ name, uri, readOnly = false }: Openable) {
       if (!view) return
       opening = name
       let file = unsaved.get(name)
@@ -114,8 +129,8 @@ export function texts(page: Page) {
         const text = await page.load(name)
         if (opening !== name) return
         if (text === null) { page.say("could not load " + name); return }
-        const left = stateOf(text, page.help(path))
-        file = { name, saved: left.doc, left }
+        const left = stateOf(text, [page.help(uri), readOnly ? READ_ONLY : []])
+        file = { name, readOnly, saved: left.doc, left }
       }
       // CodeMirror throws where a message closes in another state than it opened in.
       const messages = view.dom.querySelectorAll<HTMLElement>(".cm-dialog-close")
@@ -124,11 +139,19 @@ export function texts(page: Page) {
         await new Promise((closed) => setTimeout(closed))
         if (opening !== name) return
       }
-      if (current) current.left = view.state
+      if (current) {
+        current.left = view.state
+        places.set(current.name, view.state.selection.main.head)
+      }
       current = file
       view.setState(file.left)
       // It may have been left before the colours were loaded.
       view.dispatch({ effects: coloursComp.reconfigure(colours) })
+      const place = places.get(name)
+      if (place !== undefined) {
+        const at = Math.min(place, view.state.doc.length)
+        view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
+      }
       mark(file)
       page.opened()
       view.focus()
@@ -137,7 +160,7 @@ export function texts(page: Page) {
     /** Takes what was saved elsewhere since, unless what is here is unsaved. */
     async refresh() {
       const file = current
-      if (!file || !view) return
+      if (!file || !view || file.readOnly) return
       const disk = await onDisk(file.name)
       if (!disk || file !== current || unsaved.has(file.name) || disk.eq(file.saved)) return
       view.dispatch({ changes: difference(view.state.doc, disk) })

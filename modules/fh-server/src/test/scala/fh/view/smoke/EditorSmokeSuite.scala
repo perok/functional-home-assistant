@@ -8,7 +8,11 @@ import com.microsoft.playwright.{
   WebSocketFrame,
   WebSocketRoute
 }
-import com.microsoft.playwright.options.{AriaRole, SelectOption}
+import com.microsoft.playwright.options.{
+  AriaRole,
+  KeyboardModifier,
+  SelectOption
+}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.build.AdminSite
 import fh.view.runtime.TestServer
@@ -524,6 +528,67 @@ class EditorSmokeSuite extends SmokeSuite {
       page.keyboard().press("Control+s")
       assertThat(page.locator("#fh-status-msg")).containsText("saved")
       assertThat(unsaved).hasCount(0)
+    }
+  }
+
+  test("a name leads to where it is written, in the library too") {
+    editing() { page =>
+      val shown = page.locator("#fh-status-file")
+      val readOnly = page.locator("#fh-read-only")
+      val definition = page.locator("#fh-definition")
+      def word(text: String): Locator =
+        page
+          .locator(".cm-line span", Page.LocatorOptions().setHasText(text))
+          .last()
+      val line = page.locator(".cm-activeLine")
+      assertThat(definition).isVisible()
+
+      word("entityCard").click()
+      page.keyboard().press("F12")
+      assertThat(shown).hasText("@fh-dashboard/components.pkl")
+      assertThat(line).containsText("function entityCard(")
+      assertThat(readOnly).isVisible()
+
+      // On from there, as a phone asks.
+      line.locator(".hl-function").last().click()
+      definition.click()
+      assertThat(shown).hasText("@fh-dashboard/components/entity.pkl")
+
+      page.locator(".hl-comment").first().click()
+      definition.click()
+      assertThat(page.locator("#fh-status-msg"))
+        .containsText("nothing is known")
+
+      val text = page.locator(".cm-content").textContent()
+      line.click()
+      page.keyboard().`type`("mine")
+      page.keyboard().press("Backspace")
+      page.keyboard().press("Control+s")
+      assertThat(page.locator("#fh-status-msg"))
+        .containsText("cannot be changed")
+      assertEquals(page.locator(".cm-content").textContent(), text)
+      assertThat(page.locator("#fh-files li.unsaved")).hasCount(0)
+      assertThat(page.locator("#fh-library-list li")).hasCount(2)
+
+      // Back to where it was left, by the list.
+      page.locator("#fh-file-list li[data-name='home-entry.pkl']").click()
+      assertThat(readOnly).isHidden()
+      assertThat(line).containsText("c.entityCard")
+
+      word("light_kitchen").click(
+        Locator
+          .ClickOptions()
+          .setModifiers(List(KeyboardModifier.CONTROL).asJava)
+      )
+      assertThat(shown).hasText("@fh-home/dump.pkl")
+      assertThat(line).containsText("light_kitchen")
+
+      // One of the author's own can be written in.
+      page.locator("#fh-file-list li[data-name='site.pkl']").click()
+      word("home-entry.pkl").click()
+      page.keyboard().press("F12")
+      assertThat(shown).hasText("home-entry.pkl")
+      assertThat(readOnly).isHidden()
     }
   }
 

@@ -224,6 +224,10 @@ brings the new one without touching your files.
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
+- **The editor goes to where a name is written**: put the cursor on `c.entityCard` or
+  `dump.entities.light_kitchen` and press F12 or *Definition*, or hold Ctrl (Cmd on a
+  Mac) and click it. That opens the library's own files too, and the list of what your home has.
+  Those are for reading, and are listed under *Library* below your own.
 - **The editor moves and removes a card**: press *Pick a card* and tap one in the preview.
   The text goes to its line, and what can be done to it is above the text; on a phone,
   press *Edit* under the preview to get there. ↑ and ↓ move it past the card before or after it in the text, with the comments

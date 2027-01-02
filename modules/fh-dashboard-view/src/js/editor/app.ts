@@ -7,9 +7,9 @@ import { cardPanel, type Can, type Pane, type Put, type Written } from "./card"
 import { part, tree } from "./dom"
 import { draft as serversDraft, type Told as DraftTold } from "./draft"
 import type { FhEditor } from "./element"
-import { languageServer, type LspState } from "./lsp"
+import { fileUri, languageServer, type LspState } from "./lsp"
 import type { FromPreview, ToPreview } from "./messages"
-import { type Saved, texts as openTexts } from "./texts"
+import { type Openable, type Saved, texts as openTexts } from "./texts"
 
 /** A file of the workspace, and when it was last saved. */
 type Source = { name: string; path: string; kind: string; changed: number }
@@ -54,7 +54,14 @@ const LSP_SAYS: Record<LspState, string> = {
   blocked: "Pkl help is blocked: the proxy in front of the add-on has to let WebSockets through",
   none: "no Pkl help on this server",
 }
-const help = languageServer((state) => { statusLsp.textContent = LSP_SAYS[state] })
+const definitionButton = part<HTMLButtonElement>("fh-definition")
+const help = languageServer(
+  (state) => {
+    statusLsp.textContent = LSP_SAYS[state]
+    definitionButton.hidden = state !== "ready"
+  },
+  { display, say: setMsg },
+)
 
 const saveButton = part<HTMLButtonElement>("fh-save")
 const undoButton = part<HTMLButtonElement>("fh-undo")
@@ -72,7 +79,7 @@ const texts = openTexts({
 
 /** Which file is shown, and which have unsaved text. */
 function tellTexts() {
-  tree.querySelectorAll<HTMLElement>("#fh-file-list li").forEach((li) => {
+  tree.querySelectorAll<HTMLElement>("#fh-files li").forEach((li) => {
     li.classList.toggle("unsaved", texts.isUnsaved(li.dataset.name!))
     li.classList.toggle("active", li.dataset.name === texts.shown)
   })
@@ -81,11 +88,13 @@ function tellTexts() {
   statusFile.classList.toggle("unsaved", unsaved)
   saveButton.disabled = !unsaved
   undoButton.disabled = !texts.canUndo
+  part("fh-read-only").hidden = !texts.readOnly
 }
 
 addEventListener("beforeunload", (e) => { if (texts.anyUnsaved) e.preventDefault() })
 addEventListener("focus", () => { if (tree.isConnected) void texts.refresh() })
 undoButton.addEventListener("click", () => { if (texts.undo()) void draft.send() })
+definitionButton.addEventListener("click", () => { if (texts.view) help.toDefinition(texts.view) })
 
 /** To `text` in the file `name`, or to where it was; false where it is none of the files. */
 async function goToPlace(name: string, line: number, text?: string) {
@@ -105,8 +114,32 @@ async function toPlace(name: string, line: number, text?: string) {
 /** Shows the file `name`, if it is one of the files. */
 async function opened(name: string) {
   const file = files.find((f) => f.name === name)
-  if (file && texts.shown !== name) await texts.open(file)
+  if (file && texts.shown !== name) await texts.open(own(file))
   return texts.shown === name
+}
+
+const own = (file: Source): Openable => ({ name: file.name, uri: fileUri(file.path) })
+
+/** The library's files and the dump, by the names an import has for them. The language server has unpacked
+ *  them (pkls) or names what is inside the archive (`…@<version>.zip!/…`, pkl-lsp). */
+const IN_PACKAGE = /\/(fh-dashboard|fh-home)@[^/]+\/([^@]+)$/
+
+/** Shows the file at an address of the language server's, where it is one the editor can. */
+async function display(uri: string) {
+  const path = decodeURIComponent(uri).replace(/^file:\/\//, "")
+  const mine = files.find((f) => f.path === path)
+  const [, pkg, inside] = path.match(IN_PACKAGE) ?? []
+  const file = mine ? own(mine) : pkg ? { name: `@${pkg}/${inside}`, uri, readOnly: true } : null
+  if (!file) { setMsg("the editor does not open " + path.split("/").pop()); return null }
+  show("text")
+  await card.asText()
+  if (texts.shown !== file.name) await texts.open(file)
+  if (texts.shown !== file.name) return null
+  if (file.readOnly && !library.some((f) => f.name === file.name)) {
+    library.push(file)
+    listLibrary()
+  }
+  return texts.view
 }
 
 // --- what is wrong with the site on disk, or with the text not yet there -----
@@ -135,6 +168,7 @@ function tellBuild() {
 async function save() {
   const name = texts.shown
   if (!name) return
+  if (texts.readOnly) { setMsg(name + " is the library's, and cannot be changed here"); return }
   setMsg("saving…")
   const saved = await texts.save((file) => command<Saved>("save", file))
   if (!saved) { setMsg("save failed"); return }
@@ -278,6 +312,23 @@ async function goToCard(slug: string, nodeId: string) {
 
 // --- file list -------------------------------------------------------------
 let files: Source[] = []
+/** What was gone to of the library. */
+const library: Openable[] = []
+
+function fileItem(file: Openable, text: string) {
+  const li = document.createElement("li")
+  li.textContent = text
+  li.title = li.dataset.name = file.name
+  li.addEventListener("click", async () => { show("text"); await card.asText(); void texts.open(file) })
+  return li
+}
+
+function listLibrary() {
+  part("fh-library").hidden = !library.length
+  part("fh-library-list").replaceChildren(...library.map((f) => fileItem(f, f.name.replace(/^@[^/]+\//, ""))))
+  tellTexts()
+}
+
 /** Also as one comes, goes or is saved while the editor is open. */
 async function tellFiles(told: Listing | { error: string }) {
   if (!("files" in told)) { setMsg("could not load the file list: " + told.error); return }
@@ -295,13 +346,10 @@ function list() {
   const list = part("fh-file-list")
   list.innerHTML = ""
   for (const f of files) {
-    const li = document.createElement("li")
-    li.textContent = f.name
-    li.dataset.name = f.name
+    const li = fileItem(own(f), f.name)
     // Dim what is not the entrypoint: the lib sources, PklProject, and the
     // modules the entrypoint imports.
     if (f.kind !== "entry") li.classList.add("aux")
-    li.addEventListener("click", async () => { show("text"); await card.asText(); void texts.open(f) })
     list.appendChild(li)
   }
   tellTexts()
@@ -324,7 +372,7 @@ async function begin() {
     files.find((f) => f.name === wanted) ||
     files.find((f) => f.kind === "entry") ||
     files[0]
-  if (first) await texts.open(first)
+  if (first) await texts.open(own(first))
 
   const line = parseInt(params.get("line") || "", 10)
   if (line > 0) texts.goTo(line)
