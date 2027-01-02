@@ -2316,6 +2316,11 @@ facts {
     latch.slotsByName["disabled"].signal == slotMod.asHandler
   }
 
+  ["a lock that cannot release its latch is refused, and told what it can do"] {
+    module.catch(() -> c.tap.locks.unlatch(plainLock)).contains("\(plainLock.entity_id) cannot release its latch; c.tap.locks.unlock")
+    module.catch(() -> c.domain.lock.unlatchButton(plainLock).declared).contains("cannot release its latch")
+  }
+
   ["every card that sends unlatch refuses HA's canOpen states, not only the one it was written for"] {
     // The refusal rides the CALL, so the property is about the call, whatever
     // carries it. On one card it guards only that card: on the opener alone,

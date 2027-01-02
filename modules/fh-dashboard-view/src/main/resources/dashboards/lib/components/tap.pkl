@@ -108,10 +108,12 @@ class Locks {
     (core.call("lock/unlock", l)) { disabledWhile = hassLock.CANNOT_UNLOCK.toListing(); icon = "mdi:lock-open-variant"; label = "Unlock" }
   /// HA's `lock/open`: the door opens, not just unlocks. `open` itself is a Pkl
   /// keyword. Refused in HA's `canOpen` states (`hass/lock.pkl`) by every card
-  /// that sends it.
-  @editorMod.InEditor { title = "Unlatch" }
+  /// that sends it, and by the build for a lock that has no such latch.
+  @editorMod.InEditor { title = "Unlatch (opens the door)" }
   function unlatch(l: hass.LockEntity): core.Call =
-    (core.call("lock/open", l)) { disabledWhile = hassLock.CANNOT_OPEN.toListing(); icon = "mdi:door-open"; label = "Open" }
+    if (!l.supportsOpen)
+      throw("c.tap.locks.unlatch: \(l.entity_id) cannot release its latch; c.tap.locks.unlock unlocks it.")
+    else (core.call("lock/open", l)) { disabledWhile = hassLock.CANNOT_OPEN.toListing(); icon = "mdi:door-open"; label = "Open" }
 }
 
 hidden locks: Locks = new {}
