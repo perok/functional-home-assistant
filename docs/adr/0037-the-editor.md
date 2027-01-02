@@ -85,6 +85,9 @@ page is the editor. It is there whatever `site.pkl` says, so a broken site is me
   As one `LiveSite`, every list of islands, reload and setting would have to leave it out.
 - **It is compiled at the first request**, since most starts of the add-on see none.
 - **It has no bar and loads nothing from another host**, theme and icon font included.
+- **The way out is the editor's own *Home***, a plain link to `/`: an installed app has no address bar, and
+  no bar of the workspace's is there. `/` is whatever the site's start page is, so it names no page
+  of a workspace, and while there is none it shows why.
 - **It is not there before the add-on has reached Home Assistant once**: no port is open until then. When
   Home Assistant goes away later, it stays.
 

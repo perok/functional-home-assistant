@@ -1411,6 +1411,20 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("the editor has a way to the start page, wide or narrow") {
+    editing() { page =>
+      val editor = page.url()
+      List(1200 -> 700, 390 -> 700).foreach { (w, h) =>
+        page.setViewportSize(w, h)
+        page.navigate(editor)
+        page.locator("#fh-home").click()
+        // In the same window: an installed app has no other way back.
+        assertThat(page.locator("article.fh-entity")).isVisible()
+        assertThat(page.locator("fh-editor")).hasCount(0)
+      }
+    }
+  }
+
   test("a narrow page shows one pane at a time, and saves from any") {
     editing() { page =>
       val panes = Map(

@@ -112,6 +112,7 @@
 :is(#fh-add, #fh-set) label [type=number] { width: 8em }
 #fh-bar { grid-area: bar; display: flex; border-right: 1px solid #333 }
 #fh-bar [data-pane] { display: none }
+#fh-home { display: flex; align-items: center; justify-content: center; padding-inline: 10px 0; font-size: 13px; color: #aaa; text-decoration: none }
 #fh-save { flex: 1; margin: 4px 10px; padding: 3px 8px; font: inherit; font-size: 13px; color: #fff; background: var(--accent); border: 0; border-radius: 3px; cursor: pointer }
 #fh-save:disabled { color: #888; background: #2a2d2e; cursor: default }
 
@@ -124,6 +125,7 @@
   #fh-file-list li { padding-block: 12px }
   #fh-bar { border: 0 }
   #fh-bar [data-pane] { display: block; flex: 1; height: 48px; font: inherit; font-size: 14px; color: #aaa; background: none; border: 0; border-top: 2px solid transparent; cursor: pointer }
+  #fh-home { flex: 1; padding: 2px 0 0; font-size: 14px }
   #fh-bar [aria-pressed=true] { color: #fff; border-color: #4daafc }
   #fh-editor #fh-peek:not([hidden]) { display: flex }
   :is(#fh-mode, #fh-card, #fh-peek, #fh-add, #fh-set) button, :is(#fh-add, #fh-set) :is(input, select) { min-width: 44px; min-height: 40px }
