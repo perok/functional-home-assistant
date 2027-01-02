@@ -1,7 +1,8 @@
+import type { Extension } from "@codemirror/state"
 import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client"
 
 /** What the page says of its language server. */
-export type LspState = "starting" | "ready" | "lost"
+export type LspState = "starting" | "ready" | "lost" | "none"
 
 // The client's own 3 s cover `initialize` too, and one that times out there
 // never asks again. pkl-lsp is a JVM started for this page: a Pi needs longer.
@@ -13,11 +14,13 @@ const RETRY_MIN = 1_000
 const RETRY_MAX = 30_000
 
 /**
- * The language server behind `url`, from `open` to `close`: a socket that closes
- * otherwise (a restart, a laptop asleep) is opened again, onto a new server,
- * which is told what is open. That one can have another address.
+ * The language server at the address told last, from `open` to `close`: a socket
+ * that closes otherwise (a restart, a laptop asleep) is opened again, onto a new
+ * server, which is told what is open. That one can have another address.
  */
-export function languageServer(url: () => string, on: (state: LspState) => void) {
+export function languageServer(on: (state: LspState) => void) {
+  let url: string | null = null
+  let wanted = false
   const client = new LSPClient({
     extensions: languageServerExtensions(),
     timeout: TIMEOUT,
@@ -31,7 +34,7 @@ export function languageServer(url: () => string, on: (state: LspState) => void)
   let again: ReturnType<typeof setTimeout> | undefined
   let now: WebSocket | null = null
   function open() {
-    const socket = (now = new WebSocket(url()))
+    const socket = (now = new WebSocket(url!))
     const handlers = new Set<(message: string) => void>()
     socket.onmessage = (e) => handlers.forEach((h) => h(e.data))
     socket.onopen = () => {
@@ -65,12 +68,27 @@ export function languageServer(url: () => string, on: (state: LspState) => void)
     client.disconnect()
     socket?.close()
   }
+  function start() {
+    on("starting")
+    open()
+  }
   return {
-    client,
-    open() {
-      on("starting")
-      open()
+    /** Its part in the editor of a file, none where there is no server. */
+    plugin: (path: string): Extension => (url ? client.plugin("file://" + encodeURI(path), "pkl") : []),
+    /** Null where the server has none to tell of. */
+    at(address: string | null) {
+      const first = !url
+      url = address ?? url
+      if (!url) on("none")
+      else if (first && wanted) start()
     },
-    close,
+    open() {
+      wanted = true
+      if (url) start()
+    },
+    close() {
+      wanted = false
+      close()
+    },
   }
 }
