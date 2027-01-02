@@ -17,7 +17,8 @@ Install [rustup](https://rustup.rs), edit, then:
 modules/minify-wasm/rust/build.sh
 ```
 
-Commit `minify.wasm` with the source. CI builds it again and fails if the bytes differ. The same
+Commit `minify.wasm` with the source. CI builds it again and fails if the bytes differ, keeping its
+own as an artifact of the run: for Dependabot's monthly update of the crates, commit that one. The same
 source gives the same bytes in any folder; the compiler's exact version is in
 `rust/rust-toolchain.toml` and every crate's in `Cargo.lock`.
 
