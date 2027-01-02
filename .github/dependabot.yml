@@ -24,6 +24,17 @@ updates:
         patterns:
           - "*"
 
+  # The CSS and JS minifier. Its pull request is red until `minify.wasm` is built
+  # again, which the `minify-wasm` workflow does and keeps as an artifact.
+  - package-ecosystem: cargo
+    directory: /modules/minify-wasm/rust
+    schedule:
+      interval: "monthly"
+    groups:
+      whole:
+        patterns:
+          - "*"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

@@ -24,3 +24,9 @@ jobs:
         run: |
           sha256sum modules/minify-wasm/minify.wasm
           git diff --exit-code --stat -- modules/minify-wasm/minify.wasm
+      # To commit in its place, where there is no Rust to build it with.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: minify.wasm
+          path: modules/minify-wasm/minify.wasm
