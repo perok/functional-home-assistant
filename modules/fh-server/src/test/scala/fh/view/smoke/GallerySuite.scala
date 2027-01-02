@@ -137,6 +137,38 @@ class GallerySuite extends SmokeSuite {
     }
   }
 
+  test("the bars round a page look right, over what scrolls under them") {
+    def entry(cards: String) =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |access = c.access.public
+         |card = c.column(new { $cards })
+         |""".stripMargin
+    val served = TestServer.servedWorkspace(
+      "upstairs",
+      entry(
+        "for (_ in IntSeq(1, 6)) { c.entityCard(dump.entities.light_kitchen) }"
+      ),
+      List(HouseFixture.kitchenLight),
+      others = List("home" -> entry("c.title(\"Home\")")),
+      bars = """header = c.title("Upstairs")
+               |  .start(c.pill(c.view.navigate("home")).icon("mdi:arrow-left"))
+               |  .end(c.pill(c.view.popup("menu", c.title("Menu"))).icon("mdi:menu"))
+               |nav = c.row(new {
+               |  c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+               |  c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-1").vertical().maxWidth("7rem")
+               |}).justify("center")""".stripMargin
+    )
+    withPageOn(served, Some(480 -> 480)) { (page, _) =>
+      IO.blocking {
+        ready(page)
+        page.evaluate("() => window.scrollTo(0, 60)")
+        VisualSnapshot.check("page/bars", page.screenshot())
+      }
+    }
+  }
+
   List[(String, FixtureEntries.Entry, Page => Locator)](
     (
       "more-info",
