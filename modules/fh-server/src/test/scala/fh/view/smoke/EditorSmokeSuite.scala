@@ -871,6 +871,42 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  private def addOption(form: Locator, name: String): Unit = {
+    form.getByText("Add an option").click()
+    form.locator(s".offers [data-name=$name]").click()
+  }
+
+  test("options and choices say what they are for") {
+    editing() { page =>
+      val form = page.locator("#fh-set")
+      card(
+        page,
+        "c.column(new {\n  c.title(\"told\")\n  c.entityCard(dump.entities.light_kitchen)\n})"
+      )
+      page.locator("#fh-pick").click()
+      val preview = page.frameLocator("#fh-preview-frame")
+      assertThat(preview.getByText("told").first).isVisible()
+      preview
+        .getByText("Kitchen")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      val offer = form.locator(".offers [data-name=textOverflow]")
+      assertThat(offer).isHidden()
+      form.getByText("Add an option").click()
+      assertThat(offer.locator("small")).not().isEmpty()
+      offer.click()
+      assertThat(offer).isHidden()
+      assertThat(form.locator(".more .choice"))
+        .containsText("slides one line by exactly what does not fit")
+      form.locator(".more select").selectOption("scroll")
+      form.locator(".more button").click()
+      assertThat(page.locator(".cm-content"))
+        .containsText(".textOverflow(\"scroll\")")
+      assertThat(form.locator(".option select")).hasValue("scroll")
+    }
+  }
+
   test("a yes or no is a switch, and is on where it is added") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")
@@ -888,7 +924,7 @@ class EditorSmokeSuite extends SmokeSuite {
         .first
         .click(new Locator.ClickOptions().setForce(true))
       page.locator("#fh-card-form").click()
-      form.locator("> select").selectOption("busyVisual")
+      addOption(form, "busyVisual")
       assertThat(switch).isChecked()
       form.locator(".more button").click()
       assertThat(text).containsText("light_kitchen).busyVisual(true)")
@@ -978,6 +1014,7 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(offers).hasCount(50)
       field.fill("lamp 33")
       assertThat(offers).hasText("Lamp 33 (light.lamp_33)")
+      assertThat(offers.locator("b")).hasText("light")
       // Looking is no choice.
       page.keyboard().press("Escape")
       assertThat(field).hasValue("Kitchen (light.kitchen)")
@@ -1251,16 +1288,15 @@ class EditorSmokeSuite extends SmokeSuite {
       // Options: added as calls, changed, and taken out again.
       tap("second")
       assertThat(fields).hasValue("second")
-      val more = form.locator("> select")
       val add = form.locator(".more button")
-      more.selectOption("icon")
+      addOption(form, "icon")
       assertThat(add).isDisabled()
       fields.last.fill("mdi:fan")
       add.click()
       assertThat(text).containsText("(\"home\")).icon(\"mdi:fan\")")
       assertThat(preview.locator("i.mdi-fan").first).isVisible()
-      assertThat(more.locator("option[value=icon]")).hasCount(0)
-      more.selectOption("vertical")
+      assertThat(form.locator(".offers [data-name=icon]")).hasCount(0)
+      addOption(form, "vertical")
       add.click()
       assertThat(text).containsText(".icon(\"mdi:fan\").vertical()")
       options.first.locator("input").fill("mdi:lamp")
@@ -1418,7 +1454,7 @@ class EditorSmokeSuite extends SmokeSuite {
 
       // Its fields are drawn anew by another option, so until then none is typed in.
       held("option") {
-        form.locator("> select").selectOption("icon")
+        addOption(form, "icon")
         form.locator(".more input").fill("mdi:fan")
         form.locator(".more button").click()
         assertThat(title).isDisabled()

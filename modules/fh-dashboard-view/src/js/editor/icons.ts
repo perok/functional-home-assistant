@@ -1,6 +1,7 @@
 import fontUrl from "@mdi/font/fonts/materialdesignicons-webfont.woff2?url"
 import metaUrl from "@mdi/svg/meta.json?url"
 import type { Option } from "./combo"
+import { el } from "./dom"
 
 /** What of an icon's record is read here. */
 type Icon = { name: string; codepoint: string; aliases: string[]; tags: string[] }
@@ -22,6 +23,13 @@ async function load(): Promise<Option[]> {
 }
 
 let loaded: Promise<Option[]> | null = null
+
+/** An icon by its name, there once the icons are. */
+export function iconOf(name: string) {
+  const icon = el("i", { ariaHidden: "true" })
+  allIcons().then((all) => { icon.dataset.glyph = all.find((o) => o.value === name)?.glyph ?? "" }, console.warn)
+  return icon
+}
 
 /** Every icon there is, fetched when first asked for, and again after it failed. */
 export const allIcons = () => (loaded ??= load().catch((e) => { loaded = null; throw e }))

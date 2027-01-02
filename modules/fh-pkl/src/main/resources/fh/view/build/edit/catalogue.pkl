@@ -6,6 +6,7 @@ module fhCatalogue
 import "pkl:reflect"
 import "@fh-dashboard/components.pkl" as c
 import "@fh-dashboard/hass.pkl" as hass
+import "@fh-dashboard/hass/icons.pkl" as hassIcons
 import "@fh-dashboard/core/editor.pkl" as editorMod
 import "@fh-dashboard/core/icon.pkl" as icons
 import "@fh-dashboard/core/node.pkl" as nodeMod
@@ -18,6 +19,8 @@ class Input {
   /// The classes an entity, or a tap, has to be of one of.
   of: List<String>?
   choices: List<String>?
+  /// What the choices are, where they have a name of their own that says it.
+  doc: String?
 }
 
 class Parameter {
@@ -93,7 +96,9 @@ local function inputOf(t: reflect.Type): Input? =
       if (r is reflect.TypeAlias)
         if (r == reflect.TypeAlias(icons.Icon)) new { kind = "icon" }
         else if (r == reflect.TypeAlias(tapMod.PagePath)) new { kind = "page" }
-        else inputOf(r.referent)
+        else
+          let (i = inputOf(r.referent))
+            if (i?.kind == "choice") (i!!) { doc = r.docComment } else i
       else if (r is reflect.Class) ofClass(r)
       else null
   else null
@@ -159,7 +164,12 @@ function optionsOf(m: Module): Map<String, List<Option>> =
     .toMap((cls) -> keyOf(cls), (cls) -> methodsOf(cls)
       .filter((o) -> offered(o) && o.returnType is reflect.ThisType)
       .distinctBy((o) -> o.name)
-      .map((o) -> new Option { name = o.name; doc = o.docComment ?? ""; takes = parametersOf(o) })
+      .map((o) -> new Option {
+        name = o.name
+        // What it sets says what that is, and the function how to write it.
+        doc = List(cls.allProperties.getOrNull(o.name)?.docComment, o.docComment).filterNonNull().join("\n\n")
+        takes = parametersOf(o)
+      })
       .filter((o) -> askable(o.takes)))
 
 local function keyOf(cls: reflect.Class): String = "\(cls.enclosingDeclaration.uri)#\(cls.name)"
@@ -215,6 +225,8 @@ entities = membersOf(dump.entities).entries.map((e) -> new Dynamic {
   key = e.key
   id = (e.value as hass.Entity).entity_id
   name = (e.value as hass.Entity).friendly_name ?? id
+  // Not its own, which may be another by the minute.
+  icon = (hassIcons.ours.getOrNull((e.value as hass.Entity).domain) ?? (e.value as hass.Entity).haIcon)?.default
   classes = classesOf(reflect.Class((e.value as hass.Entity).getClass()))
 })
 areas = membersOf(dump.areas).entries.map((e) -> new Dynamic { key = e.key; name = (e.value as hass.Area).area_name })

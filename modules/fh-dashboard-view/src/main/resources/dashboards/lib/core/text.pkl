@@ -11,8 +11,9 @@ import "slot.pkl" as slotMod
 /// `wrap` takes another line (breaking inside a word if it must, for an entity
 /// id). `clip` cuts one line with an ellipsis, the default, so a grid of cards
 /// stays a grid. `scroll` slides one line by exactly what does not fit, so a
-/// label that fits sits still. Nothing set is `clip`: the fallback in every
-/// `var()` below.
+/// label that fits sits still.
+///
+/// Nothing set is `clip`: the fallback in every `var()` below.
 typealias Overflow = "wrap"|"clip"|"scroll"
 
 /// The class that puts one node and its subtree in a mode

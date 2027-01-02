@@ -123,6 +123,44 @@ class CardCatalogueSuite extends CatsEffectSuite {
             .contains(HouseFixture.kitchenLight.entityId)
         )
         .get
+      val overflow = all.hcursor
+        .downField("options")
+        .get[List[Json]](
+          card(all, "title").get.hcursor.get[String]("options").toOption.get
+        )
+        .toOption
+        .get
+        .find(_.hcursor.get[String]("name").contains("textOverflow"))
+        .get
+        .hcursor
+        .downField("takes")
+        .downN(0)
+        .downField("input")
+      // The property's words, then the function's.
+      assert(
+        all.hcursor
+          .downField("options")
+          .get[List[Json]](
+            card(all, "button").get.hcursor
+              .get[String]("options")
+              .toOption
+              .get
+          )
+          .toOption
+          .get
+          .flatMap(_.hcursor.get[String]("doc").toOption)
+          .exists(d =>
+            d.startsWith("The button's height") && d.contains(".size(")
+          )
+      )
+      assertEquals(
+        overflow.get[List[String]]("choices"),
+        Right(List("wrap", "clip", "scroll"))
+      )
+      assert(
+        overflow.get[String]("doc").exists(_.contains("`scroll` slides")),
+        clue = overflow.focus
+      )
       assertEquals(
         light.hcursor.get[String]("key"),
         Right(HouseFixture.kitchenLight.dumpKey)

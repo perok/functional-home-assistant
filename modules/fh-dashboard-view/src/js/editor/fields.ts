@@ -1,12 +1,14 @@
 import { combo, type Option } from "./combo"
 import { el } from "./dom"
-import { allIcons } from "./icons"
+import { allIcons, iconOf } from "./icons"
 
 /** What an argument is asked for as (`catalogue.pkl`). */
 type Input = {
   kind: "entity" | "area" | "floor" | "text" | "page" | "icon" | "number" | "switch" | "choice" | "tap" | "cards"
   of?: string[]
   choices?: string[]
+  /** Of the choices, as its module has it. */
+  doc?: string | null
 }
 type Parameter = {
   name: string
@@ -37,7 +39,7 @@ export type Catalogue = {
   cards: Card[]
   taps: Tap[]
   options: Record<string, Extra[]>
-  entities: (Member & { id: string; classes: string[] })[]
+  entities: (Member & { id: string; icon?: string | null; classes: string[] })[]
   areas: Member[]
   floors: Member[]
 }
@@ -115,7 +117,12 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[], within = false):
   }
   const members = (of: Member[]) => of.map((m) => ({ value: m.key, text: m.name }))
   const entities = (of?: string[]) =>
-    all.entities.filter((e) => !of || e.classes.some((c) => of.includes(c))).map((e) => ({ value: e.key, text: `${e.name} (${e.id})` }))
+    all.entities.filter((e) => !of || e.classes.some((c) => of.includes(c))).map((e) => ({ value: e.key, text: `${e.name} (${e.id})`, drawn: () => drawn(e) }))
+  /** What kind it is before all: many have the same name. */
+  const drawn = ({ name, id, icon }: Catalogue["entities"][number]) => {
+    const [domain, ...rest] = id.split(".")
+    return [icon ? iconOf(icon) : el("i"), name, el("span", { className: "id" }, " (", el("b", {}, domain), `.${rest.join(".")})`)]
+  }
   switch (input.kind) {
     case "cards":
       return { element: null, arg: () => ({ kind: "cards" }), set: (to) => to.kind === "cards" }
@@ -127,8 +134,10 @@ function fieldOf(input: Input, all: Catalogue, pages: Option[], within = false):
       return picked("area", members(all.areas))
     case "floor":
       return picked("floor", members(all.floors))
-    case "choice":
-      return picked("text", (input.choices ?? []).map((c) => ({ value: c, text: c })))
+    case "choice": {
+      const field = picked("text", (input.choices ?? []).map((c) => ({ value: c, text: c })))
+      return input.doc ? { ...field, element: el("span", { className: "choice" }, field.element!, el("small", {}, ...briefly(input.doc))) } : field
+    }
     case "number": {
       const element = el("input", { type: "number", step: "any" })
       return { element, arg: () => (element.value === "" ? null : { kind: "number", value: element.valueAsNumber }), set: (to) => to.kind === "number" && ((element.valueAsNumber = to.value), true) }
@@ -162,6 +171,9 @@ const called = ({ name, input }: Parameter) => (name.length > 1 ? words(name) : 
 
 /** `maxWidth` as it is read. */
 const words = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, (c) => " " + c.toLowerCase())
+
+/** What a doc comment says first. */
+export const briefly = (doc: string) => docOf(doc.split("\n\n")[0])
 
 /** A doc comment as it is read: the code and the names in it set apart. */
 export const docOf = (text: string) =>

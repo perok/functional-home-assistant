@@ -222,6 +222,7 @@ open class Pressable extends nodeMod.ActiveNode {
       ...tapMod.guardSlots(tapAction)
     }
   }
+  /// The text on it.
   function label(l: String|slotMod.Reading): this = (this) { label = l }
   /// `.icon(null)` for no glyph, not even the one the tap or the entity brings.
   function icon(i: icons.Icon?): this = (this) { icon = i }

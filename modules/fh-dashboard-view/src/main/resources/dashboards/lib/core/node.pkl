@@ -128,6 +128,7 @@ abstract class LayoutNode {
   /// Span `n` of the surrounding grid's 12 columns. No effect outside a
   /// [[Grid]] or a group.
   function columns(n: Int(this >= 1 && this <= 12)): this = addLayoutClass("fh-cols-\(n)")
+  /// All the columns of the surrounding grid.
   function fullWidth(): this = addLayoutClass("fh-cols-full")
   /// Shrink to the content instead of filling the cell's share.
   function hug(): this = addLayoutClass("fh-hug")

@@ -185,7 +185,9 @@ class EntitySlider extends sliderBase.Slider {
       controlHead(offeredControls[0], false, true)
     else super.headNode
 
+  /// Where the track starts, in place of where the entity's own does.
   function min(m: Number): this = (this) { min = m }
+  /// Where the track ends, in place of where the entity's own does.
   function max(m: Number): this = (this) { max = m }
   /// No switch of its own: it shows the control chosen by the nearest switch
   /// above it, a group head's or [[controlChooser]]'s, greyed on one its light

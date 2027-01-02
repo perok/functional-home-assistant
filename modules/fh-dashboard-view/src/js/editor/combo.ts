@@ -1,7 +1,7 @@
 import { el } from "./dom"
 
-/** `also` is searched as well, and `glyph` is drawn before the text. */
-export type Option = { value: string; text: string; also?: string[]; glyph?: string }
+/** `also` is searched as well, `glyph` is drawn before the text, and `drawn` in its place in the list. */
+export type Option = { value: string; text: string; also?: string[]; glyph?: string; drawn?: () => (Node | string)[] }
 
 export const has = (text: string, find: string) => find.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
 
@@ -51,7 +51,7 @@ export function combo(all: Option[], later?: () => Promise<Option[]>) {
       ...found.map((o, i) => {
         // Why it is offered, where its name does not say.
         const by = has(o.text, find) ? undefined : o.also?.find((a) => has(a, find))
-        const one = el("div", { id: `${id}-${i}`, role: "option" }, ...(o.glyph ? [el("i", { ariaHidden: "true" }, o.glyph)] : []), later ? o.value : o.text, by ? ` (${by})` : "")
+        const one = el("div", { id: `${id}-${i}`, role: "option" }, ...(o.glyph ? [el("i", { ariaHidden: "true" }, o.glyph)] : []), ...(o.drawn?.() ?? [later ? o.value : o.text]), by ? ` (${by})` : "")
         one.addEventListener("click", () => pick(o))
         return one
       }),
