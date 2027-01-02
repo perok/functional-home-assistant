@@ -658,6 +658,42 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a file is formatted, and why not is said") {
+    editing() { page =>
+      val format = page.locator("#fh-format")
+      val said = page.locator("#fh-status-msg")
+      val text = page.locator(".cm-content")
+      format.click()
+      assertThat(said).hasText("formatted")
+      format.click()
+      assertThat(said).hasText("already formatted")
+
+      text.click()
+      page.keyboard().press("Control+End")
+      page.keyboard().insertText("local  x =  1\n")
+      format.click()
+      assertThat(said).hasText("formatted")
+      assertThat(text).containsText("local x = 1")
+      assertThat(page.locator("#fh-file-list li.unsaved")).hasCount(1)
+
+      text.click()
+      page.keyboard().press("Control+End")
+      page.keyboard().insertText("local y = {{")
+      page.keyboard().press("Shift+Alt+F")
+      assertThat(said).containsText("there is a mistake")
+      assertThat(text).containsText("local y = {{")
+
+      page.locator("#fh-file-list li[data-name='site.pkl']").click()
+      page
+        .locator(".cm-line span", Page.LocatorOptions().setHasText("title"))
+        .last()
+        .click()
+      page.keyboard().press("F12")
+      assertThat(page.locator("#fh-read-only")).isVisible()
+      assertThat(format).isHidden()
+    }
+  }
+
   test("a file opened on a touch screen does not bring up the keyboard") {
     editing() { page =>
       def focused =
