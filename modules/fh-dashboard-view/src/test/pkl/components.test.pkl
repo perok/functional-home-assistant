@@ -18,6 +18,7 @@ import "../../main/resources/dashboards/lib/core/tap.pkl" as tapMod
 import "../../main/resources/dashboards/lib/core/variable.pkl" as varMod
 import "../../main/resources/dashboards/lib/core/simple.pkl" as simpleMod
 import "../../main/resources/dashboards/lib/components/history.pkl" as historyMod
+import "../../main/resources/dashboards/lib/components/its.pkl" as itsMod
 import "../../main/resources/dashboards/lib/providers.pkl" as p
 import "../../main/resources/dashboards/lib/components/base/chart.pkl" as chartMod
 import "../../main/resources/dashboards/lib/components/base/onoff.pkl" as switchMod
@@ -166,6 +167,21 @@ facts {
     // without being one: the frame, the page and the islands in it.
     cards.filter((_, d) -> !d.layoutCell).keys
       == Set("tab", "selectEntityOption", "sliderPill", "sliderControls", "frame", "page", "islands")
+  }
+
+  ["what an option's method sets has the method's name"] {
+    // They set no property of their own: two of them, another option, one more
+    // branch, and a style of the cell's.
+    local others = Set("HistoryChart.size", "HistoryChart.fromChooser", "HistoryReadings.fromChooser", "If.elif", "Image.ratio")
+    local nodeClass = reflect.Class(nodeMod.Node)
+    library.classes
+      .filter((k) -> k.isSubclassOf(nodeClass) || k.isSubclassOf(reflect.Class(itsMod.ItsButton)))
+      .flatMap((k) -> k.methods.values.toList()
+        .filter((m) -> m.returnType is reflect.ThisType && !m.modifiers.contains("local"))
+        .map((m) -> m.name)
+        .filter((n) -> !k.allProperties.containsKey(n))
+        .map((n) -> "\(k.name).\(n)"))
+      .toSet() == others
   }
 
   ["an option has one name on every card, as a property and as the method of that name"] {
@@ -2130,7 +2146,7 @@ facts {
     opensOnMode.apply(recipeSlider.apply(ws.recipes.floorView(floor)))
     // One card overrides it, by builder or amend.
     !opensOnMode.apply(ws.entitySlider(lamp).opensOn(List()))
-    !opensOnMode.apply((ws.entitySlider(lamp)) { opensOnAxes = List() })
+    !opensOnMode.apply((ws.entitySlider(lamp)) { opensOn = List() })
     // The library's own defaults, wherever the workspace's are not handed over.
     !opensOnMode.apply(c.entitySlider(lamp))
     !opensOnMode.apply(recipeSlider.apply(c.recipes.floorView(floor)))

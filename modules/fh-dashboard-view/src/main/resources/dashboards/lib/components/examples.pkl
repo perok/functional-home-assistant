@@ -43,7 +43,7 @@ class HistoryReadings extends nodeMod.Node {
   }
 
   hidden entity: hass.SensorEntity
-  hidden window: historyProv.Over = historyProv.presets["24h"]
+  hidden over: historyProv.Over = historyProv.presets["24h"]
 
   slots {
     slotMod.subject.of(entity.entity_id)
@@ -52,7 +52,7 @@ class HistoryReadings extends nodeMod.Node {
     postfix.of(entity.unit_of_measurement.ifNonNull((u) -> " " + u) ?? "")
     // A fetch's answer is a series, which fits no slot: json, then its text.
     readings.of(new slotMod.Reading {
-      source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
+      source = new slotMod.FetchRead { fetch = historyProv.of(entity, over) }
       steps {
         new simpleMod.JsonStage {}
         new simpleMod.JsonTextStep {}
@@ -61,7 +61,7 @@ class HistoryReadings extends nodeMod.Node {
   }
 
   function over(w: providersMod.HistoryWindow): this =
-    (this) { window = providersMod.historyWindow(w) }
+    (this) { over = providersMod.historyWindow(w) }
   function fromChooser(): this =
     over(historyProv.chosen(historyMod.windowVar, historyProv.presets))
 }

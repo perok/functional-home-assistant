@@ -120,11 +120,11 @@ class EntitySlider extends sliderBase.Slider {
 
   /// Which main controls it switches between.
   hidden lightControls: controlsMod.LightControls =
-    let (o = on) let (ps = end.toList() + bottom.toList()) let (os = opensOnAxes)
+    let (o = on) let (ps = end.toList() + bottom.toList()) let (os = opensOn)
       new { on = o; placed = ps; opensOn = os }
   hidden offeredControls: List<itsMod.MainControl> = lightControls.offered
   /// [[fromChooser]]: the control is the nearest chooser's, not this slider's.
-  hidden chosenAbove: Boolean = false
+  hidden fromChooser: Boolean = false
   /// This slider's own head as the given control's axis, dimmed and disabled
   /// for a control a group's row lacks. On a slider with a pill, [[end]] is the
   /// pill's.
@@ -133,7 +133,7 @@ class EntitySlider extends sliderBase.Slider {
     let (a = (on as hass.LightEntity).axes.find((x) -> x.name == m))
       (self) {
         on = a
-        chosenAbove = false
+        fromChooser = false
         members = new {}
         bottom = new {}
         value = self.value
@@ -144,7 +144,7 @@ class EntitySlider extends sliderBase.Slider {
           if (keepEnd) self.end.toList().filter((x) -> !(x is itsMod.MainControlSwitch)).toListing()
           else new Listing {}
       }.headNode
-  hidden following: Boolean = chosenAbove && !lightControls.available.isEmpty
+  hidden following: Boolean = fromChooser && !lightControls.available.isEmpty
   controls =
     if (following)
       itsMod.allControls.map((m) ->
@@ -164,7 +164,7 @@ class EntitySlider extends sliderBase.Slider {
   /// the light is on then wins, else its first control. Empty is the first
   /// control alone: brightness, where the light dims. From
   /// `defaults.light.opensOn` unless [[opensOn]] says otherwise.
-  hidden opensOnAxes: List<hass.Axis> =
+  hidden opensOn: List<hass.Axis> =
     if (on is hass.LightEntity)
       let (l = on)
         defaults.light.opensOn.map((n) -> l.axes.findOrNull((a) -> a.name == n)).filterNonNull() as List<hass.Axis>
@@ -193,7 +193,7 @@ class EntitySlider extends sliderBase.Slider {
   /// above it, a group head's or [[controlChooser]]'s, greyed on one its light
   /// lacks. One press, the whole group on colour. A light with no main
   /// controls keeps its plain row.
-  function fromChooser(): this = (this) { chosenAbove = true }
+  function fromChooser(): this = (this) { fromChooser = true }
   /// The order to try as the page opens: the first axis the light is on then,
   /// else the first control. Read once; an open page does not follow the
   /// light. Without it the slider follows `defaults.light.opensOn`, which
@@ -202,7 +202,7 @@ class EntitySlider extends sliderBase.Slider {
   ///
   ///   c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
   function opensOn(xs: List<hass.Axis?>): this =
-    let (self = this) let (axs = xs.filterNonNull() as List<hass.Axis>) (self) { opensOnAxes = axs }
+    let (self = this) let (axs = xs.filterNonNull() as List<hass.Axis>) (self) { opensOn = axs }
 }
 
 /// One switch over the light sliders beneath it that are

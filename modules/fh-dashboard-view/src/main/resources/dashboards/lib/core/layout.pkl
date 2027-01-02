@@ -39,17 +39,17 @@ class Row extends Box {
   card = "fhrow"
   cardDef = boxDef("fh-row")
   hidden justify: Justify = "start"
-  hidden wraps: Boolean = false
+  hidden wrap: Boolean = false
   ownClasses {
     when (justify != "start") { "fh-justify-\(justify)" }
-    when (wraps) { "fh-wrap" }
+    when (wrap) { "fh-wrap" }
   }
   function cssClass(cls: String): this = (this) { cssClass = cls }
   /// `"center"` centres a row of pills; each wrapped line is placed alike.
   function justify(j: Justify): this = (this) { justify = j }
   /// Children keep their own width and wrap onto a new line when the row is
   /// full, rather than all shrinking to share one line.
-  function wrap(): this = (this) { wraps = true }
+  function wrap(): this = (this) { wrap = true }
 }
 
 /// The row to amend, where a call does not reach: `(c.row) { vars { … }; children { … } }`.

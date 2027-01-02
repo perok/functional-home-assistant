@@ -73,23 +73,23 @@ const local function panelsOf(v: varMod.Variable, nodesFor: List<nodeMod.LayoutN
 /// cards of its own.
 abstract class Select extends nodeMod.Node {
   hidden target: varMod.Variable|hass.Options
-  hidden look: SelectStyle = "buttons"
-  hidden choices: List<Choice> = List()
+  hidden style: SelectStyle = "buttons"
+  hidden options: List<String|Choice> = List()
+  hidden choices: List<Choice> = options.map((o) -> choiceOf(o))
   /// The target, for a message.
   hidden targetName: String
   /// What to do about having no options, after the message.
   hidden whenEmpty: String = ""
   /// Whether a press chooses the NEXT option rather than its own.
-  hidden cycling: Boolean = look == "cycle"
+  hidden cycling: Boolean = style == "cycle"
   cardDef = variants!![card]
 
   /// These options, in this order. On an entity, a subset of what it offers,
   /// relabelled or with icons; a value it does not offer names itself.
-  function options(os: List<String|Choice>): this =
-    let (self = this) let (cs = os.map((o) -> choiceOf(o))) (self) { choices = cs }
+  function options(os: List<String|Choice>): this = (this) { options = os }
 
   /// How the options are offered.
-  function style(s: SelectStyle): this = (this) { look = s }
+  function style(s: SelectStyle): this = (this) { style = s }
 
   /// One option's node: choosing `pick` on a press, lit while `ch` is chosen.
   /// A cycle's face is a pill in the option's look, as a slider's buttons are.
@@ -113,8 +113,8 @@ class VarSelect extends Select {
     ["selectVarCycle"] = varCycleDef
   }
   card =
-    if (look == "buttons") "selectButtons"
-    else if (look == "dropdown") "selectVarDropdown"
+    if (style == "buttons") "selectButtons"
+    else if (style == "dropdown") "selectVarDropdown"
     else "selectVarCycle"
   hidden targetName = target.name
   hidden whenEmpty = ": give them with .options(…)"
@@ -131,7 +131,7 @@ class VarSelect extends Select {
 
   children = if (cycling) new Listing {} else optionNodes.toListing()
   slots {
-    when (look != "buttons") { panelSlot.of(new Listing { panel }) }
+    when (style != "buttons") { panelSlot.of(new Listing { panel }) }
   }
 }
 
@@ -144,18 +144,17 @@ class EntitySelect extends Select {
     ["selectCycle"] = cycleDef
   }
   card =
-    if (look == "buttons") "selectButtons"
-    else if (look == "dropdown") "selectDropdown"
+    if (style == "buttons") "selectButtons"
+    else if (style == "dropdown") "selectDropdown"
     else "selectCycle"
-  hidden choices = target.list.toList().map((v) -> choiceOf(v))
-  hidden targetName = target.owner.entity_id + (if (target.name != null) " " + target.name!! else "")
-
-  function options(os: List<String|Choice>): this =
-    let (self = this) let (cs = os.map((o) -> choiceOf(o))) let (have = target.list.toList())
+  hidden options = target.list.toList()
+  hidden choices =
+    let (cs = super.choices) let (have = target.list.toList())
       let (stray = cs.filter((ch) -> !have.contains(ch.value)))
         if (!stray.isEmpty)
           throw("c.select(\(targetName)) offers no \(stray.map((ch) -> ch.value).join(", ")): it has \(have.join(", ")).")
-        else (self) { choices = cs }
+        else cs
+  hidden targetName = target.owner.entity_id + (if (target.name != null) " " + target.name!! else "")
 
   function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
     let (press = entityCall(target, pick.value))
@@ -178,7 +177,7 @@ class EntitySelect extends Select {
       }
 
   slots {
-    when (look == "dropdown") { slotMod.signalled(chosenSlot, chosen, slotMod.asText) }
+    when (style == "dropdown") { slotMod.signalled(chosenSlot, chosen, slotMod.asText) }
   }
 }
 
@@ -309,20 +308,20 @@ function select(t: Target): Select =
 ///     })
 class Chooser extends nodeMod.Node {
   hidden bar: VarSelect
-  hidden defaultValue: varMod.Value = bar.choices.first.value
+  hidden defaultingTo: varMod.Value = bar.choices.first.value
   card = "chooser"
   cardDef = new nodeMod.CardDef {
     classes = "fh-col"
     template = "\(barSlot)\(slotMod.childrenSlot)"
   }
-  vars { bar.target.defaultingTo(defaultValue) }
+  vars { bar.target.defaultingTo(defaultingTo) }
   slots {
     let (b = bar) barSlot.of(new Listing { b })
   }
   // A section header over its cards, not a third of a grid row.
   layoutClasses { "fh-cols-full" }
 
-  function defaultingTo(v: varMod.Value): this = let (self = this) let (d = v) (self) { defaultValue = d }
+  function defaultingTo(v: varMod.Value): this = (this) { defaultingTo = v }
 }
 
 function chooser(s: Select, xs: Listing<nodeMod.LayoutNode>): Chooser =

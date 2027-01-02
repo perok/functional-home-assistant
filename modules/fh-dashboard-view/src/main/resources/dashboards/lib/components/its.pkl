@@ -88,17 +88,17 @@ class ColourWheelButton extends ItsButton {
 /// shown, so the slider reads them. Fewer than two, and it shows nothing.
 class MainControlSwitch extends ItsButton {
   /// Null offers every control the light has.
-  hidden only: List<MainControl>? = null
-  hidden styleChoice: selectMod.SelectStyle = "cycle"
+  hidden options: List<MainControl>? = null
+  hidden style: selectMod.SelectStyle = "cycle"
   /// These, in this order, where the light has them: one left is that control
   /// alone, and none the slider's plain row (a plug has no main controls).
-  function options(cs: List<MainControl>): this = (this) { only = cs }
+  function options(cs: List<MainControl>): this = (this) { options = cs }
   /// `"cycle"`, the default: one pill stepping round. Or `"dropdown"`, `"buttons"`.
-  function style(s: selectMod.SelectStyle): this = (this) { styleChoice = s }
+  function style(s: selectMod.SelectStyle): this = (this) { style = s }
   function resolve(h: Holder): (tapMod.TapAction|nodeMod.LayoutNode)? =
     let (cs = h.mainControls)
       if (cs.length < 2) null
-      else controlSelect(cs, styleChoice)
+      else controlSelect(cs, style)
 }
 
 /// A place's content with its [[ItsButton]]s filled in from `h`.
