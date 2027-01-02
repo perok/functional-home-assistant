@@ -88,7 +88,7 @@ hidden value: simpleMod = simpleMod
 /// `c.light.controls(l)`.
 hidden light: lightMod = lightMod
 
-/// `c.lock.controls(l)`, `c.lock.openLatch(l)`.
+/// `c.lock.controls(l)`, `c.lock.openDoorButton(l)`.
 hidden lock: lockMod = lockMod
 
 /// A heater or a thermostat: `c.climate.controls(h)`, and `c.climate.tint(h)`

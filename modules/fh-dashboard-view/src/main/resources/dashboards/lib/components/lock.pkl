@@ -20,13 +20,13 @@ import "tap.pkl" as verbs
 /// confirmation, as HA guards this one control: a latch opens a door, where
 /// every other tap moves something that can be moved back. Here the second
 /// press is in a popup, a different place rather than the same spot twice.
-@editorMod.InEditor { title = "Open the latch" }
-function openLatch(l: hass.LockEntity): control.EntityButton =
+@editorMod.InEditor { title = "Open the door" }
+function openDoorButton(l: hass.LockEntity): control.EntityButton =
   control
     .entityButton(l)
     .label("Open")
     .tapAction(popupMod.confirm(
-      popupMod.idFor("confirm_open", l), "Open the door?", verbs.locks.openLatch(l), "Open the door",
+      popupMod.idFor("confirm_open", l), "Open the door?", verbs.locks.openDoor(l), "Open the door",
       // Pinned to the domain action: the default would open more-info on top.
       new { (entityMod.entityCard(l)) { tapAction = tapMod.byDomain(l) } }))
     .icon("mdi:door-open")
@@ -63,6 +63,6 @@ local function withControls(card: entityMod.EntityCard, l: hass.LockEntity): nod
   (card) {
     bottom {
       lockButtons(l)
-      when (l.supportsOpen) { openLatch(l) }
+      when (l.supportsOpen) { openDoorButton(l) }
     }
   }
