@@ -67,7 +67,7 @@ object SmokeDashboard {
        |    c.title("Smoke House")
        |    c.entityCard(dump.entities.${HouseFixture.outsideTemp.dumpKey})
        |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction((c.tap.popup("detail", detail)) { title = "Kitchen Detail" })
-       |    c.button("Toggle Kitchen", c.tap.call(c.tap.service("light/toggle"), dump.entities.${HouseFixture.kitchenLight.dumpKey}))
+       |    c.button("Toggle Kitchen", c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey}))
        |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
        |    c.lock.controls(dump.entities.${HouseFixture.frontLock.dumpKey})
        |    (c.tabs) {
@@ -144,7 +144,7 @@ object SmokeDashboard {
          |
          |card = (c.column) {
          |  children {
-         |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) { end = new Listing { c.pill(c.tap.call(c.tap.service("light/toggle"), dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") } }
+         |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) { end = new Listing { c.pill(c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") } }
          |  }
          |}
          |""".stripMargin
@@ -403,9 +403,9 @@ object SmokeDashboard {
          |  children {
          |    (c.row) {
          |      children {
-         |        c.pill(c.tap.call(c.tap.service("light/toggle"), k)).label("Kveld")
-         |        c.pill(c.tap.call(c.tap.service("light/toggle"), k)).label("Morgen")
-         |        c.pill(c.tap.call(c.tap.service("light/toggle"), k)).label("Film")
+         |        c.pill(c.tap.call("light/toggle", k)).label("Kveld")
+         |        c.pill(c.tap.call("light/toggle", k)).label("Morgen")
+         |        c.pill(c.tap.call("light/toggle", k)).label("Film")
          |      }
          |    }
          |  }

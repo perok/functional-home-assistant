@@ -26,11 +26,13 @@ typealias DataValue = *Dynamic|Mapping|Map|Listing|Collection|String|Number|Bool
 /// each service whose fields Home Assistant lists.
 open class ServiceData {}
 
+/// `"light/turn_on"`, with a slash where Home Assistant's own files have a dot.
+typealias ServiceName = String(matches(Regex(#"[a-z0-9_]+/[a-z0-9_]+"#)))
+
 /// Something Home Assistant can be asked to do: `dump.services.light.turn_on`,
 /// and with what: `(dump.services.light.turn_on) { data { brightness_pct = 50 } }`.
 open class Service {
-  /// `"light/turn_on"`.
-  name: String(matches(Regex(#"[a-z0-9_]+/[a-z0-9_]+"#)))
+  name: ServiceName
   /// Whether a call must say what it acts on, may, or cannot.
   target: "needed"|"allowed"|"none" = "allowed"
   /// The kinds of entity it acts on, empty for any; null where HA does not say.

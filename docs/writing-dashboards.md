@@ -699,7 +699,7 @@ Nothing checks that name.
 
 Where a name is also a word of Pkl's, write it in backticks:
 `` dump.services.`switch`.turn_on ``. A service the dump does not have yet is
-`c.tap.service("my_thing/do")`: nothing checks that name as you type, but the log
+named, `c.tap.call("my_thing/do", l)`: nothing checks that name as you type, but the log
 warns when Home Assistant has no such service.
 
 A service that acts on nothing named is run: `c.tap.run(dump.services.homeassistant.restart)`.

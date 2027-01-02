@@ -29,7 +29,7 @@ class WarnUnknownSuite extends DumpOnTimeout {
     card("""(c.column) {
       children {
         c.entityCard(dump.entities.media_player_tv).value(c.attr("media_title"))
-        c.button("Go", c.tap.run(c.tap.service("my_thing/do")))
+        c.button("Go", c.tap.run("my_thing/do"))
       }
     }""")
 
@@ -39,7 +39,7 @@ class WarnUnknownSuite extends DumpOnTimeout {
         c.entityCard(dump.entities.media_player_tv).value(c.attr("media_titel"))
         c.entityCard(dump.entities.sensor_outside_temp).value(c.expr("value.attr.batery"))
         q.from(dump.lights.all).where(q.eq(q.attr("brigtness"), 3)).render(c.entityCard).build()
-        c.button("Go", c.tap.run(c.tap.service("my_thing/doo")))
+        c.button("Go", c.tap.run("my_thing/doo"))
       }
     }""")
 

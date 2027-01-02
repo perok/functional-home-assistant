@@ -105,8 +105,9 @@ takes one, so a misspelled service is flagged while it is typed.
     shows HA's answer.
   - **`.with(key, value)` is for what HA does not list,** as `script.turn_on`'s `variables`: checked
     by nobody before the press.
-- **`c.tap.service("a/b")`** names one the dump lacks. Services come and go, so the server only warns
-  about one HA does not have ("Names only the server can check", below).
+- **`c.tap.call("a/b", x)`** names one the dump lacks. Any text of that shape is taken, so the guides
+  write `dump.services` for every other. Services come and go, so the server only warns about one HA
+  does not have ("Names only the server can check", below).
 
 ### The live-attribute schema, derived and never observed
 

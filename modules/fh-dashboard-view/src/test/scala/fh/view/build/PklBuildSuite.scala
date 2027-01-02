@@ -752,10 +752,10 @@ class PklBuildSuite extends munit.FunSuite {
         |node = (c.column) {
         |  children {
         |    c.button("Off", c.tap.lights.off(dump.areas.kjokken))
-        |    c.button("Floor", c.tap.call(c.tap.service("switch/turn_off"), dump.floors.ground_floor))
+        |    c.button("Floor", c.tap.call("switch/turn_off", dump.floors.ground_floor))
         |    c.button("Toggle", c.tap.toggle(dump.entities.light_kitchen))
         |    c.entityCard(dump.entities.light_kitchen)
-        |      .tapAction(c.tap.call(c.tap.service("light/turn_on"), dump.entities.light_kitchen).with("effect", "colorloop"))
+        |      .tapAction(c.tap.call("light/turn_on", dump.entities.light_kitchen).with("effect", "colorloop"))
         |  }
         |}
         |""".stripMargin
@@ -1746,8 +1746,8 @@ class PklBuildSuite extends munit.FunSuite {
         |
         |x: hass.LightEntity = new { entity_id = "light.kitchen" }
         |
-        |call = (c.entityCard(x)) { tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x) }
-        |ctor = new c.EntityCard { entity = x; tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x) }
+        |call = (c.entityCard(x)) { tapAction = c.tap.call("homeassistant/toggle", x) }
+        |ctor = new c.EntityCard { entity = x; tapAction = c.tap.call("homeassistant/toggle", x) }
         |""".stripMargin
     )
     val result = evalProj(tmp, "probe.pkl")
@@ -1773,9 +1773,9 @@ class PklBuildSuite extends munit.FunSuite {
         |
         |x: hass.LightEntity = new { entity_id = "light.kitchen" }
         |
-        |cardBuilder = c.entityCard(x).tapAction(c.tap.call(c.tap.service("homeassistant/toggle"), x)).label("Office")
-        |cardAmend = (c.entityCard(x)) { tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
-        |cardCtor = new c.EntityCard { entity = x; tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
+        |cardBuilder = c.entityCard(x).tapAction(c.tap.call("homeassistant/toggle", x)).label("Office")
+        |cardAmend = (c.entityCard(x)) { tapAction = c.tap.call("homeassistant/toggle", x); label = "Office" }
+        |cardCtor = new c.EntityCard { entity = x; tapAction = c.tap.call("homeassistant/toggle", x); label = "Office" }
         |
         |btnBuilder = c.button("Close", c.tap.closePopup()).label("Dismiss")
         |btnAmend = new c.Button { label = "Dismiss"; tapAction = c.tap.closePopup() }
@@ -2069,7 +2069,7 @@ class PklBuildSuite extends munit.FunSuite {
     assert(!unlit.valueSlots.contains("current"), clue = unlit.valueSlots)
     val toggle = probeComponent(
       """light: hass.LightEntity = new { entity_id = "light.kitchen" }
-        |node = c.button("Toggle", c.tap.call(c.tap.service("homeassistant/toggle"), light))""".stripMargin
+        |node = c.button("Toggle", c.tap.call("homeassistant/toggle", light))""".stripMargin
     )
     assert(!toggle.valueSlots.contains("href"), clue = toggle.valueSlots)
     // The template assembles the URL around the service (ADR 0017), so no slot
@@ -2160,7 +2160,7 @@ class PklBuildSuite extends munit.FunSuite {
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |a: hass.GenericEntity = new { entity_id = "light.a"; domain = "light" }
         |cover: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
-        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value(c.its.percent) } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call(c.tap.service("homeassistant/toggle"), light)).icon("mdi:power") } }
+        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value(c.its.percent) } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power") } }
         |""".stripMargin
     )
     assertEquals(group.card, "slider")
