@@ -60,6 +60,7 @@ class EditorSmokeSuite extends SmokeSuite {
       |    focus: on && (on.id || on.className),
       |    offered: text(".cm-tooltip-autocomplete"),
       |    status: text("#fh-status"),
+      |    picked: text("#fh-card-why"),
       |  })
       |}""".stripMargin
 
@@ -819,6 +820,28 @@ class EditorSmokeSuite extends SmokeSuite {
       pick.click()
       button.click()
       page.waitForCondition(() => calls == 1)
+    }
+  }
+
+  test("a card is picked while the preview still waits for a picture") {
+    editing() { page =>
+      // Never answered, so the page's `load` does not come.
+      page.route("**/never.png", _ => ())
+      card(
+        page,
+        """c.column(new {
+          |  c.title("one")
+          |  c.title("two").background("https://pictures.test/never.png")
+          |})""".stripMargin
+      )
+      page.locator("#fh-pick").click()
+      val one =
+        page.frameLocator("#fh-preview-frame").getByText("one").first
+      assertThat(one).isVisible()
+      // Loads it anew.
+      page.locator("#fh-preview-slug").dispatchEvent("change")
+      one.click(new Locator.ClickOptions().setForce(true))
+      assertThat(page.locator("#fh-card-text")).hasText("c.title(\"one\")")
     }
   }
 

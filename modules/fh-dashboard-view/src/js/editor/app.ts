@@ -301,14 +301,15 @@ pickButton.addEventListener("click", () => {
   card.forget()
   tellPicking()
 })
-previewFrame.addEventListener("load", tellPicking)
 
-// A card picked or asked for in the preview (`overlay.ts`).
+// From the preview (`overlay.ts`).
 addEventListener("message", (e) => {
   if (e.source !== previewFrame.contentWindow) return
-  const { type, slug, nodeId }: FromPreview = e.data
-  if (type === "fh-picked") card.pick(slug, nodeId)
-  else if (type === "fh-source") goToCard(slug, nodeId)
+  const said: FromPreview = e.data
+  // Not at its `load`, which waits for every picture: until told, a tap presses the card.
+  if (said.type === "fh-here") tellPicking()
+  else if (said.type === "fh-picked") card.pick(said.slug, said.nodeId)
+  else if (said.type === "fh-source") goToCard(said.slug, said.nodeId)
 })
 
 async function goToCard(slug: string, nodeId: string) {
