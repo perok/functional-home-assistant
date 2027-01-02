@@ -176,19 +176,21 @@ brings the new one without touching your files.
   `c.access.users(…)`, `c.access.public`. Every island on the address that sets
   one must let the person in. The site's counts where none of them does.
 - **`c.iff(c.access.admin)` shows a card to Home Assistant admins only**, and
-  `c.iff(c.access.users(…))` to the people you name. A menu in a bar can have a
-  link the rest do not see:
+  `c.iff(c.access.users(…))` to the people you name. `c.menu` is a button with a
+  list under it, and a menu in a bar can have a link the rest do not see:
 
   ```pkl
-  nav = c.row(new {
-    c.button("Menu", c.view.popup("menu", c.column(new {
-      c.button("Home", c.view.navigate("home"))
-      c.iff(c.access.admin).then(c.button("Edit", c.view.navigate("admin/edit")))
-    }))).icon("mdi:menu")
-  })
+  header = c.title("Our house").end(c.menu(new {
+    c.button("Home", c.view.navigate("home")).icon("mdi:home")
+    c.iff(c.access.admin).then(c.button("Edit", c.view.navigate("admin/edit")).icon("mdi:pencil"))
+  }))
   ```
 
-  It hides and does not protect. What only an admin may open or press goes on an
+  A press in the list, or beside it, closes it. `.icon("mdi:dots-vertical")`
+  changes the button, and `(c.menu(…)) { name = "Meny" }` what a screen reader
+  calls it.
+
+  `c.iff` hides and does not protect. What only an admin may open or press goes on an
   island with `access = c.access.admin`: a switch hidden on a
   page others may open can still be worked by someone who knows how.
 - **`admin/edit` is the editor**, a page of the add-on's own, for admins. It is there
