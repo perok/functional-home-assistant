@@ -263,6 +263,23 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a reload hands over the editor's session, not its preview's") {
+    editing() { page =>
+      def reloaded(): Map[String, String] = {
+        val stream = page.waitForRequest(
+          "**/sse/dashboard/admin/edit/patch**",
+          () => { page.reload(); () }
+        )
+        assertThat(
+          page.frameLocator("#fh-preview-frame").getByText("Kitchen").first
+        ).isVisible()
+        org.http4s.Uri.unsafeFromString(stream.url).query.params
+      }
+      val before = reloaded()("conn")
+      assertEquals(reloaded().get("prev"), Some(before))
+    }
+  }
+
   test("a preview can be watched elsewhere, on another page of it") {
     withEditorCard() { (page, _, origin) =>
       val preview = page.frameLocator("#fh-preview-frame")

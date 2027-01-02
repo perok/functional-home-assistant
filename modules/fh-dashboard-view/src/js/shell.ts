@@ -95,7 +95,10 @@ window.fhScripts = (set) => {
  */
 window.fhConn = (id) => {
   try {
-    const key = "fh.conn"
+    // The editor's preview is in the editor's tab and has its storage: under one
+    // key, the editor's reload would name the preview's session, and not its own.
+    const preview = new URL(document.baseURI).pathname.includes("/provider/")
+    const key = preview ? "fh.conn.preview" : "fh.conn"
     const previous = sessionStorage.getItem(key)
     sessionStorage.setItem(key, id)
     if (!previous || previous === id) return
