@@ -172,7 +172,7 @@ after the picked card or last inside it (`NewCard`, the command `add`).
   function that takes anything else, and a card that is amended and not called (`c.tabs`), are listed as
   the text's: leaving them out said there is no such card. A container is made empty, and filled by
   *Add inside it*.
-- **A module the library gives a name is looked into**, so `c.climate.thermostat` is one of the list.
+- **A module the library gives a name is looked into**, so `c.domain.climate.thermostat` is one of the list.
 - **A tap is a call as a card is**: a function that returns a `TapAction`, chosen from a list and given what
   it takes, so a new one is offered without the editor knowing it. Of an author's file every one that can be
   asked for is listed; of the library, those with a title, since some are another's short form

@@ -19,7 +19,7 @@ import "stepper.pkl" as stepperMod
 /// way 5 °C off, and the plain surface while it is off. A hue ramp across the
 /// whole range made every ordinary room green.
 ///
-///     c.entityCard(h).tint(c.climate.tint(h))
+///     c.entityCard(h).tint(c.domain.climate.tint(h))
 function tint(h: hass.ClimateEntity): slotMod.Reading =
   // Nothing an entity reports says which degrees it counts in, but its range
   // does: no thermostat goes to 50 °C.
@@ -64,7 +64,7 @@ local function doing(h: hass.ClimateEntity): slotMod.Reading =
 @editorMod.InEditor { title = "Thermostat" }
 function thermostat(h: hass.ClimateEntity): cardMod.Card =
   if (h.target == null)
-    throw("c.climate.thermostat: \(h.entity_id) takes no single temperature, so there is none to put on the ring; use c.climate.controls.")
+    throw("c.domain.climate.thermostat: \(h.entity_id) takes no single temperature, so there is none to put on the ring; use c.domain.climate.controls.")
   else cardMod.card(new {
     (textMod.title(h.friendly_name ?? h.entity_id)) { align = "center" }
     ring(h, h.target!!)

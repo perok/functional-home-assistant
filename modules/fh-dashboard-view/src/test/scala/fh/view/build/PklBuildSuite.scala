@@ -2621,7 +2621,7 @@ class PklBuildSuite extends munit.FunSuite {
         """  colourModes = new Listing { "color_temp"; "hs" }
           |  colourTemp = new hass.ColourTemp { owner = l; min_kelvin = 2000; max_kelvin = 6535 }
           |  colour = new hass.Colour { owner = l }""".stripMargin,
-        "c.light.controls(l)"
+        "c.domain.light.controls(l)"
       )
     )
     val kids = col.allChildren.collect { case c: LayoutNode.Component => c }
@@ -2637,7 +2637,7 @@ class PklBuildSuite extends munit.FunSuite {
         """  colourModes = new Listing { "color_temp"; "xy" }
           |  colourTemp = new hass.ColourTemp { owner = l; min_kelvin = 2000; max_kelvin = 6535 }
           |  effects = new hass.Effects { owner = l; list = new Listing { "off"; "Color loop" } }""".stripMargin,
-        "c.light.controls(l)"
+        "c.domain.light.controls(l)"
       )
     )
     assertEquals(col.card, "fhcol")
@@ -2684,7 +2684,7 @@ class PklBuildSuite extends munit.FunSuite {
     val col = probeComponent(
       lightProbe(
         """  colourModes = new Listing { "onoff" }""",
-        "c.light.controls(l)"
+        "c.domain.light.controls(l)"
       )
     )
     val kids = col.allChildren.collect { case c: LayoutNode.Component => c }

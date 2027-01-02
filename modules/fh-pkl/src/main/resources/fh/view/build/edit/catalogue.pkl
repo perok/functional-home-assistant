@@ -31,7 +31,7 @@ class Parameter {
 
 class Card {
   from: String
-  /// `climate.thermostat` where `from` has it in a module of its own.
+  /// `domain.climate.thermostat` where `from` has it in a module of its own.
   name: String
   /// Of its `InEditor`, where it has one.
   title: String?
@@ -117,7 +117,7 @@ local function ofClass(cls: reflect.Class): Input? =
 local function offered(m: reflect.Property|reflect.Method): Boolean = !m.modifiers.contains("local")
 
 /// What makes a card, or several, in `m`, which a file has as `from`: its own,
-/// and that of the modules it gives a name, as `c.climate`.
+/// and that of the modules it gives a name, as `c.history`.
 function cardsOf(from: String, m: Module): List<Card> =
   partsOf(m).entries.toList().flatMap((part) -> cardsIn(from, part.key, part.value))
 
@@ -144,10 +144,15 @@ local function askable(takes: List<Parameter>): Boolean =
 /// names; and what those have in a class of their own, as `c.tap.lights`.
 local function partsOf(m: Module): Map<String, reflect.Class> =
   let (cls = reflect.Module(m).moduleClass)
-  let (modules = named("", cls, (c) -> c.isSubclassOf(reflect.Class(Module))))
+  let (modules = modulesOf("", cls))
     modules.entries.fold(Map("", cls) + modules, (all, part) ->
       all + named(part.key, part.value, (c) ->
         c.enclosingDeclaration.uri == part.value.enclosingDeclaration.uri && !c.isSubclassOf(node)))
+
+/// The modules in `cls`, and in those, as `c.domain.climate`.
+local function modulesOf(before: String, cls: reflect.Class): Map<String, reflect.Class> =
+  let (own = named(before, cls, (c) -> c.isSubclassOf(reflect.Class(Module))))
+    own.entries.fold(own, (all, part) -> all + modulesOf(part.key, part.value))
 
 local function named(before: String, cls: reflect.Class, one: (reflect.Class) -> Boolean): Map<String, reflect.Class> =
   cls.properties.values.toList()

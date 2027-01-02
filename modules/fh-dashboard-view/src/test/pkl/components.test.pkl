@@ -517,7 +517,7 @@ facts {
 
   ["a climate card has what its entity takes, a target, a mode or neither"] {
     local under = (h: hass.ClimateEntity) ->
-      c.climate.controls(h).regions["bottom"].toList()
+      c.domain.climate.controls(h).regions["bottom"].toList()
         .flatMap((row) -> (row as nodeMod.Node).regions["children"].toList())
         .map((n) -> (n as nodeMod.Node).card)
     local bare: hass.ClimateEntity = new { entity_id = "climate.a" }
@@ -527,13 +527,13 @@ facts {
     }
     under.apply(full) == List("stepper", "selectDropdown")
     under.apply((full) { target = null }) == List("selectDropdown")
-    c.climate.controls(bare).regions["bottom"].toList().isEmpty
+    c.domain.climate.controls(bare).regions["bottom"].toList().isEmpty
   }
 
   ["a gauge needs a range, and a thermostat a temperature to put on it"] {
     c.gauge(kitchen, 0, 100).slotsByName["max"].value == 100
     module.catch(() -> c.gauge(kitchen, 10, 10)).contains("is no range")
-    module.catch(() -> c.climate.thermostat(new hass.ClimateEntity { entity_id = "climate.a" })).contains("c.climate.controls")
+    module.catch(() -> c.domain.climate.thermostat(new hass.ClimateEntity { entity_id = "climate.a" })).contains("c.domain.climate.controls")
   }
 
   ["a popup is named by its title, its entity, or its id"] {
@@ -777,7 +777,7 @@ facts {
     // posts nothing and opens a popup instead, as HA's tile does.
     !c.entityCard(latchLock).slotsByName.containsKey("service")
     !popupMod.carried(c.entityCard(latchLock)).isEmpty
-    local card = c.lock.controls(latchLock) as nodeMod.Node
+    local card = c.domain.lock.controls(latchLock) as nodeMod.Node
     !card.slotsByName.containsKey("service")
     // Its features: Lock and Unlock side by side (HA's `lock-commands`), then
     // the latch. Fixed presses, not one that reads the state.
@@ -832,7 +832,7 @@ facts {
 
   ["a place adds to what the card put there with braces, and replaces it with ="] {
     local cardsIn = (n: nodeMod.Node, place: String) -> n.regions[place].toList().map((x) -> (x as nodeMod.Node).card)
-    local lock = c.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 }) as c.EntityCard
+    local lock = c.domain.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 }) as c.EntityCard
     cardsIn.apply((lock) { bottom { c.label("Back door") } }, "bottom") == List("fhrow", "button", "label")
     cardsIn.apply((lock) { bottom = new Listing { c.label("Back door") } }, "bottom") == List("label")
     cardsIn.apply((c.title("Stue")) { end { c.label("a") } } |> new Mixin<c.SectionTitle> { end { c.label("b") } }, "end")
@@ -909,7 +909,7 @@ facts {
     !t.take(row).contains("fh-disabled")
     // Every live value on it is a signal, which is what lets it hold nodes.
     t.contains(textMod.liveRun(slotMod.slot("label")))
-    local f = c.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 })
+    local f = c.domain.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 })
       as nodeMod.Node
     f.card == "tile"
     f.regions["bottom"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
@@ -2249,23 +2249,23 @@ facts {
   }
 
   ["a lock that can open its latch gets a second control; one that cannot does not"] {
-    // The whole of what `c.lock.controls` decides. A lock's tile is the generic
+    // The whole of what `c.domain.lock.controls` decides. A lock's tile is the generic
     // one — the composition exists for the capability the generic card cannot
     // see.
-    local withLatch = c.lock.controls(latchLock) as nodeMod.Node
+    local withLatch = c.domain.lock.controls(latchLock) as nodeMod.Node
     withLatch.card == "tile"
     // The latch is the tile's feature, outside its tappable row: inside it,
     // one press would post `lock/open` and the tile's own `lock/lock` together.
     withLatch.regions["bottom"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
     // No capability, no latch: a plain lock has Lock and Unlock and nothing
     // more.
-    c.lock.controls(plainLock).card == "tile"
-    (c.lock.controls(plainLock) as nodeMod.Node).regions["bottom"].toList()
+    c.domain.lock.controls(plainLock).card == "tile"
+    (c.domain.lock.controls(plainLock) as nodeMod.Node).regions["bottom"].toList()
       .map((n) -> (n as nodeMod.Node).card) == List("fhrow")
   }
 
   ["the latch ASKS before it opens; the confirmation is what posts lock/open"] {
-    local latch = c.lock.openDoorButton(latchLock)
+    local latch = c.domain.lock.openDoorButton(latchLock)
     // The latch itself calls nothing — it opens a confirmation, which is the
     // whole point: releasing a latch opens a door.
     !popupMod.carried(latch).isEmpty
@@ -2287,12 +2287,12 @@ facts {
       .cases.toMap().containsKey("unavailable")
     // Lock and Unlock beside it are different actions, not two spellings of
     // the latch's.
-    c.lock.buttons(latchLock).children.toList().map((b) -> (b as nodeMod.Node).declared["tap"].service)
+    c.domain.lock.buttons(latchLock).children.toList().map((b) -> (b as nodeMod.Node).declared["tap"].service)
       == List("lock/lock", "lock/unlock")
   }
 
   ["the latch is inert while the lock is mid-move — which the busy guard cannot see"] {
-    local latch = c.lock.openDoorButton(latchLock)
+    local latch = c.domain.lock.openDoorButton(latchLock)
     // The OPENER's own reason: it opens a popup, so it has no call to carry one.
     local inert: simpleMod.Match = latch.slotsByName["disabled"].value.steps.toList().last
     latch.slotsByName["disabled"].value.source.of == "lock.latch"
@@ -2322,7 +2322,7 @@ facts {
     // the press inside — the one that posts `lock/open` — refused only a dead
     // lock.
     local press = c.tap.locks.openDoor(latchLock)
-    local confirm = popupMod.carried(c.lock.openDoorButton(latchLock)).first
+    local confirm = popupMod.carried(c.domain.lock.openDoorButton(latchLock)).first
       .children.toList().first.children.toList()
       .filter((n) -> n.card == "button" && n.declared.containsKey("tap"))
       .first

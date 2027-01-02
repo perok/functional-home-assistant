@@ -1,0 +1,18 @@
+/// The domains with cards of their own, as `c.domain`. Apart from the cards,
+/// since `select`, `button` and `image` are both a card and a domain.
+module components.domain
+
+import "light.pkl" as lightMod
+import "lock.pkl" as lockMod
+import "climate.pkl" as climateMod
+
+/// `c.domain.light.controls(l)`.
+hidden light: lightMod = lightMod
+
+/// `c.domain.lock.controls(l)`, `c.domain.lock.openDoorButton(l)`.
+hidden lock: lockMod = lockMod
+
+/// A heater or a thermostat: `c.domain.climate.controls(h)`, and
+/// `c.domain.climate.tint(h)` for a card of your own.
+/// `c.domain.climate.thermostat(h)` is the round one.
+hidden climate: climateMod = climateMod

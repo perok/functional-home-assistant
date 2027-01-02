@@ -126,7 +126,9 @@ object's body takes properties alone (ADR 0006). It is a method beside the amend
 ### Grouped where grouping reads better
 
 `c.tap.*` (what a click does, in HA or on this screen), `c.its.*`, a domain's
-controls (`c.light.*`, the shape the next modelled domain follows), `c.recipes.*` and `c.defaults`.
+cards (`c.domain.light.*`, where the next modelled domain goes), `c.recipes.*` and `c.defaults`.
+**A domain is never a name of `c` itself:** `select`, `button` and `image` are domains and cards both,
+and a word there means the card.
 The everyday cards stay flat — `c.entityCard`, `c.entitySlider`, `c.button` — because a namespace
 in front of the names an author wants first buys nothing.
 
