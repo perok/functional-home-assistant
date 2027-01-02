@@ -216,6 +216,9 @@ makes it, the same as *Add…* has, and for each option it is given; each change
   choice: what was chosen stays until another is picked, so a text half written never reaches the file.
 - **A card with no form says so in the form's place**: one in a loop or a function, as for moving it,
   or one made by no function of the list.
+- **A button is off where the card cannot have it done, and never because the server is at work.** Each change
+  takes the server a few hundredths of a second, and what was off for that long only flickered, some
+  buttons and not others. What is pressed meanwhile waits its turn, and is done to the text as it is then.
 - **What is done to a card is over the text, and nothing to press is over the preview**, which is for looking and
   pointing: a panel there pushed the page down under the pointer. A pick leaves *Text* or *Form* as it
   was chosen, and brings the text to the card's line. Under the preview is a bar for what is done there:

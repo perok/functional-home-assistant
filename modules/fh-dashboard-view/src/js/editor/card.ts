@@ -97,7 +97,7 @@ export function cardPanel(editor: Editor) {
   })
   const views = { text: part<HTMLButtonElement>("fh-card-line"), form: part<HTMLButtonElement>("fh-card-form") }
   let asForm = false
-  // What the form was told, one after the other: each is of the text the one before made.
+  // What was pressed, one after the other: each is of the text the one before made.
   let told: Promise<void> = Promise.resolve()
   let telling = 0
   const puts = { after: part<HTMLButtonElement>("fh-card-after"), inside: part<HTMLButtonElement>("fh-card-inside") }
@@ -142,15 +142,21 @@ export function cardPanel(editor: Editor) {
     else again()
   }
 
-  function say(why: string, edits?: Can) {
-    panel.hidden = false
-    lay()
+  /** A button is off where the card cannot have it done. */
+  function allow(edits?: Can) {
     for (const way of ways) buttons[way].disabled = !edits?.[way]
     moveButton.disabled = !edits?.remove
     for (const where of places) puts[where].disabled = !edits?.[where]
     const room = { after: edits?.after ?? false, inside: edits?.inside ?? false }
     addButton.disabled = !room.after && !room.inside
     adding.allow(room)
+  }
+
+  function say(why: string, edits?: Can) {
+    panel.hidden = false
+    lay()
+    // With neither an edit is on its way. That turns nothing off: what is pressed waits its turn (`tell`).
+    if (edits || why) allow(edits)
     // While one is being made of what was set, there are no edits, and the form has the newer.
     const formed = edits ? setting.has(edits.call) : !why
     const showing = asForm && formed && !moving
@@ -222,32 +228,19 @@ export function cardPanel(editor: Editor) {
     say(made + (why ?? ""), edits)
   }
 
-  async function put(where: Where) {
-    if (!moving || !can || !item) return
-    const mine = turn
-    const { text } = can
-    const { edit, why } = await editor.move(text, moving.item, item, where)
-    if (mine !== turn) return
-    if (!edit) return say(why ?? "The server did not say how.", can.edits)
-    name(moving.text)
-    moving = null
-    await make(edit, text)
+  /** Pressed twice, and the first was all there was to do. */
+  const nothing = ({ why }: Can): Put => ({ why: why ?? "" })
+
+  function put(where: Where) {
+    tell(async (text, at, edits) => (moving ? editor.move(text, moving.item, at, where) : nothing(edits)), () => { moving = null })
   }
 
-  async function add(card: NewCard, where: Where) {
-    if (!can || !item) return
-    const mine = turn
-    const { text, edits } = can
-    const { edit, why } = await editor.add(text, item, where, card)
-    if (mine !== turn) return
-    if (!edit) return say(why ?? "The server did not say how.", edits)
-    adding.close()
-    name(card.name)
-    await make(edit, text)
+  function add(card: NewCard, where: Where) {
+    tell(async (text, at, edits) => (adding.shown ? editor.add(text, at, where, card) : nothing(edits)), adding.close)
   }
 
-  /** The form's change of the card, made of the text as it is once those before it are. */
-  function tell(how: (text: string, at: Item, edits: Can) => Promise<Put>) {
+  /** A change of the card, made of the text as it is once those before it are. */
+  function tell(how: (text: string, at: Item, edits: Can) => Promise<Put>, before = () => {}) {
     telling++
     told = told.then(async () => {
       if (!item || !can) return
@@ -260,16 +253,13 @@ export function cardPanel(editor: Editor) {
       if (mine === turn) {
         can = { text, edits }
         if (!edit) return say(why ?? "The server did not say how.", edits)
+        before()
         if (!(await write(edit, text)) || !item || !can) return
         name(can.text.split("\n")[item.line - 1].trim())
         // Not waited for: the preview can take its time.
         void follow(edit)
       } else if (edit) await editor.edit(at.file, text, edit)
     }).finally(() => { telling-- })
-  }
-
-  async function make(edit: Edit, text: string) {
-    if (await write(edit, text)) await follow(edit)
   }
 
   /** Whether it was, and there is a card to go on with. */
@@ -305,19 +295,19 @@ export function cardPanel(editor: Editor) {
   }
 
   for (const way of ways)
-    buttons[way].addEventListener("click", () => {
-      const edit = can?.edits[way]
-      if (can && edit) make(edit, can.text)
-    })
+    buttons[way].addEventListener("click", () => tell(async (_text, _at, edits) => {
+      const edit = edits[way]
+      return edit ? { edit } : nothing(edits)
+    }))
   for (const where of places) puts[where].addEventListener("click", () => put(where))
-  moveButton.addEventListener("click", () => {
+  moveButton.addEventListener("click", () => told.then(() => {
     if (!item || !can) return
     moving = { item, text: part("fh-card-text").textContent ?? "" }
     can = null
     adding.close()
     say("Tap the card it is to stand after, or in.")
     editor.pane("preview")
-  })
+  }))
   addButton.addEventListener("click", () => {
     adding.open()
   })

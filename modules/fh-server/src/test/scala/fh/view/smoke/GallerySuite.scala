@@ -13,7 +13,13 @@ import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
 import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.SmokeDashboard.InterFont
-import fh.view.testkit.{FixtureEntries, PklFixture, Scene, VisualSnapshot}
+import fh.view.testkit.{
+  FixtureEntries,
+  HouseFixture,
+  PklFixture,
+  Scene,
+  VisualSnapshot
+}
 import io.circe.parser
 import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
 
@@ -168,8 +174,10 @@ class GallerySuite extends SmokeSuite {
     }
   }
 
-  // On a page of the theme's, none of which reaches it.
-  test("the editor looks right") {
+  /** The editor on a page of the theme's, none of which reaches it, with `card`
+    * on the one it previews.
+    */
+  private def withEditor(card: String)(f: Page => Unit): IO[Unit] = {
     def entry(rest: String) =
       s"""amends "@fh-dashboard/entry.pkl"
          |import "@fh-dashboard/components.pkl" as c
@@ -177,8 +185,10 @@ class GallerySuite extends SmokeSuite {
          |""".stripMargin
     val served = TestServer.servedWorkspace(
       "home",
-      entry("access = c.access.public\ncard = c.title(\"Home\")"),
-      Nil,
+      entry(
+        s"import \"@fh-home/dump.pkl\" as dump\naccess = c.access.public\ncard = $card"
+      ),
+      List(HouseFixture.kitchenLight),
       others = List(
         "manage" -> entry("access = c.access.admin\ncard = c.admin.editor")
       ),
@@ -195,16 +205,75 @@ class GallerySuite extends SmokeSuite {
         ).isVisible()
         assertThat(page.locator(".cm-line .hl-keyword").first).isVisible()
         settle(page)
-        // A served workspace does not say which card is which.
-        seen += "editor"
-        val steady = new Page.ScreenshotOptions()
-          // What says that the cards are looked up comes and goes, and the
-          // system's fonts, which the editor uses, are another machine's.
-          .setStyle(
-            "#fh-status-cards { visibility: hidden } #fh-tree * { font-family: Inter !important }"
-          )
-        VisualSnapshot.check("page/editor", page.screenshot(steady))
+        f(page)
       }
+    }
+  }
+
+  private def editorLooks(page: Page, name: String): Option[String] =
+    failure(
+      VisualSnapshot.check(
+        s"page/$name",
+        page.screenshot(
+          new Page.ScreenshotOptions()
+            .setAnimations(ScreenshotAnimations.DISABLED)
+            // What says that the cards are looked up comes and goes, and the
+            // system's fonts, which the editor uses, are another machine's.
+            .setStyle(
+              "#fh-status-cards { visibility: hidden } #fh-tree :not(i) { font-family: Inter !important }"
+            )
+        )
+      )
+    )
+
+  test("the editor looks right") {
+    withEditor("c.title(\"Home\")") { page =>
+      // A served workspace does not say which card is which.
+      seen += "editor"
+      assertEquals(editorLooks(page, "editor"), None)
+    }
+  }
+
+  test("the editor's forms look right") {
+    val card =
+      """c.column(new {
+        |  c.title("Home")
+        |  c.button("Kitchen", c.tap.toggle(dump.entities.light_kitchen)).icon("mdi:fan").columns(6)
+        |  c.entityCard(dump.entities.light_kitchen)
+        |})""".stripMargin
+    withEditor(card) { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      page.locator("#fh-pick").click()
+      // Before the preview has heard of it a tap is a press.
+      assertThat(preview.locator(".fh-picking")).isAttached()
+      preview
+        .getByText("Kitchen")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      page.locator("#fh-card-form").click()
+      assertThat(page.locator("#fh-set .option")).hasCount(2)
+      val form = editorLooks(page, "editor-form")
+
+      page.setViewportSize(480, 900)
+      val narrow = editorLooks(page, "editor-form-narrow")
+      page.setViewportSize(1200, 700)
+
+      page.locator("#fh-card-add").click()
+      page.locator("#fh-add-cards button[data-name=entityCard]").click()
+      val add = editorLooks(page, "editor-add")
+      page.locator("#fh-add-close").click()
+
+      // It is never sent, so the page is building for as long as it is looked at.
+      page.route(command(page, "write"), _ => ())
+      val field = page.locator("#fh-set input[type=text]").first
+      field.fill("Cellar")
+      field.press("Tab")
+      assertThat(page.locator("#fh-building")).isVisible()
+      assertThat(page.locator("#fh-card-text")).containsText("Cellar")
+      val building = editorLooks(page, "editor-building")
+
+      val wrong = List(form, narrow, add, building).flatten
+      assert(wrong.isEmpty, clue = wrong.mkString("\n"))
     }
   }
 

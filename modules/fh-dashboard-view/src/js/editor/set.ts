@@ -55,6 +55,7 @@ export function setForm(on: {
   function reshaped(tell: () => void) {
     drawn = null
     for (const e of form.elements) (e as HTMLInputElement).disabled = true
+    form.ariaBusy = "true"
     tell()
   }
 
@@ -163,6 +164,7 @@ export function setForm(on: {
     has: (made: Call | null) => made !== null && (all === null || typeof all === "string" || listed(made, all) !== undefined),
     show(now: Call | null) {
       form.hidden = false
+      form.ariaBusy = "false"
       call = now
       draw()
     },

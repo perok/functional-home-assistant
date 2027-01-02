@@ -35,14 +35,6 @@ class EditorSmokeSuite extends SmokeSuite {
       |card = c.entityCard(dump.entities.light_kitchen)
       |""".stripMargin
 
-  /** Where the editor's card posts its provider's command `name`. */
-  private def command(page: Page, name: String): String =
-    """sse/call/[^/']+/[0-9a-f]+""".r
-      .findFirstIn(
-        page.locator("fh-editor").getAttribute(s"data-on:fh-$name")
-      )
-      .fold(sys.error(s"no command $name"))(url => s"**/$url*")
-
   /** Where the file `name` is on the disk, as the editor is told. */
   private def pathOf(page: Page, name: String): String =
     page
@@ -878,6 +870,37 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(preview.getByText("first").first).isVisible()
       assertThat(building).isHidden()
       assertThat(field).hasValue("two")
+    }
+  }
+
+  test("what is pressed while a change is on its way is done after it") {
+    editing() { page =>
+      val form = page.locator("#fh-card-form")
+      val field = page.locator("#fh-set input[type=text]")
+      card(page, "c.column(new {\n  c.title(\"one\")\n  c.title(\"two\")\n})")
+      page.locator("#fh-pick").click()
+      page
+        .frameLocator("#fh-preview-frame")
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+      form.click()
+      assertThat(field).hasValue("one")
+
+      var held = Option.empty[Route]
+      page.route(command(page, "set"), r => held = Some(r))
+      field.fill("first")
+      // It is what leaves the field, too.
+      page.locator("#fh-card-down").click()
+      page.waitForCondition(() => held.isDefined)
+      List("down", "move", "add", "remove").foreach(can =>
+        assertThat(page.locator(s"#fh-card-$can")).isEnabled()
+      )
+      held.foreach(_.resume())
+      assertThat(page.locator(".cm-content"))
+        .containsText("c.title(\"two\")  c.title(\"first\")")
+      assertThat(page.locator("#fh-card-down")).isDisabled()
+      assertThat(field).hasValue("first")
     }
   }
 
