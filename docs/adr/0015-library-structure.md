@@ -57,7 +57,11 @@ so a page showing it beside other tiles carries one tile card.
 
 **An option has one name on every card**, base and entity alike, as a property and as the method of
 that name: `label`, `value`, `secondary`, `icon`, `active`, `disabled`, `tapAction`; null leaves the
-piece out. A fact in `components.test.pkl` holds every class to it. An entity card fills them in from
+piece out. **What a method sets has the method's name**, so `c.select(x).style("cycle")` and
+`(c.select(x)) { style = "cycle" }` are one option, and who knows one form knows the other. A method with
+no property of its name is one that sets none or several (`.columns(6)` is a class of the cell's, a chart's
+`.size(w, h)` two numbers), and a yes that a method only says is its name all the same: `.zoomable()`,
+`zoomable = true`. Facts in `components.test.pkl` hold every class to both, and list the exceptions. An entity card fills them in from
 its entity, so a base card needs no names of its own for the same things.
 
 Shared inputs keep one meaning across tiers: `secondary` is HA's name for the line below a card's

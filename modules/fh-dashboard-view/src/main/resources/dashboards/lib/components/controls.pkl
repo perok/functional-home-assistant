@@ -31,8 +31,8 @@ class LightControls {
   /// The switch's controls where the light has them; none without a switch.
   hidden offered: List<itsMod.MainControl> =
     if (switchSpec == null) List()
-    else if (switchSpec.only == null) available
-    else switchSpec.only!!.filter((m) -> available.contains(m))
+    else if (switchSpec.options == null) available
+    else switchSpec.options!!.filter((m) -> available.contains(m))
 
   /// The tries that can win, up to the first that always does.
   hidden openingTries: List<hass.Axis> =

@@ -116,10 +116,10 @@ class Iff extends Choice {
 class Match extends Choice {
   hidden by: slotMod.Expr
   hidden caseMap: Mapping<varMod.Value, Branch>
-  hidden other: Branch? = null
+  hidden otherwise: Branch? = null
 
   /// What shows at a value no case names.
-  function otherwise(b: Branch): this = (this) { other = b }
+  function otherwise(b: Branch): this = (this) { otherwise = b }
 
   function wire(): ChosenNodes =
     let (m = this)
@@ -130,7 +130,7 @@ class Match extends Choice {
             new NodesCase { `is` = key; value = oneNode(b) }
           }
         }
-        otherwise = if (m.other == null) null else oneNode(m.other!!)
+        otherwise = if (m.otherwise == null) null else oneNode(m.otherwise!!)
       }
 }
 

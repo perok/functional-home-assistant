@@ -21,8 +21,8 @@ import "../hass.pkl"
 const local chart: slotMod.Slot = slotMod.textRaw("chart")
 const local readings: slotMod.Slot = slotMod.slot("readings")
 const local unit: slotMod.Slot = slotMod.slot("unit")
-const local line: slotMod.Slot = slotMod.slot("line")
-const local fill: slotMod.Slot = slotMod.slot("fill")
+const local lineSlot: slotMod.Slot = slotMod.slot("line")
+const local fillSlot: slotMod.Slot = slotMod.slot("fill")
 const local zoom: slotMod.Slot = slotMod.slot("zoom")
 const local width: slotMod.Slot = slotMod.slot("width")
 const local height: slotMod.Slot = slotMod.slot("height")
@@ -39,7 +39,7 @@ const local chartCss: String = """
 const local browserDef: nodeMod.CardDef = new {
   classes = "fh-card fh-chart"
   template = """
-    <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)"><svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"></svg></fh-chart>
+    <fh-chart readings="\(readings)" unit="\(unit)" line="\(lineSlot)" fill="\(fillSlot)" zoom="\(zoom)"><svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"></svg></fh-chart>
     """
   css = chartCss
   jsModules { "classpath:/web/apex.js" }
@@ -55,13 +55,13 @@ const local staticDef: nodeMod.CardDef = new {
 
 /// One entity's readings over one window.
 class HistoryChart extends nodeMod.Node {
-  card = if (isStatic) "staticChart" else "historyChart"
-  cardDef = if (isStatic) staticDef else browserDef
+  card = if (static) "staticChart" else "historyChart"
+  cardDef = if (static) staticDef else browserDef
 
   hidden entity: hass.SensorEntity
 
   /// The window drawn, written down or chosen by a node variable.
-  hidden window: historyProv.Over = historyProv.presets["24h"]
+  hidden over: historyProv.Over = historyProv.presets["24h"]
 
   /// The proportions, and how wide a popup makes the chart; the cell decides
   /// the pixels on screen. For a static chart also its SVG units: how large the
@@ -70,37 +70,37 @@ class HistoryChart extends nodeMod.Node {
   hidden chartHeight: Int(isPositive) = 160
 
   /// CSS colours; null for the theme's.
-  hidden chartLine: String? = null
-  hidden chartFill: String? = null
+  hidden line: String? = null
+  hidden fill: String? = null
 
   /// Whether a drag across the chart zooms to what it covers.
-  hidden canZoom: Boolean = false
+  hidden zoomable: Boolean = false
 
   /// Whether the server draws it, rather than the browser.
-  hidden isStatic: Boolean = false
+  hidden static: Boolean = false
 
   slots {
-    when (isStatic) {
-      chart.of(new slotMod.Reading {
-        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
+    when (static) {
+      let (ofLine = line) let (ofFill = fill) chart.of(new slotMod.Reading {
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, over) }
         steps {
           (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
-            style { line = chartLine; fill = chartFill }
+            style { line = ofLine; fill = ofFill }
           }
         }
       })
     } else {
       readings.of(new slotMod.Reading {
-        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, over) }
         steps {
           new simpleMod.JsonStage {}
           new simpleMod.JsonTextStep {}
         }
       })
       unit.of(entity.unit_of_measurement ?? "")
-      line.of(chartLine ?? "")
-      fill.of(chartFill ?? "")
-      zoom.of(if (canZoom) "true" else "false")
+      lineSlot.of(line ?? "")
+      fillSlot.of(fill ?? "")
+      zoom.of(if (zoomable) "true" else "false")
       width.of(chartWidth.toString())
       height.of(chartHeight.toString())
     }
@@ -109,7 +109,7 @@ class HistoryChart extends nodeMod.Node {
   /// A window from the providers, imported or handed in:
   /// `.over((p) -> p.history.statistics(7.d, "hour"))`.
   function over(w: providersMod.HistoryWindow): this =
-    (this) { window = providersMod.historyWindow(w) }
+    (this) { over = providersMod.historyWindow(w) }
 
   /// Draw at `w`×`h` instead of the default — wider for a full-width panel,
   /// narrower so labels read larger on a small cell.
@@ -117,20 +117,20 @@ class HistoryChart extends nodeMod.Node {
     (this) { chartWidth = w; chartHeight = h }
 
   /// This chart's own line colour, any CSS colour, in place of the theme's.
-  function line(colour: String): this = (this) { chartLine = colour }
+  function line(colour: String): this = (this) { line = colour }
 
   /// The colour under the line, in place of the theme's.
-  function fill(colour: String): this = (this) { chartFill = colour }
+  function fill(colour: String): this = (this) { fill = colour }
 
   /// Let a viewer drag across the chart to zoom in, with a button to go back.
   /// Zooming shows more detail only where there is more: over every reading
   /// (`p.history.raw`), not over averages.
-  function zoomable(): this = (this) { canZoom = true }
+  function zoomable(): this = (this) { zoomable = true }
 
   /// Let the server draw it, as a plain picture: no value under the pointer and
   /// no zooming, but the readings are not sent and the chart library is not
   /// loaded for it. It still redraws as time moves on.
-  function static(): this = (this) { isStatic = true }
+  function static(): this = (this) { static = true }
 
   /// Read the window from the nearest [[chooser]] above this chart.
   function fromChooser(): this =
