@@ -13,7 +13,7 @@
 ///
 ///     (c.column) {
 ///       vars { window.defaultingTo("24h") }
-///       children { c.history.chart(sensor).over((p) -> p.history.chosen(window, p.history.presets)) }
+///       children { c.history.chart(sensor).window((p) -> p.history.chosen(window, p.history.presets)) }
 ///     }
 ///
 /// No list of allowed values: the write boundary refuses a value a reader in

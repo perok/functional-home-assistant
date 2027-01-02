@@ -426,10 +426,10 @@ object OracleHarness {
        |      .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))
        |      .render((e) -> c.toggle(e))
        |      .build()
-       |    c.history.chart(dump.entities.sensor_outside_temp).over((p) ->
+       |    c.history.chart(dump.entities.sensor_outside_temp).window((p) ->
        |      p.history.chosen(mode, new Mapping { ["a"] = h.presets["1h"]; ["c"] = h.presets["7d"] }))
        |    c.chooser(c.select(view).options(List("1h", "7d")), new {
-       |      c.history.chart(dump.entities.sensor_outside_temp).over((p) -> p.history.chosen(view, h.presets))
+       |      c.history.chart(dump.entities.sensor_outside_temp).window((p) -> p.history.chosen(view, h.presets))
        |      c.iff(q.any(List(view.valueIs("7d"), level.valueIs("2")))).then(c.title("Either"))
        |    })
        |  }
@@ -473,7 +473,7 @@ object OracleHarness {
        |  children {
        |    c.select(a).options(List("x", "y", "z"))
        |    c.select(b).options(List("1", "2", "3"))
-       |    c.history.chart(dump.entities.sensor_outside_temp).over(window)
+       |    c.history.chart(dump.entities.sensor_outside_temp).window(window)
        |    c.entityCard(dump.entities.sensor_outside_temp)
        |  }
        |}

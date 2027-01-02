@@ -1,7 +1,7 @@
 /// What a component reads from beyond live state, by provider:
 /// `import "@fh-dashboard/providers.pkl" as p`. A component author asks with
 /// it; a dashboard author picks a chart's window with it, or through the
-/// function form `.over((p) -> p.history.statistics(7.d, "hour"))`, which needs
+/// function form `.window((p) -> p.history.statistics(7.d, "hour"))`, which needs
 /// no import.
 module providers
 
@@ -17,7 +17,7 @@ hidden history: historyMod = historyMod
 hidden editor: editorMod = editorMod
 
 /// A history window, or a function picking one from these providers, which is
-/// what lets a card's `.over(…)` need no import of its own.
+/// what lets a card's `.window(…)` need no import of its own.
 typealias HistoryWindow = historyMod.Over|((providersMod) -> historyMod.Over)
 
 /// The window `w` names.

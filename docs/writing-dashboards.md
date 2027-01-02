@@ -939,9 +939,9 @@ Each is a *variable*:
   A chart on an open page moves on by itself: over an hour, every minute; over a
   week of hourly averages, every hour.
 
-  On its own, `c.history.chart(s)` draws the last 24 hours. `.over(…)` picks
+  On its own, `c.history.chart(s)` draws the last 24 hours. `.window(…)` picks
   another window, from the providers (`import "@fh-dashboard/providers.pkl" as
-  p`), or handed them with no import: `.over((p) -> p.history.raw(1.h))`.
+  p`), or handed them with no import: `.window((p) -> p.history.raw(1.h))`.
   `p.history.raw(1.h)` is every recorded reading, and
   `p.history.statistics(7.d, "hour")` is HA's hourly averages, much quicker to
   load over a day or more. Only a sensor with a state class has averages; add
@@ -1020,7 +1020,7 @@ Each is a *variable*:
   // energy.pkl
   import "places.pkl"
 
-  card = c.history.chart(dump.sensors.power).over((p) -> p.history.chosen(places.period, p.history.presets))
+  card = c.history.chart(dump.sensors.power).window((p) -> p.history.chosen(places.period, p.history.presets))
   ```
 
   An island placed where nothing around it declares the variable is an error. So

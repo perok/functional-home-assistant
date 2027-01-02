@@ -3290,7 +3290,7 @@
                                                     },
                                                     "label" : {
                                                       "kind" : "Value",
-                                                      "source" : "Open the door"
+                                                      "source" : "Open"
                                                     },
                                                     "size" : {
                                                       "kind" : "Value",
@@ -3451,7 +3451,7 @@
                                           },
                                           "label" : {
                                             "kind" : "Value",
-                                            "source" : "Open the door?"
+                                            "source" : "Open Front Door Lock?"
                                           }
                                         }
                                       }
@@ -3462,7 +3462,7 @@
                                 },
                                 "name" : {
                                   "kind" : "Value",
-                                  "source" : "Open the door?"
+                                  "source" : "Open Front Door Lock?"
                                 }
                               }
                             }
