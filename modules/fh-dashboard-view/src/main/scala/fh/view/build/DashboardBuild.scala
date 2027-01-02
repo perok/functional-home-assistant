@@ -127,7 +127,7 @@ object DashboardBuild {
   }
 
   /** The services `dashboards` call that are not among HA's `services`: only
-    * `c.tap.service("…")` can name one.
+    * one written as text can be.
     */
   def unknownServices(
       services: Json,

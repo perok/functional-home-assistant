@@ -39,7 +39,7 @@ class LiveCellClassSuite extends DumpOnTimeout {
        |""".stripMargin
 
   private val warmButton =
-    s"""    c.button("Warm", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))
+    s"""    c.button("Warm", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey}))
        |      .cellClassWhen("warm", kitchenOn)""".stripMargin
 
   private def withServer[A](body: String)(f: TestDashboard => IO[A]): IO[A] =
@@ -156,7 +156,7 @@ class LiveCellClassSuite extends DumpOnTimeout {
     val d = PklFixture.buildDashboard(
       "cell-class",
       entry(
-        s"""    c.button("Warm", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))
+        s"""    c.button("Warm", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey}))
            |      .cellClassWhen("not-a\\"token", kitchenOn)""".stripMargin
       )
     )

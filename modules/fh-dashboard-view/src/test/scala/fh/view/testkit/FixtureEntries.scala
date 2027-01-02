@@ -120,11 +120,11 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    c.entityCard(kitchen).tapAction(c.tap.call(c.tap.service("homeassistant/toggle"), kitchen))
+        |    c.entityCard(kitchen).tapAction(c.tap.call("homeassistant/toggle", kitchen))
         |    c.entityCard(kitchen) |> c.informative
         |    c.entityCard(kitchen).tapAction(c.tap.moreInfo(kitchen))
         |    c.entityCard(kitchen).tapAction(c.tap.popup("detail", detail))
-        |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
+        |    c.button("Lights off", c.tap.call("light/turn_off", q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
         |    c.button("Inline…", c.tap.popup("inline", new c.Column {
         |      children {
         |        c.title("Inline")
@@ -133,7 +133,7 @@ object FixtureEntries {
         |    }))
         |    c.lock.controls(dump.entities.lock_front_door)
         |    c.button("Home", c.tap.navigate("home"))
-        |    c.button("Match outside", (c.tap.call(c.tap.service("input_number/set_value"), temp)) {
+        |    c.button("Match outside", (c.tap.call("input_number/set_value", temp)) {
         |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
         |    }).secondary(c.exprOf(temp, "value.state"))
         |    c.button("Front door", c.tap.toggle(dump.entities.lock_front_door))
@@ -287,7 +287,7 @@ object FixtureEntries {
         |      .cellClassWhen("warm", c.isOn(kitchen))
         |      .cellStyle("--fh-x", c.attr("brightness"))
         |    c.pill(c.tap.toggle(kitchen)).active(kitchen.state.isIn(List("on", "unknown")))
-        |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), lit))
+        |    c.button("Lights off", c.tap.call("light/turn_off", lit))
         |      .secondary(c.expr(#"string(lit) + ' on'"#))
         |      .disabled(lit.none())
         |      .inputs(new Mapping { ["lit"] = lit.count() })
@@ -349,7 +349,7 @@ object FixtureEntries {
         |  children {
         |    c.entitySlider(kitchen)
         |    c.entitySlider(kitchen).value(c.its.percent)
-        |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call(c.tap.service("light/toggle"), kitchen)).icon("mdi:power") } }
+        |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
         |    (c.entitySlider(kitchen).label(long)) { end = new Listing { c.tap.toggle(kitchen) } }
         |    c.entitySlider(kitchen).label(long).secondary(long)
@@ -497,7 +497,7 @@ object FixtureEntries {
       """
         |card = (c.column) {
         |  children {
-        |    c.button("Restart", c.tap.confirmPopup("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
+        |    c.button("Restart", c.tap.confirmPopup("Restart Home Assistant?", c.tap.run("homeassistant/restart")))
         |    c.button("Manual", c.tap.link("https://www.home-assistant.io/docs?a=1&b=2"))
         |    c.entityCard(kitchen).tapAction(c.tap.link("https://example.org/kitchen"))
         |  }

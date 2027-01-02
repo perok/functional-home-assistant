@@ -33,7 +33,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |
        |card = (c.grid) {
        |  children {
-       |    c.button("Warm", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))
+       |    c.button("Warm", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey}))
        |      .cellClassWhen("fh-warm", kitchenOn)
        |      .columns(3)
        |    c.entityButton(dump.entities.${kitchen.dumpKey})
@@ -134,7 +134,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |card = (c.grid) {
        |  children {
        |    c.row.cssClass("fh-boxed")
-       |    c.button("Sized", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey})).size("small")
+       |    c.button("Sized", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey})).size("small")
        |    new Probe {
        |      word = new slotMod.Reading {
        |        source { of = dump.entities.${kitchen.dumpKey}.entity_id }

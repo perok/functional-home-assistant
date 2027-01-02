@@ -436,8 +436,8 @@ const function guardSlots(t: TapAction): Listing<slotMod.Slot> =
 /// ignore or reject at the press. What a [[hass.Service]] from the dump says
 /// decides; a name alone says nothing, but a set's candidates are then held to
 /// the service's own domain, `homeassistant/*` dispatching on each entity's.
-const function call(action: String|hass.Service, on: Target): Call =
-  let (asked = if (action is hass.Service) action else new hass.Service { name = action })
+const function call(action: hass.ServiceName|hass.Service, on: Target): Call =
+  let (asked = asService(action))
   let (own = asked.name.split("/").first)
   // An area or a floor is no entity of a domain: HA picks the domain's own.
   let (ids =
@@ -459,10 +459,13 @@ const function call(action: String|hass.Service, on: Target): Call =
     else new Call { service = asked.name; target = on; data = dataOf(asked) }
 
 /// A service that acts on nothing named, as `homeassistant/restart`.
-const function run(asked: hass.Service): Call =
-  if (asked.target == "needed")
+const function run(action: hass.ServiceName|hass.Service): Call =
+  let (asked = asService(action)) if (asked.target == "needed")
     throw("run(\"\(asked.name)\"): the service must be told what to act on: `c.tap.call(service, target)`.")
   else new { service = asked.name; target = null; data = dataOf(asked) }
+
+const local function asService(s: hass.ServiceName|hass.Service): hass.Service =
+  if (s is hass.Service) s else new { name = s }
 
 const local function dataOf(s: hass.Service): Mapping<String, CallValue> =
   s.data.toMap().filter((_, v) -> v != null).toMapping()

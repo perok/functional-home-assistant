@@ -52,6 +52,11 @@ function activate(x: hass.Activatable): core.Call =
 ///
 /// `.with(key, value)` sets one Home Assistant does not list.
 ///
+/// One the dump does not have, as a script written later or an integration not
+/// set up yet, is named: `c.tap.call("my_thing/do", l)`. Nothing checks the name
+/// before the press; the server's log says when Home Assistant has no such
+/// service.
+///
 /// An area or floor reaches every entity HA puts there when the call runs, so
 /// a light added to the room later is included (issue #389). A set reaches the
 /// members present at the press, in one call; its `.count()` in a label reads
@@ -61,20 +66,13 @@ function activate(x: hass.Activatable): core.Call =
 ///     c.button("Stue av", c.tap.call(dump.services.light.turn_off, lit))
 ///       .secondary(c.expr(#"string(lit) + ' on'"#))
 ///       .inputs(new Mapping { ["lit"] = lit.count() })
-function call(service: hass.Service, target: core.Target|q.EntitySet): core.Call =
+function call(service: hass.ServiceName|hass.Service, target: core.Target|q.EntitySet): core.Call =
   core.call(service, lowered(target))
 
 /// `service`, for one that acts on nothing named:
 /// `c.tap.run(dump.services.homeassistant.restart)`. Ask first with
 /// `c.tap.confirmPopup`.
-function run(service: hass.Service): core.Call = core.run(service)
-
-/// A service by its name, for one the dump does not have: a script written
-/// later, an integration not set up yet. Nothing checks the name before the
-/// press; the server's log says when Home Assistant has no such service.
-///
-///     c.tap.call(c.tap.service("my_thing/do"), l)
-function service(named: String): hass.Service = new { name = named }
+function run(service: hass.ServiceName|hass.Service): core.Call = core.run(service)
 
 const local function lowered(t: core.Target|q.EntitySet): core.Target =
   if (t is q.EntitySet) t.count() else t

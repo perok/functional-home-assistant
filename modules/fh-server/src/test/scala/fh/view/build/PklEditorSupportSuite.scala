@@ -288,10 +288,10 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       )
     ),
     Case(
-      "a service as a plain string, flagged before the build",
-      """card = c.button("On", c.tap.call("light/turn‸_on", light))""",
+      "a service as text, with Home Assistant's dot, flagged before the build",
+      """card = c.button("On", c.tap.call("light.turn‸_on", light))""",
       "",
-      Ask.Diagnostic("Service"),
+      Ask.Diagnostic("light.turn_on"),
       Status.Works
     ),
     Case(

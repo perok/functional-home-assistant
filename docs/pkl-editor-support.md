@@ -66,7 +66,7 @@ server at once.
 | a field's options | completion | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { flash = "‸" } }, light))` | works |  |
 | a misspelled field, flagged before the build | diagnostic | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { brightnes‸_pct = 50 } }, light))` | works |  |
 | a percentage out of range | diagnostic | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 15‸0 } }, light))` | works | not in pkl-lsp: a constraint on a property's type is only checked by the build |
-| a service as a plain string, flagged before the build | diagnostic | `card = c.button("On", c.tap.call("light/turn‸_on", light))` | works |  |
+| a service as text, with Home Assistant's dot, flagged before the build | diagnostic | `card = c.button("On", c.tap.call("light.turn‸_on", light))` | works |  |
 | a set with no `render`, flagged before the build | diagnostic | `card = q.from(dump.lights.all).bui‸ld()` | works |  |
 | a misspelled theme token, flagged before the build | diagnostic | `card = c.title((new themeMod.Theme { tokens { ["primry‸-color"] = "red" } }).tokens["primary-color"])` | works |  |
 | a card's name as what a set renders, not flagged | no diagnostic | `card = q.from(dump.lights.all).render(c.entity‸Card).build()` | works |  |

@@ -32,7 +32,7 @@ class ActionSignalNamesSuite extends DumpOnTimeout {
        |
        |card = (c.column) {
        |  children {
-       |    c.button("Toggle", c.tap.call(c.tap.service("light/toggle"), dump.entities.${light.dumpKey}))
+       |    c.button("Toggle", c.tap.call("light/toggle", dump.entities.${light.dumpKey}))
        |    (c.tabs) {
        |      tabs {
        |        ["One"] { c.entityCard(dump.entities.${light.dumpKey}) }
