@@ -1651,7 +1651,7 @@ class Renderer(val validated: Dashboard.Validated) {
     }
 
   /** Through the plan: re-deriving the names per tick was 9.4% of a signals
-    * tick's allocation (`RenderBench.resumeSignals`).
+    * tick's allocation (`PullBench.resumeSignals`).
     */
   private def signalsOfSlots(
       id: NodeId,

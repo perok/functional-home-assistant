@@ -84,7 +84,7 @@ object Datastar {
 
   /** A fragment in hand is collapsed and encoded whole, its bytes a piece of
     * the frame: folded and encoded a character at a time, as a walk is, it
-    * doubled `RenderBench.wire`'s time against the intrinsics.
+    * doubled `WireBench.wire`'s time against the intrinsics.
     */
   def patch(
       fragment: String,
@@ -212,8 +212,8 @@ object Datastar {
     * `"_e.light.x.state"` as one literal key, and a partial patch stays safe
     * because it assigns only at leaves. One walk over rows pre-sorted by path,
     * printing as it goes: grouping per level was half a page open's allocation
-    * (`RenderBench.pageSignals`), and a `Json` built to be printed once was
-    * most of a signals frame's.
+    * (`PageBench.pageSignals`), and a `Json` built to be printed once was most
+    * of a signals frame's.
     */
   private def nest(
       out: Appendable,

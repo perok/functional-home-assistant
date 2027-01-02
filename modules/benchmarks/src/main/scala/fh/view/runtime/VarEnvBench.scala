@@ -28,10 +28,9 @@ import java.util.concurrent.TimeUnit
 
 /** What a viewer's variables cost per request: `VarGraph.env` runs on each
   * pull, write, connect and page, and a write runs `Renderer.refusals`.
-  * Measured against the pull it rides on, on [[RenderBench]]'s 200-leaf tree
-  * under a root that declares `window`, the shape a top-level chooser gives:
-  * every node is in scope. Building a map per node there cost 30 µs of a 46 µs
-  * pull.
+  * Measured against the pull it rides on, on [[Tiles]]'s 200-leaf tree under a
+  * root that declares `window`, the shape a top-level chooser gives: every node
+  * is in scope. Building a map per node there cost 30 µs of a 46 µs pull.
   *
   * {{{
   * sbt 'benchmarks/Jmh/run -f 1 -wi 5 -i 5 .*VarEnvBench.*'
@@ -52,7 +51,7 @@ class VarEnvBench {
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
+    st = Shared.of(Tiles.states(Tiles.Leaves + 1))
     renderer = TestRenderer(dashboard)
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
     val asked = List.newBuilder[SlotRead]
@@ -113,14 +112,14 @@ object VarEnvBench {
     )
 
   def dashboard: Dashboard = Dashboard(
-    cards = RenderBench.cards ++ Map(
+    cards = Tiles.cards ++ Map(
       "chart" -> TestCard("<div>{{chart}}</div>")
     ),
     card = LayoutNode.Component(
       "col",
       slots = Slots.kids(
         (FetchBench.plain ::
-          RenderBench.tree(RenderBench.Leaves, 4) ::
+          Tiles.tree(Tiles.Leaves, 4) ::
           List.tabulate(4)(i => chart(s"sensor.main_$i")))*
       ),
       id = Some("root"),

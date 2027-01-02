@@ -40,8 +40,8 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /** What charts cost the render paths, WARM — every fetch and drawing already
-  * cached, which is the steady state a live page sits in. [[RenderBench]]'s
-  * dashboard plus four charts in the body and four in a selected tab.
+  * cached, which is the steady state a live page sits in. [[Tiles]]'s dashboard
+  * plus four charts in the body and four in a selected tab.
   *
   * {{{
   * sbt 'benchmarks/Jmh/run -f 1 -wi 5 -i 5 .*FetchBench.*'
@@ -73,7 +73,7 @@ class FetchBench {
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
+    st = Shared.of(Tiles.states(Tiles.Leaves + 1))
     renderer = TestRenderer(dashboard)
     val tabEnv = renderer.vars.env(Map.empty)
     tabOpen = (st.viewing(tabEnv), tabEnv)
@@ -211,8 +211,8 @@ object FetchBench {
 
   // An entity no leaf of the tree reads, so its pull moves this card alone.
   def plain: LayoutNode =
-    RenderBench
-      .leaf(signals = true)(RenderBench.Leaves)
+    Tiles
+      .leaf(signals = true)(Tiles.Leaves)
       .copy(id = Some("plain"))
 
   private def chart(entity: String) =
@@ -234,7 +234,7 @@ object FetchBench {
     )
 
   def dashboard: Dashboard = Dashboard(
-    cards = RenderBench.cards ++ Map(
+    cards = Tiles.cards ++ Map(
       "chart" -> TestCard("<div>{{{chart}}}</div>"),
       "host" -> TestCard(
         """{{{panel}}}""",
@@ -245,7 +245,7 @@ object FetchBench {
       "col",
       slots = Slots.kids(
         (plain ::
-          RenderBench.tree(RenderBench.Leaves, 4) ::
+          Tiles.tree(Tiles.Leaves, 4) ::
           List.tabulate(4)(i => chart(s"sensor.main_$i")) ++
           List(
             LayoutNode.Component(

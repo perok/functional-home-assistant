@@ -146,7 +146,7 @@ object BulkFoldBench {
   // Brightness steps between neighbours, room for a run to drop between two.
   private final val Gap = 1000
 
-  private val ids = Vector.tabulate(Lights)(RenderBench.entityId)
+  private val ids = Vector.tabulate(Lights)(Tiles.entityId)
 
   // Brightest first: light `i` is `i`th.
   private def level(i: Int) = Gap * (Lights - i)
@@ -173,7 +173,7 @@ object BulkFoldBench {
   )
 
   private def dashboard(session: Boolean) = Dashboard(
-    RenderBench.cards,
+    Tiles.cards,
     LayoutNode.Component(
       "col",
       slots = Slots.kids(
@@ -186,7 +186,7 @@ object BulkFoldBench {
                 List(
                   Sets.Clause(
                     Option.when(session)(viewerGuard),
-                    RenderBench.leaf(signals = false)(i)
+                    Tiles.leaf(signals = false)(i)
                   )
                 )
               )

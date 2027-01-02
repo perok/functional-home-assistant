@@ -71,7 +71,7 @@ class VarWriteBench {
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves))
+    st = Shared.of(Tiles.states(Tiles.Leaves))
     renderer = TestRenderer(dashboard)
     resolver = (for {
       history <- IO(
@@ -210,9 +210,7 @@ object VarWriteBench {
     LayoutNode.Component(
       "col",
       slots = Slots.kids(
-        List.tabulate(PanelLeaves)(i =>
-          RenderBench.leaf(signals = true)(from + i)
-        )*
+        List.tabulate(PanelLeaves)(i => Tiles.leaf(signals = true)(from + i))*
       )
     )
 
@@ -225,7 +223,7 @@ object VarWriteBench {
     )
 
   def dashboard: Dashboard = Dashboard(
-    cards = RenderBench.cards ++ Map(
+    cards = Tiles.cards ++ Map(
       "chart" -> TestCard("<div>{{{chart}}}</div>"),
       "host" -> TestCard(
         """{{{panel}}}""",

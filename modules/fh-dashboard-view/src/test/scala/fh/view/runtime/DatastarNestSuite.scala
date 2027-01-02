@@ -7,9 +7,8 @@ import io.circe.Json
 
 /** The signal nesting against the implementation it replaced, kept here as the
   * oracle. It sorts once by whole path and walks by index, half a page open's
-  * allocation (async-profiler over `RenderBench.pageSignals`); the server
-  * suites' byte assertions cover one shape each, so order and escaping are
-  * pinned here.
+  * allocation (async-profiler over `PageBench.pageSignals`); the server suites'
+  * byte assertions cover one shape each, so order and escaping are pinned here.
   */
 class DatastarNestSuite extends munit.FunSuite {
 

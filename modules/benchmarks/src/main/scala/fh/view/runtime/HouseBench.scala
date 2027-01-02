@@ -27,12 +27,12 @@ import java.util.concurrent.TimeUnit
   * the two apart are what an island costs.
   *
   * `pageWalk` is a page load's body (the shipped writer chain, as
-  * `RenderBench.pageWalkStream`); `repaint` is what a stream's opening sends
-  * when it cannot resume; `reload` is a site read again with nothing changed,
-  * after Pkl; `pageWalkCold` is the first walk in a fresh JVM, and its B/op
-  * counts the setup's Pkl evaluation (the gc profiler charges a trial's setup
-  * to its first iteration), so read its time only. The minifier is off, so the
-  * head's CSS is the unminified text.
+  * `PageBench.pageWalkStream`); `repaint` is what a stream's opening sends when
+  * it cannot resume; `reload` is a site read again with nothing changed, after
+  * Pkl; `pageWalkCold` is the first walk in a fresh JVM, and its B/op counts
+  * the setup's Pkl evaluation (the gc profiler charges a trial's setup to its
+  * first iteration), so read its time only. The minifier is off, so the head's
+  * CSS is the unminified text.
   */
 @State(Scope.Benchmark)
 @BenchmarkMode(Array(Mode.AverageTime))
@@ -96,7 +96,7 @@ class HouseBench {
   }
 
   private def walk(): (Long, Int) = {
-    val sink = new RenderBench.CountingOutputStream
+    val sink = new Tiles.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
       Sink.ChunkBytes

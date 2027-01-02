@@ -330,7 +330,7 @@ private[runtime] object Patches {
   ): (HashMap[SignalId, Json], List[(Ix, Patch)]) = {
     // Per session and per signal, so no tuple, `Some` or builder that a
     // lookup or a pair-taking `+=` would allocate: this was most of an extra
-    // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
+    // client's cost (`PullBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
     var failed: List[(Ix, Patch)] = Nil

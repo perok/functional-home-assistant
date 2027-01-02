@@ -40,7 +40,7 @@ private[runtime] object Sink {
   }
 
   /** The page's sink: straight through to the response's writer, so the page is
-    * never held whole (`RenderBench.pageWalkStream` vs `page`).
+    * never held whole (`PageBench.pageWalkStream` vs `page`).
     */
   final class Streaming(w: java.io.Writer) extends Sink {
     override def write(cbuf: Array[Char], off: Int, len: Int): Unit =

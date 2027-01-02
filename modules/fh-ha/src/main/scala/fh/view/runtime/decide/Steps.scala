@@ -15,10 +15,10 @@ import fh.view.model.{Lit, Op, Part, Step, Value}
   * A step belongs here when it is a static lookup and TOTAL over every value a
   * live entity can produce — the load-bearing half, since `double('unknown')`
   * would put an error on a wall panel. Speed is the other: ~0.9 kB per CEL
-  * evaluation against ~45 B for a direct read (`RenderBench.cel` vs `direct`).
-  * Where a step has a CEL spelling (documented on its case), StepsSuite holds
-  * the evaluator byte-equal to it over a hostile sweep and pins the few
-  * divergences where CEL would error.
+  * evaluation against ~45 B for a direct read (measured). Where a step has a
+  * CEL spelling (documented on its case), StepsSuite holds the evaluator
+  * byte-equal to it over a hostile sweep and pins the few divergences where CEL
+  * would error.
   */
 object Steps {
 
@@ -58,7 +58,7 @@ object Steps {
           case xs: List[?] => xs.lift(at).orNull
           case _           => null
       // Operands without an `Option`: this runs per resolve of every slider
-      // track, and two `Some`s and their boxes each time showed in RenderBench.
+      // track, and two `Some`s and their boxes each time showed in a bench.
       case Step.Percent(_, _) =>
         number(value) match
           case Some(v) if isNum(a) && isNum(b) =>
@@ -167,7 +167,7 @@ object Steps {
     to match
       // `ne` holds for no number, as in CEL, where values of two types are
       // unequal. Matched rather than through `number`: its `Some` and box
-      // escaped per guard (`RenderBench.conditionTree`).
+      // escaped per guard (`ValueBench.conditionTree`).
       case Value.Literal(Lit.Whole(_) | Lit.Real(_)) =>
         value match
           case n: java.lang.Number => onLine(n.doubleValue, dbl(operand), op)

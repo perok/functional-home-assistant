@@ -220,8 +220,7 @@ private[runtime] final class Pages(
         .readOutputStream[IO](Sink.ChunkBytes) { os =>
           IO.blocking {
             // Buffered: each small write is a `synchronized` call into
-            // `StreamEncoder`, 729 kB of churn per page open
-            // (`RenderBench.pageWalkStreamUnbuffered` vs `pageWalkStream`).
+            // `StreamEncoder`, 729 kB of churn per page open.
             val w = new java.io.BufferedWriter(
               new java.io.OutputStreamWriter(os, UTF_8),
               Sink.ChunkBytes
