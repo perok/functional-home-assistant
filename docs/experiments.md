@@ -846,10 +846,11 @@ hand-written `equals` on the core state type, and about 45 call sites changed.
 
 **Worth asking again if** a profile puts it well above that.
 
-## The starvation warning at boot
+## The starvation warning
 
 **Question (2026-12-23).** On a Pi, cats-effect logs "Your CPU is probably starving" a few seconds
-after `site.pkl evaluated`. What runs on a compute thread that should not?
+after `site.pkl evaluated`, and while the editor is in use. What runs on a compute thread that should
+not?
 
 **How measured.** The add-on jar booted against a real house on one core, with GC logged and the
 starvation checker tightened to 200 ms / 50 ms.
@@ -872,7 +873,12 @@ Decoding and compiling do hold a compute thread: 2.3 s and 3.6 s cold on one cor
 (40 one-second timers beside 1 s steps of CPU, one core) that made timers 84-125 ms late, and at
 most 8 ms late under `IO.blocking`, so they run there. On the real boot it changed no warning.
 
-**Reopen if** the warning shows up while the server is serving, not booting.
+**While serving (2027-01-02).** The same answer. The 0.1.76 jar with its own checker, on four cores
+each shared with four busy processes, a page's text edited four times: three warnings, each 3 to 13 ms
+after the end of a pause, of 1065 (full), 213 and 213 ms (young). Evaluating the edits is what fills
+the heap: 38 pauses, 2.2 s of their 16 s. The Pi itself logs no collections, so there it is inferred.
+
+**Reopen if** a warning comes with no pause beside it: start the JVM with `-Xlog:gc`.
 
 ## jsoniter-scala for decoding the evaluated site
 

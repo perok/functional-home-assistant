@@ -7,11 +7,15 @@ import fh.view.build.Minifier
 import fh.view.fetch.{FetchKey, FetchRequest, Instance, Running}
 import fh.view.model.PagePath
 import fh.view.telemetry.Logging
+import fh.view.testkit.LspClient
 import fs2.concurrent.SignallingRef
 import io.circe.Json
 import io.circe.syntax.*
 import munit.CatsEffectSuite
-import org.http4s.HttpRoutes
+import org.http4s.implicits.*
+import org.http4s.server.websocket.WebSocketBuilder2
+import org.http4s.{HttpRoutes, Request, Status}
+import org.typelevel.log4cats.testing.TestingLoggerFactory
 
 import scala.concurrent.duration.*
 
@@ -353,6 +357,55 @@ class EditorProviderSuite extends CatsEffectSuite {
           )
       ) *> a.nothingTold
     )
+  }
+
+  // What nginx makes of it until it is told to pass an upgrade on.
+  test(
+    "a socket that lost its upgrade on the way is told of in the log, once"
+  ) {
+    val logs = TestingLoggerFactory.atomic[IO]()
+    val socket = Request[IO](uri = uri"/lsp")
+      .putHeaders(
+        "Sec-WebSocket-Key" -> "dGhlIHNhbXBsZSBub25jZQ==",
+        "Connection" -> "close"
+      )
+    val warnings = logs.logged.map(_.collect {
+      case w: TestingLoggerFactory.Warn => w.message
+    })
+    workspace
+      .flatMap(ws =>
+        asker(ws).flatMap(a =>
+          EditorProvider.instance(
+            EditorProvider.Needs(
+              Resource.pure(a.draft),
+              noPages,
+              ws.dir,
+              ws.site,
+              Some(LspClient.pkls),
+              logs
+            ),
+            at
+          )
+        )
+      )
+      .use { instance =>
+        for {
+          wsb <- WebSocketBuilder2[IO]
+          ask = instance.serves.get(wsb).orNotFound.run(_: Request[IO])
+          // The page's own question, which is no lost socket.
+          page <- ask(Request[IO](uri = uri"/lsp"))
+          quiet <- warnings
+          first <- ask(socket)
+          _ <- ask(socket)
+          said <- warnings
+        } yield {
+          assertEquals(page.status, Status.UpgradeRequired)
+          assertEquals(first.status, Status.UpgradeRequired)
+          assertEquals(quiet.size, 0)
+          assertEquals(said.size, 1)
+          assert(said.head.contains("Websockets Support"), clue = said)
+        }
+      }
   }
 
   test("a file is one the workspace names, and never a path to one") {

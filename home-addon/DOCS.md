@@ -283,12 +283,18 @@ browsers allow both only over HTTPS. The copies stay on the device until you log
 out.
 
 Skip this if you only open the add-on through Home Assistant. If your own nginx
-forwards to the direct port, have it compress the dashboards: a 363 KB page
-goes over the network as about 42 KB. nginx compresses pages as soon as
-`gzip` is on, but the live updates only when you name their type.
+forwards to the direct port, it needs two things:
 
-**Nginx Proxy Manager** already has `gzip on`. Open the proxy host, turn on
-**Websockets Support** (the editor uses it), and put this under **Advanced**:
+- **Let WebSockets through**, or the editor completes nothing and marks no mistakes
+  as you type. Its status bar then says *Pkl help is blocked*, and so does the
+  add-on's log. Everything else works without, so this is easy to miss.
+- **Compress the dashboards**: a 363 KB page goes over the network as about 42 KB.
+  nginx compresses pages as soon as `gzip` is on, but the live updates only when
+  you name their type.
+
+**Nginx Proxy Manager** has WebSockets off for a new proxy host. Open the host, turn
+on **Websockets Support**, and put this under **Advanced** (`gzip on` is there
+already):
 
 ```nginx
 gzip_types text/event-stream text/css text/javascript application/javascript;
