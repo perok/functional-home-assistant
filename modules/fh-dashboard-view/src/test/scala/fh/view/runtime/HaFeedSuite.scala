@@ -16,7 +16,7 @@ import scala.concurrent.duration.*
   * `Connect` never closes. The split is the design: the supervisor refills the
   * store with no help from its reader, while an external subscriber's stream
   * ends with its connection and it re-subscribes off `healthy` (as
-  * `ServerApp.watchRegistryEvents` does). Subscriptions are not durable; see
+  * `SiteUpkeep.watchRegistryEvents` does). Subscriptions are not durable; see
   * `HaFeed.routingFacade`.
   */
 class HaFeedSuite extends DumpOnTimeout {
@@ -112,7 +112,7 @@ class HaFeedSuite extends DumpOnTimeout {
       (connect, uses, drop) <- controllable(fake)
       received <- Ref[IO].of(Vector.empty[Json])
       out <- HaFeed.resource(connect).use { feed =>
-        // As ServerApp.watchRegistryEvents does: one subscription per
+        // As SiteUpkeep.watchRegistryEvents does: one subscription per
         // connection.
         val watch = feed.healthy.discrete
           .filter(identity)

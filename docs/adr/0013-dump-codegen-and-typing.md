@@ -169,7 +169,7 @@ new device class or integration has its icon without a release of ours.
 
 The build knows an attribute the dump carries, a modelled domain's schema and `e.attrs`. Any other name
 a dashboard reads, `c.attr("x")` and one inside a CEL included, is checked by the server against the
-home, and only warned about in the log (`ServerApp.warnUnknown`): after each edit and each time Home
+home, and only warned about in the log (`SiteUpkeep.warnUnknown`): after each edit and each time Home
 Assistant connects, once it has started.
 
 | The attribute is | |

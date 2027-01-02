@@ -301,7 +301,7 @@ The registry write IS the step's lifecycle; there is no second path that could d
 flowchart LR
   EDIT["a *.pkl changed<br/>(the entrypoint, an import,<br/>or a file APPEARING —<br/>the dir is watched too)"] --> RE
   DUMP["dump swapped in<br/>DumpRefresh"] --> RE
-  RE["ServerApp.reloadSite<br/>re-evaluate the ONE entrypoint;<br/>validate only a slug that decodes<br/>unlike what it serves"] --> DIFF{"LiveSite.applySite<br/>per slug, vs the content<br/>recorded beside it"}
+  RE["SiteUpkeep.reloadSite<br/>re-evaluate the ONE entrypoint;<br/>validate only a slug that decodes<br/>unlike what it serves"] --> DIFF{"LiveSite.applySite<br/>per slug, vs the content<br/>recorded beside it"}
   DIFF -->|unchanged| NOOP["do nothing<br/>— a write would swap the renderer<br/>and repaint every viewer"]
   DIFF -->|new or changed| INS["install<br/>origin = FromSite(content)"]
   DIFF -->|"gone, and the site's<br/>to reclaim"| RM["remove"]
@@ -312,7 +312,7 @@ flowchart LR
   REG -->|discrete| RECON["dashboardSteps<br/>toAdd / toCancel"]
   RECON -->|toAdd| START["start that slug's step"]
   RECON -->|toCancel| STOP["cancel it"]
-  REG -->|discrete| NARROW["ServerApp.narrowFeed<br/>union of watchedEntities"]
+  REG -->|discrete| NARROW["SiteUpkeep.narrowFeed<br/>union of watchedEntities"]
   NARROW --> RESUB["HaFeed re-subscribes<br/>switchMap, new entity_ids"]
 
   classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a
@@ -803,7 +803,7 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | a slug's step | `runtime/session/Snapshots.scala` · `stepFor`; `runtime/render/Renderer.scala` · `step`; started and stopped by `runtime/http/Server.scala` · `dashboardSteps` |
 | what a snapshot decides | `runtime/decide/Shared.scala`; sets, `MemberGraph.scala` and `SetChanges.scala`; picks, `PickGraph.scala`; counts and `first()`, `AggregateGraph.scala`; variables, `VarGraph.scala` |
 | evaluating any expression | `runtime/decide/Evaluator.scala`, `Steps.scala` (ADR 0035) |
-| the islands served, where each came from, the doorbells | `runtime/session/LiveSite.scala`; re-evaluated by `runtime/ServerApp.scala` · `reloadSite` |
+| the islands served, where each came from, the doorbells | `runtime/session/LiveSite.scala`; re-evaluated by `runtime/SiteUpkeep.scala` · `reloadSite` |
 | **A session** | |
 | what it holds, and its lifetime | `runtime/session/Sessions.scala` · `SessionState`, `Tenure`; per island, `runtime/decide/PagePart.scala` |
 | its steps: pull, opening, choice, navigation | `runtime/session/SessionSteps.scala`; the narrowest opening, `Opening.scala` |
@@ -817,7 +817,7 @@ The table names a file, and a name in it where the file has many. For the rest, 
 | the site's stylesheet and script | `runtime/render/SiteFiles.scala` |
 | which islands a path shows, and how they stand in each other | `model/PagePath.scala`, `model/SitePaths.scala`; `lib/components/islands.pkl`; what one owes the site, `build/PlacedIslands.scala` |
 | **Fetches** | |
-| what a provider is: asked, pressed, served, and for how long it lives | `fetch/Provider.scala`, `Instance.scala`; the two there are, `history/HistoryProvider.scala` and `runtime/editor/EditorProvider.scala`, listed in `ServerApp.listed` |
+| what a provider is: asked, pressed, served, and for how long it lives | `fetch/Provider.scala`, `Instance.scala`; the two there are, `history/HistoryProvider.scala` and `runtime/editor/EditorProvider.scala`, listed in `ShippedProviders.listed` |
 | asking, the stage cache, when a key rolls | `fetch/Fetches.scala` · `Providers`, `Rolls.scala`; for one render, `FetchSnapshot.scala` |
 | who gets which instance | `runtime/http/Server.scala` · `fetchesOf`, `fetchesFor`; what it serves, `runtime/Mounts.scala` |
 | **Who may** | |

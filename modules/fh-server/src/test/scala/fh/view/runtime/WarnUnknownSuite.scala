@@ -18,7 +18,7 @@ import org.typelevel.log4cats.testing.StructuredTestingLogger
 import scala.concurrent.duration.*
 
 /** What the log says of names Home Assistant does not have
-  * ([[ServerApp.warnUnknown]]), from the Pkl a dashboard writes them in.
+  * ([[SiteUpkeep.warnUnknown]]), from the Pkl a dashboard writes them in.
   */
 class WarnUnknownSuite extends DumpOnTimeout {
 
@@ -63,7 +63,7 @@ class WarnUnknownSuite extends DumpOnTimeout {
         serving <- SignallingRef[IO].of(List(right))
         healthy <- SignallingRef[IO].of(true)
         settled = IO.sleep(5.seconds)
-        _ <- ServerApp
+        _ <- SiteUpkeep
           .warnUnknown(
             serving.discrete,
             healthy,

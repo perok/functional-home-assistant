@@ -64,7 +64,7 @@ class PushAccessSuite extends DumpOnTimeout {
     TestServer.ofWorkspace(ws).use { (ts, _) =>
       for {
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
-        reload = ServerApp.reloadSite(ws, ts.site, imports) *> ts.site.serving
+        reload = SiteUpkeep.reloadSite(ws, ts.site, imports) *> ts.site.serving
         _ <- push(ts, "inherits", "")
         _ <- push(ts, "own", "access = c.access.public")
         before <- ts.site.serving

@@ -1,9 +1,9 @@
 package fh.view.runtime.editor
 
+import fh.view.runtime.SiteUpkeep
 import cats.effect.{IO, Resource}
 import fh.view.build.Site
 import fh.view.model.SitePaths
-import fh.view.runtime.ServerApp
 import fh.view.runtime.session.LiveSite
 import fh.view.testkit.{HouseFixture, PklWorkspace}
 import fs2.concurrent.SignallingRef
@@ -45,7 +45,7 @@ private[editor] object DraftFixture {
     val reload: IO[Unit] =
       SignallingRef[IO]
         .of(Set.empty[Path])
-        .flatMap(ServerApp.reloadSite(dir, site, _))
+        .flatMap(SiteUpkeep.reloadSite(dir, site, _))
   }
 
   val workspace: Resource[IO, Workspace] =

@@ -2,12 +2,11 @@ package fh.view.runtime
 
 import api.homeassistant.HomeAssistantApi
 import cats.effect.{Deferred, ExitCode, IO, IOApp, Resource}
-import cats.effect.std.{Env, Mutex}
+import cats.effect.std.Env
 import cats.syntax.all.*
 import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
-import fh.view.fetch.Provider
 import fh.view.history.{HistoryProvider, SeriesSource}
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
 import fh.view.runtime.http.{AssetCache, Server}
@@ -18,45 +17,35 @@ import fh.view.runtime.editor.{
   LanguageServer,
   Preview
 }
-import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
+import fh.view.runtime.session.{LiveSite, Sessions}
 import fh.view.FHError
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.build.{
   AddonBootstrap,
   AdminSite,
   BundledLib,
-  CardPlaces,
-  DashboardBuild,
-  DumpRefresh,
   LibPackage,
   Minifier,
   PklCache,
-  PklDraft,
-  PklDump,
-  RegistryDump,
-  Site,
   SystemPkl
 }
 import com.comcast.ip4s.Ipv4Address
 import fh.view.auth.{
   AuthGate,
-  BearerUsers,
-  Ingress,
-  IngressUsers,
   AuthRoutes,
   AuthSessions,
-  HaAccess,
+  BearerUsers,
   HaOAuth,
-  UserCalls,
-  RefreshOutcome,
-  SessionStore
+  Ingress,
+  IngressUsers,
+  Revalidation,
+  SessionStore,
+  UserCalls
 }
 import api.homeassistant.ws.domain.HaUser
-import fh.view.model.{Dashboard, SitePaths}
+import fh.view.model.SitePaths
 import io.circe.Json
-import fs2.Stream
-import fs2.concurrent.{Signal, SignallingRef}
+import fs2.concurrent.SignallingRef
 import cats.effect.MonadCancelThrow
 import org.http4s.client.Client
 import org.http4s.client.middleware.Metrics as ClientMetrics
@@ -76,8 +65,6 @@ import org.http4s.otel4s.middleware.trace.server.{
 }
 import org.http4s.server.middleware.Metrics as ServerMetrics
 import org.typelevel.log4cats.{LoggerFactory, SelfAwareStructuredLogger}
-import org.typelevel.otel4s.trace.Tracer
-import fs2.io.file.{Watcher, Path}
 import fs2.io.net.SocketOption
 
 import java.time.Instant
@@ -87,11 +74,7 @@ import java.time.Instant
   */
 object ServerApp extends IOApp {
 
-  private val LoggerName = "fh.view.runtime.ServerApp"
-
-  // For helpers nobody handed a logger, which is tests only.
-  private val consoleLog: SelfAwareStructuredLogger[IO] =
-    Logging.console.getLoggerFromName(LoggerName)
+  private[view] val LoggerName = "fh.view.runtime.ServerApp"
 
   private case class Config(
       dashboardsDir: os.Path,
@@ -207,7 +190,7 @@ object ServerApp extends IOApp {
           login = haLogin(haEnv, outbound, log),
           assetsClient = outbound,
           assetsDir = config.assetsDir,
-          prepare = prepareRenderers(
+          prepare = Prepared.boot(
             _,
             config.dashboardsDir,
             Some(bundledLib),
@@ -221,7 +204,7 @@ object ServerApp extends IOApp {
           otel = otel,
           loggerFactory = loggerFactory,
           meters = meters,
-          sourceWatcher = SourceWatcher.default,
+          sourceWatcher = SiteUpkeep.SourceWatcher.default,
           sessionWindows = Server.SessionWindows.default,
           minifier = minifier
         )
@@ -240,30 +223,6 @@ object ServerApp extends IOApp {
         )
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
-
-  /** What each of [[providers]] takes to start. */
-  private final case class Needs(
-      history: HistoryProvider.Needs,
-      editor: EditorProvider.Needs
-  )
-
-  private final class Listed[N](
-      val provider: Provider[N, ?],
-      needs: Needs => N
-  ) {
-    def placed(mounts: Mounts, all: Needs): Provider.Placed =
-      mounts.place(provider, needs(all))
-  }
-
-  private val listed = List(
-    Listed(HistoryProvider, _.history),
-    Listed(EditorProvider, _.editor)
-  )
-
-  /** Every provider there is: what a dashboard may ask of, and what
-    * [[assemble]] starts.
-    */
-  private[view] val providers: List[Provider[?, ?]] = listed.map(_.provider)
 
   /** Everything [[assemble]] reaches outside the process through, so a test
     * stubs these and runs the rest as production does.
@@ -284,7 +243,7 @@ object ServerApp extends IOApp {
       otel: Telemetry.Otel,
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
-      sourceWatcher: Resource[IO, SourceWatcher],
+      sourceWatcher: Resource[IO, SiteUpkeep.SourceWatcher],
       // Not an edge: time, which a test shortens to watch a reap.
       sessionWindows: Server.SessionWindows,
       // Not an edge: off where a test does not ask for it.
@@ -384,7 +343,7 @@ object ServerApp extends IOApp {
     for {
       // `None` (unfiltered) until dashboards exist; the unfiltered
       // subscription is also what fills the store the feed waits on.
-      // `narrowFeed` narrows it.
+      // `SiteUpkeep.narrowFeed` narrows it.
       wanted <- SignallingRef[IO]
         .of(Option.empty[Set[String]])
         .toResource
@@ -425,10 +384,6 @@ object ServerApp extends IOApp {
         }
         .map(_.toMap)
         .toResource
-      importsRef <- SignallingRef[IO]
-        .of(watchedSet(workspace, prepared.imports))
-        .toResource
-
       site <- LiveSite
         .of(
           rendererRefs,
@@ -442,26 +397,27 @@ object ServerApp extends IOApp {
       // Not part of the feed: the registry does not exist when it is
       // acquired.
       drafted <- SignallingRef[IO].of(Map.empty[String, Set[String]]).toResource
-      _ <- narrowFeed(site, drafted, wanted).background
-      _ <- warnUnknown(
-        site.renderers,
-        feed.healthy,
-        feed.api,
-        log
-      ).compile.drain.background
-      reload = reloadSite(workspace, site, importsRef, log, edges.minifier)
-
-      // Serialises the endpoint against the registry watcher.
-      refreshMutex <- Mutex[IO].toResource
-      refreshDump = refreshMutex.lock.surround(
-        refreshOnce(
+      _ <- SiteUpkeep.narrowFeed(site, drafted, wanted).background
+      _ <- SiteUpkeep
+        .warnUnknown(
+          site.renderers,
+          feed.healthy,
           feed.api,
-          workspace,
-          reload,
-          log,
-          edges.minifier
+          log
         )
-      )
+        .compile
+        .drain
+        .background
+      upkeep <- SiteUpkeep
+        .create(
+          workspace,
+          feed,
+          site,
+          prepared.imports,
+          edges.minifier,
+          log
+        )
+        .toResource
 
       login <- edges.login(feed.api).toResource
       authSessions <- AuthSessions
@@ -509,7 +465,7 @@ object ServerApp extends IOApp {
       mounts <- Mounts.create(gate).toResource
       // A draft's pages are served by one beside the server that opens it.
       ownServer <- Deferred[IO, Server].toResource
-      needs = Needs(
+      needs = ShippedProviders.Needs(
         HistoryProvider.Needs(
           SeriesSource.fromApi(feed.api),
           edges.historyClock,
@@ -526,7 +482,7 @@ object ServerApp extends IOApp {
           edges.languageServer
         )
       )
-      running = listed.map(_.placed(mounts, needs))
+      running = ShippedProviders.start(mounts, needs)
       server <- Server.fromFeed(
         feed,
         site,
@@ -534,7 +490,7 @@ object ServerApp extends IOApp {
         gate,
         assets,
         systemPkl,
-        dumpRefresh = Some(refreshDump),
+        dumpRefresh = Some(upkeep.refreshDump),
         // A tap is the user's (issue #198); with no login session it falls
         // back to the feed's identity.
         actions = UserCalls.asUser(
@@ -566,31 +522,22 @@ object ServerApp extends IOApp {
         adminServer.has
       )
 
-      watcher <- edges.sourceWatcher
-      _ <- watchSources(watcher, reload, importsRef).compile.drain.background
-
-      _ <-
-        if (edges.watchRegistry)
-          watchRegistryEvents(
-            feed.api,
-            feed.healthy,
-            refreshDump,
-            log
-          ).compile.drain.background.void
-        else
-          refreshOnceConnected(
-            feed.healthy,
-            refreshDump.void,
-            log
-          ).background.void
-            .whenA(prepared.fromLastDump)
+      _ <- upkeep.watch(
+        edges.sourceWatcher,
+        edges.watchRegistry,
+        prepared.fromLastDump
+      )
       // What makes a revocation in HA reach a dashboard nobody is touching.
-      _ <- revalidateSessions(
-        authSessions,
-        login.oauth,
-        identify,
-        log = log
-      ).compile.drain.background
+      _ <- Revalidation
+        .every(
+          authSessions,
+          login.oauth,
+          identify,
+          log = log
+        )
+        .compile
+        .drain
+        .background
       // The query is dropped: `/auth/callback?code=…` would put an
       // authorization code in a span that leaves the machine. The path (a
       // slug or file name) carries no secret.
@@ -642,483 +589,7 @@ object ServerApp extends IOApp {
     )
   }
 
-  /** A dashboard that failed to build is registered as failed, not skipped, so
-    * no slug the entrypoint names is silently absent.
-    */
-  private[runtime] case class Prepared(
-      dashboards: Map[String, Either[String, Dashboard.Validated]],
-      paths: SitePaths,
-      imports: Set[os.Path],
-      // `None` when the entrypoint did not evaluate.
-      defaults: Option[Site.Defaults],
-      // Built from the last dump, not the home as it is now.
-      fromLastDump: Boolean = false,
-      places: CardPlaces.Places = Map.empty,
-      sources: PklDraft.Sources = Map.empty
-  ) {
-
-    lazy val states: Map[String, RendererState] =
-      dashboards.map { case (slug, result) => slug -> LiveSite.stateOf(result) }
-
-    /** What [[reloadSite]] compares ([[LiveSite.Origin]]). */
-    def content: Map[String, Either[String, LiveSite.Content]] =
-      dashboards.view.mapValues(_.map(LiveSite.Content.of)).toMap
-
-    /** The islands', without the site's own. */
-    def slugs: List[String] =
-      states.keys.toList.filterNot(_ == Dashboard.RootSlug)
-
-    def built: List[(String, Renderer)] = states.toList.collect {
-      case (slug, RendererState.Ready(r)) => slug -> r
-    }
-    def failed: List[(String, String)] = states.toList.collect {
-      case (slug, RendererState.Failed(m)) => slug -> m
-    }
-  }
-
-  /** Settle the dump and evaluate `site.pkl`; shared with `TestServer`. Nothing
-    * is fatal: an entrypoint that will not evaluate registers one failed
-    * dashboard under [[SitePaths.DefaultKey]], so `/` still shows the error.
-    */
-  private[runtime] def prepareRenderers(
-      feed: HaFeed,
-      dashboardsDir: os.Path,
-      bundledLib: Option[LibPackage.Artifacts],
-      tracer: Tracer[IO] = Tracer.noop,
-      loggerFactory: LoggerFactory[IO] = Logging.console,
-      minifier: Minifier = Minifier.none
-  ): IO[Prepared] = {
-    val log = loggerFactory.getLoggerFromName(LoggerName)
-    // No HTTP span covers this, and on a Pi it is seconds.
-    tracer.span("dashboard.prepare").surround {
-      tracer
-        .span("dashboard.prepare.dump")
-        .surround(
-          DashboardBuild.bootDumps(
-            feed.api,
-            dashboardsDir,
-            bundledLib,
-            loggerFactory
-          )
-        )
-        .flatMap(fromLastDump =>
-          tracer
-            .span("dashboard.prepare.eval")
-            .surround(
-              DashboardBuild
-                .evalSite(dashboardsDir, log, minifier, providers = providers)
-            )
-            .attempt
-            .flatMap {
-              case Right((site, evaluated)) =>
-                IO.pure(
-                  Prepared(
-                    site.islands.toMap,
-                    site.paths,
-                    evaluated.imports,
-                    Some(site.defaults),
-                    places = evaluated.places,
-                    sources = evaluated.sources
-                  )
-                )
-              case Left(err) =>
-                IO.pure(
-                  Prepared(
-                    Map(SitePaths.DefaultKey -> Left(Site.messageOf(err))),
-                    SitePaths.flat(None),
-                    Set(dashboardsDir / Site.EntryFile),
-                    None
-                  )
-                )
-            }
-            .flatTap { prepared =>
-              prepared.failed.traverse_ { case (slug, message) =>
-                log.error(s"Island '$slug' failed to build: $message")
-              }
-            }
-            .map(_.copy(fromLastDump = fromLastDump))
-        )
-    }
-  }
-
-  /** HA's own access-token life, so a revocation shows within one generation.
-    */
-  private val RevalidateAfter: FiniteDuration = 30.minutes
-
-  /** What makes HA authoritative, not merely the thing that once issued a
-    * login. `Dead` evicts; a raised error does not, or every network hiccup
-    * would log the household out.
-    *
-    * The first pass runs immediately: `awakeEvery` sleeps first, and a session
-    * revoked during downtime would otherwise be served for five minutes.
-    */
-  private[runtime] def revalidateSessions(
-      sessions: AuthSessions,
-      oauth: HaOAuth,
-      identify: String => IO[HaUser],
-      every: FiniteDuration = 5.minutes,
-      after: FiniteDuration = RevalidateAfter,
-      log: SelfAwareStructuredLogger[IO] = consoleLog
-  ): Stream[IO, Unit] = {
-    val pass = revalidateOnce(sessions, oauth, identify, after, log)
-    Stream.eval(pass) ++ Stream.awakeEvery[IO](every).evalMap(_ => pass)
-  }
-
-  private[runtime] def revalidateOnce(
-      sessions: AuthSessions,
-      oauth: HaOAuth,
-      identify: String => IO[HaUser],
-      after: FiniteDuration = RevalidateAfter,
-      log: SelfAwareStructuredLogger[IO] = consoleLog
-  ): IO[Unit] =
-    IO.realTimeInstant
-      .map(_.minusSeconds(after.toSeconds))
-      .flatMap(sessions.stale)
-      .flatMap(_.traverse_ { case (id, session) =>
-        // HA accepts back only the client_id it stored at login.
-        oauth
-          .refresh(
-            session.refresh,
-            org.http4s.Uri.unsafeFromString(session.clientId)
-          )
-          .flatMap {
-            case RefreshOutcome.Dead =>
-              log.info(
-                s"[auth] session for ${session.user.name} is no longer valid at HA; signing out"
-              ) *> sessions.remove(id)
-            case RefreshOutcome.Renewed(tokens) =>
-              // Re-read the user too: a role change is what this is for.
-              (identify(tokens.accessToken), IO.realTimeInstant).flatMapN {
-                (user, at) =>
-                  sessions.renew(
-                    id,
-                    user,
-                    tokens.refreshToken.getOrElse(session.refresh),
-                    // Kept, so a tap soon after does not mint a second.
-                    Some(
-                      HaAccess(
-                        tokens.accessToken,
-                        at.plusSeconds(tokens.expiresIn)
-                      )
-                    )
-                  )
-              }
-          }
-          .handleErrorWith(e =>
-            log.warn(
-              s"[auth] could not re-check a session (leaving it alone): ${e.getMessage}"
-            )
-          )
-      })
-
-  /** `file:` imports only: the lib and the dump are immutable packages (ADR
-    * 0010), and a dump change goes through `DumpRefresh`.
-    */
-  private def watchedSet(
-      dashboardsDir: os.Path,
-      imports: Set[os.Path]
-  ): Set[Path] =
-    (imports +
-      (dashboardsDir / Site.EntryFile) +
-      // So a new package dependency re-resolves the lockfile
-      // (`PklBuild.staleLockfile`).
-      (dashboardsDir / EditorRoutes.Manifest) +
-      // The directory, so a new file is noticed: a glob import exists so that
-      // dropping one in adds a dashboard.
-      dashboardsDir)
-      .map(fs2Path)
-
-  /** The directory watch also sees `PklProject.deps.json`, which the reload
-    * itself rewrites, and `.fh/`. Overflow passes: events were lost.
-    */
-  private[runtime] def isSourceEvent(event: Watcher.Event): Boolean =
-    event match {
-      case Watcher.Event.Overflow(_)       => true
-      case Watcher.Event.NonStandard(_, _) => false
-      case _                               =>
-        val name = eventPath(event).fold("")(_.fileName.toString)
-        name.endsWith(".pkl") || name == EditorRoutes.Manifest
-    }
-
-  private def eventPath(event: Watcher.Event): Option[Path] = event match {
-    case Watcher.Event.Created(p, _)  => Some(p)
-    case Watcher.Event.Modified(p, _) => Some(p)
-    case Watcher.Event.Deleted(p, _)  => Some(p)
-    case _                            => None
-  }
-
-  private val watchedEvents = List(
-    Watcher.EventType.Created,
-    Watcher.EventType.Modified,
-    Watcher.EventType.Deleted
-  )
-
-  /** What the source reload asks of a file watcher. Ours and not fs2's
-    * `Watcher`, which is sealed, so a test could not stand in for it.
-    */
-  private[runtime] trait SourceWatcher {
-    def watch(path: Path): IO[IO[Unit]]
-    def events: Stream[IO, Watcher.Event]
-  }
-
-  private[runtime] object SourceWatcher {
-    val default: Resource[IO, SourceWatcher] =
-      Watcher.default[IO].map { watcher =>
-        new SourceWatcher {
-          def watch(path: Path): IO[IO[Unit]] =
-            watcher.watch(path, watchedEvents)
-          def events: Stream[IO, Watcher.Event] = watcher.events()
-        }
-      }
-  }
-
-  private def watchSources(
-      watcher: SourceWatcher,
-      reload: IO[Unit],
-      importsRef: SignallingRef[IO, Set[Path]]
-  ): Stream[IO, Unit] = {
-    val reconcile =
-      Stream
-        .eval(cats.effect.kernel.Ref[IO].of(Map.empty[Path, IO[Unit]]))
-        .flatMap { active =>
-          importsRef.discrete.evalMap { imports =>
-            active.get.flatMap { current =>
-              val toAdd = imports -- current.keySet
-              val toCancel = current.keySet -- imports
-              for {
-                added <- toAdd.toList
-                  .traverse(p => watcher.watch(p).tupleLeft(p))
-                _ <- toCancel.toList
-                  .traverse_(p => current.getOrElse(p, IO.unit))
-                _ <- active.set((current ++ added) -- toCancel)
-              } yield ()
-            }
-          }
-        }
-
-    val reloadOnChange =
-      watcher.events
-        .filter(isSourceEvent)
-        .debounce(200.millis)
-        .evalMap(_ => reload)
-
-    reloadOnChange.concurrently(reconcile)
-  }
-
-  /** `Some` from the first emission, even empty: the feed then declines to
-    * subscribe, since an empty `entity_ids` means the whole house to HA. `None`
-    * is only the boot value. `drafted` is each open draft's ([[Draft]]).
-    */
-  private[runtime] def narrowFeed(
-      site: LiveSite,
-      drafted: Signal[IO, Map[String, Set[String]]],
-      wanted: SignallingRef[IO, Option[Set[String]]]
-  ): IO[Unit] =
-    site.watchedEntities
-      .switchMap(ids => drafted.discrete.map(_.values.foldLeft(ids)(_ ++ _)))
-      .changes
-      .evalMap(ids => wanted.set(Some(ids)))
-      .compile
-      .drain
-
-  /** Tells what the dashboards name that the home does not have, after each
-    * change of what is served and each connection. The same findings again are
-    * told once.
-    */
-  private[runtime] def warnUnknown(
-      renderers: Stream[IO, List[Renderer]],
-      healthy: Signal[IO, Boolean],
-      api: HomeAssistantApi[IO],
-      log: SelfAwareStructuredLogger[IO]
-  ): Stream[IO, Unit] =
-    healthy.discrete.changes
-      .switchMap(if (_) renderers else Stream.never[IO])
-      // An edit installs its dashboards one by one.
-      .debounce(1.second)
-      .switchMap(serving =>
-        Stream
-          .eval(
-            DashboardBuild.unknownNames(
-              api,
-              serving.map(_.validated.dashboard),
-              serving.foldMap(_.attributes)
-            )
-          )
-          .handleErrorWith(e =>
-            Stream.exec(log.debug(s"names not checked: ${e.getMessage}"))
-          )
-      )
-      .changes
-      .evalMap(_.traverse_(log.warn(_)))
-
-  /** Re-evaluate the entrypoint and bring the live site in line, or keep it as
-    * it is when the entrypoint does not compile whole (ADR 0018); behind both
-    * the source watcher and a dump swap ([[refreshOnce]]). What changed is
-    * decided by [[LiveSite.applySite]] against each slug's origin.
-    */
-  private[runtime] def reloadSite(
-      dashboardsDir: os.Path,
-      site: LiveSite,
-      importsRef: SignallingRef[IO, Set[Path]],
-      log: SelfAwareStructuredLogger[IO] = consoleLog,
-      minifier: Minifier = Minifier.none
-  ): IO[Unit] =
-    site.serving
-      .flatMap(
-        DashboardBuild
-          .evalSite(dashboardsDir, log, minifier, _, providers)
-          .attempt
-      )
-      .flatMap {
-        case Left(err) =>
-          site.hold(Site.messageOf(err)) *> logHeld(site, log)
-        case Right((decoded, evaluated)) =>
-          for {
-            // Held or not: the fix may be in a file only the edit imports.
-            _ <- importsRef.set(watchedSet(dashboardsDir, evaluated.imports))
-            applied <- site.applySite(
-              decoded.islands,
-              decoded.paths,
-              evaluated.places,
-              evaluated.sources
-            )
-            _ <- applied.fold(logHeld(site, log))(_ =>
-              site.settle(decoded.defaults, minifier)
-            )
-            changes = applied.orEmpty
-            _ <- report(changes, log)
-            reloaded = changes.collect {
-              case c @ (_: LiveSite.Change.Added | _: LiveSite.Change.Broke |
-                  _: LiveSite.Change.Recovered | _: LiveSite.Change.Rebuilt) =>
-                c.describe._1
-            }
-            _ <- IO.whenA(changes.nonEmpty)(
-              log.info(s"Dashboards reloaded (${reloaded.mkString(", ")})")
-            )
-          } yield ()
-      }
-
-  private def logHeld(
-      site: LiveSite,
-      log: SelfAwareStructuredLogger[IO]
-  ): IO[Unit] =
-    site.held.get.flatMap(
-      _.traverse_(why =>
-        log.warn(
-          s"the site does not compile, so what is served stays: $why"
-        )
-      )
-    )
-
-  private def report(
-      changes: List[LiveSite.Change],
-      log: SelfAwareStructuredLogger[IO]
-  ): IO[Unit] =
-    changes.traverse_(_.describe._2.traverse_(log.info(_)))
-
-  /** A rejection only warns: the dashboards keep the current dump until fixed.
-    */
-  private def refreshOnce(
-      api: HomeAssistantApi[IO],
-      dashboardsDir: os.Path,
-      reload: IO[Unit],
-      log: SelfAwareStructuredLogger[IO],
-      minifier: Minifier
-  ): IO[DumpRefresh.Result] =
-    RegistryDump
-      .fetch(api, log.info(DashboardBuild.HaStarting))
-      .flatTap(
-        PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
-      )
-      .flatMap(dump => IO.blocking(PklDump.render(dump)))
-      .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier, providers))
-      .flatTap {
-        case DumpRefresh.Unchanged =>
-          // The answer to most registry events.
-          log.debug("dump refresh: home unchanged")
-        case DumpRefresh.Swapped(version, seedLog, moved) =>
-          seedLog.traverse_(log.info(_)) *>
-            log.info(
-              s"dump refreshed -> $version; moved: ${RefreshPace.summary(moved)}"
-            ) *> reload
-        case DumpRefresh.Rejected(errors) =>
-          log.warn(
-            "dump refresh rejected — the new dump breaks dashboards " +
-              "that build today; keeping the current dump:"
-          ) *>
-            errors.traverse_ { case (slug, err) =>
-              log.warn(s"  '$slug': $err")
-            }
-      }
-
-  /** Devices too, since a rename can fire only the device event; and
-    * `component_loaded`, the only event for YAML entities with no registry
-    * entry.
-    */
-  private val DumpEvents = List(
-    "entity_registry_updated",
-    "device_registry_updated",
-    "area_registry_updated",
-    "floor_registry_updated",
-    "component_loaded"
-  )
-
   private val RegistryWatchOff = Set("false", "0", "off", "no")
-
-  /** Debounced: one integration fires dozens of events. Re-subscribes per
-    * connection and refreshes on every reconnect, so an event lost in the gap
-    * is re-derived rather than replayed. A change is a full re-evaluation, not
-    * a patch, which [[RefreshPace]] spaces out.
-    */
-  private def watchRegistryEvents(
-      api: HomeAssistantApi[IO],
-      healthy: Signal[IO, Boolean],
-      refresh: IO[DumpRefresh.Result],
-      log: SelfAwareStructuredLogger[IO]
-  ): Stream[IO, Unit] = {
-    Stream.eval(RefreshPace(log)).flatMap { pace =>
-      val runRefresh = pace(refresh).handleErrorWith(err =>
-        log.error(err)("registry-driven dump refresh failed")
-      )
-      healthy.discrete
-        .filter(identity)
-        .switchMap { _ =>
-          val events = Stream
-            .emits(DumpEvents)
-            .map(t => Stream.resource(api.rawEvents(t)).flatten)
-            .parJoinUnbounded
-            .debounce(RegistryQuiet)
-            .evalMap(_ => runRefresh)
-          Stream.exec(runRefresh) ++ events
-        }
-    }
-  }
-
-  private val RegistryQuiet = 5.seconds
-
-  /** The refresh after a boot where no registry event brings another: tried
-    * again on each connection until one succeeds, since Home Assistant drops
-    * the connection when it restarts.
-    */
-  private[runtime] def refreshOnceConnected(
-      healthy: Signal[IO, Boolean],
-      refresh: IO[Unit],
-      log: SelfAwareStructuredLogger[IO]
-  ): IO[Unit] =
-    healthy.discrete
-      .filter(identity)
-      .switchMap(_ =>
-        Stream.eval(
-          refresh
-            .onError(log.error(_)("dump refresh after boot failed"))
-            .attempt
-        )
-      )
-      .find(_.isRight)
-      .compile
-      .drain
-
-  private def fs2Path(p: os.Path): Path = Path.fromNioPath(p.toNIO)
 
   /** On every start, add-on or dev, so the two never diverge (ADR 0010). The
     * lib and starter come from the jar's own resources.
